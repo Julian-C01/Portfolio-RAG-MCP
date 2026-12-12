@@ -17,9 +17,11 @@ serveur = MCPServer("rag-documentaire")
 
 @serveur.tool()
 def chercher_documents(question: str, nombre: int = 5, mode: str = "hybride") -> str:
-    """Recherche hybride dans la documentation interne : le sens (plongements ChromaDB)
-    et les mots exacts (BM25) sont fusionnés par les rangs (RRF). Renvoie les passages
-    avec leur document source, score_rrf (plus haut = plus pertinent), rang_semantique
+    """Recherche en deux étages dans la documentation interne : le sens (plongements
+    ChromaDB) et les mots exacts (BM25) sont fusionnés par les rangs (RRF), puis un
+    Cross-Encoder reclasse les 15 meilleurs candidats. Renvoie les passages (section
+    complète du document dans `extrait`, phrase retrouvée dans `enfant`) avec leur
+    document source, score_rerank (plus haut = plus pertinent), score_rrf, rang_semantique
     et rang_mots_cles. Citer le document source dans la réponse ; si aucun passage ne
     répond à la question, le dire plutôt qu'inventer. mode : "hybride" (défaut),
     "semantique" ou "mots"."""

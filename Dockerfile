@@ -16,9 +16,9 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
-# Modèle d'embedding intégré à l'image : le conteneur fonctionne ensuite hors ligne (souveraineté)
-COPY embeddings.py .
-RUN python -c "from embeddings import telecharger; telecharger()"
+# Modèles intégrés à l'image (embedding + reranker, ONNX) : le conteneur fonctionne ensuite hors ligne (souveraineté)
+COPY embeddings.py reranker.py ./
+RUN python -c "import embeddings, reranker; embeddings.telecharger(); reranker.telecharger()"
 
 COPY indexeur.py recherche_hybride.py serveur_mcp.py api_http.py eval_rag.py eval_dataset.json ./
 COPY data_demo/ ./data/
