@@ -1,0 +1,3 @@
+# Uniquement pour régénérer les documents de démonstration (generer_documents_demo.py), pas dans l'image Docker.
+-r requirements.txt
+reportlab>=4,<6

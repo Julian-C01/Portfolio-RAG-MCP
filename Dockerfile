@@ -20,7 +20,7 @@ RUN pip install -r requirements.txt
 COPY embeddings.py reranker.py ./
 RUN python -c "import embeddings, reranker; embeddings.telecharger(); reranker.telecharger()"
 
-COPY indexeur.py recherche_hybride.py serveur_mcp.py api_http.py eval_rag.py eval_dataset.json ./
+COPY extracteur_documents.py indexeur.py recherche_hybride.py serveur_mcp.py api_http.py eval_rag.py eval_dataset.json ./
 COPY data_demo/ ./data/
 RUN mkdir -p /app/chroma_db && chown -R rag:rag /app /opt/modeles
 USER rag

@@ -4,3 +4,7 @@ mcp>=2,<3
 onnxruntime>=1.20,<2
 tokenizers>=0.20,<1
 numpy>=1.26
+# Ingestion multi-formats (extracteur_documents.py) : PDF avec tableaux, Word. Sans OCR ni PyTorch.
+pymupdf>=1.26
+pymupdf4llm>=0.2
+python-docx>=1.1,<2

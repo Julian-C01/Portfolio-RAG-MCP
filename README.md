@@ -1,8 +1,8 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-> Recherche fiable dans la documentation interne d'une PME, en **deux étages** : **sens + mots exacts** fusionnés par **RRF** sur de petits morceaux (*chunking parent-enfant*), puis **reclassement par un Cross-Encoder** ONNX ; exposés à Claude via **MCP** et à n8n via une **API HTTP**, mesurés par une **suite d'évaluation automatisée** (Hit@1, Hit@3, MRR, latence), déployables en **une commande Docker**, sans aucune donnée envoyée à un tiers.
+> Recherche fiable dans la documentation interne d'une PME (**Markdown, texte, PDF et Word, tableaux compris**), en **deux étages** : **sens + mots exacts** fusionnés par **RRF** sur de petits morceaux (*chunking parent-enfant*), puis **reclassement par un Cross-Encoder** ONNX ; exposés à Claude via **MCP** et à n8n via une **API HTTP**, mesurés par une **suite d'évaluation automatisée** (Hit@1, Hit@3, MRR, latence), déployables en **une commande Docker**, sans aucune donnée envoyée à un tiers.
 
-**Résultat sur le jeu de démonstration (8 documents, 18 questions dont 6 formulées indirectement) : Hit@1 100 %, Hit@3 100 %, MRR 1,000, contre 88,9 % / 94,4 % / 0,921 pour la recherche hybride seule, au prix de ≈ 0,5 s par requête sur CPU.** Détails, comparaisons et limites [plus bas](#résultats-du-benchmark).
+**Résultat sur le jeu de démonstration (10 documents dont 1 PDF et 1 Word, 22 questions dont 4 sur des cellules de tableaux) : Hit@3 100 %, Hit@1 86,4 %, MRR 0,932 (4/4 sur les tableaux PDF et Word), contre 95,5 % / 63,6 % / 0,792 pour la recherche hybride seule, au prix de ≈ 1 s par requête sur CPU.** Les 3 questions classées 2e opposent deux documents qui répondent chacun en partie : détails, comparaisons et limites [plus bas](#résultats-du-benchmark).
 
 [English summary](#english-summary)
 
@@ -56,7 +56,8 @@ flowchart LR
 
 | Fichier | Rôle |
 |---|---|
-| `indexeur.py` | Lit `DATA_DIR`, retire les propriétés YAML, découpe en **parents** (sections `##`, ≤ 1 200 caractères) et **enfants** (~280 caractères, chevauchement de 50), préfixe chaque enfant par `[Dossier \| Document \| Section]`, indexe les enfants dans ChromaDB avec le texte du parent en métadonnée (réindexation complète et idempotente). `--chunking paragraphes` : ancien découpage, pour comparer. |
+| `extracteur_documents.py` | Convertit `.md`, `.txt`, `.pdf` (pymupdf4llm) et `.docx` (python-docx) en un même Markdown propre : tableaux en `\| … \|`, marqueurs `[Page X]`, en-têtes et pieds de page répétés retirés, titres Word → `#` / `##`. Métadonnées `source_fichier`, `format`, `nb_pages` ou `nb_sections`. |
+| `indexeur.py` | Lit `DATA_DIR` via l'extracteur, retire les propriétés YAML, découpe en **parents** (sections `##`, ≤ 1 200 caractères) et **enfants** (~280 caractères, chevauchement de 50), **tableaux découpés par groupes de lignes avec leur en-tête répété** (≤ 450 caractères), préfixe chaque enfant par `[Dossier \| Document \| Section \| Page]`, métadonnées `format`, `section`, `page`, indexe les enfants dans ChromaDB avec le texte du parent en métadonnée (réindexation complète et idempotente). `--chunking paragraphes` : ancien découpage, pour comparer. |
 | `embeddings.py` | Embedding multilingue `paraphrase-multilingual-MiniLM-L12-v2` en ONNX quantifié (onnxruntime + tokenizers, **sans PyTorch**, ≈ 118 Mo), mean pooling et normalisation L2. |
 | `recherche_hybride.py` | Étage 1 : sémantique + BM25 → fusion RRF → bonus de titre → enfants remplacés par leur parent (dédoublonnés). Étage 2 (`utiliser_reranker=True`, défaut) : Cross-Encoder sur le Top 15, puis un passage par document. Modes `hybride`, `semantique`, `mots`. |
 | `reranker.py` | Cross-Encoder multilingue `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, export ONNX quantifié int8 (≈ 118 Mo, **sans PyTorch**), téléchargé une fois et mis en cache. |
@@ -64,7 +65,8 @@ flowchart LR
 | `api_http.py` | API HTTP en bibliothèque standard (`GET /sante`, `POST /chercher`), jeton Bearer optionnel comparé en temps constant. |
 | `eval_rag.py` | Benchmark automatisé, par catégorie de question ; `comparatif` mesure l'avant / après (chunking × reranker) ; code de sortie 1 sous un seuil de Hit@3 (garde-fou CI). |
 | `n8n/workflow_recherche_rag.json` | Workflow n8n importable : webhook → recherche → mise en forme avec sources → réponse. |
-| `data_demo/`, `eval_dataset.json` | 8 documents d'une PME **fictive** et 18 questions calibrées. |
+| `data_demo/`, `eval_dataset.json` | 10 documents d'une PME **fictive** (8 Markdown, 1 PDF de 3 pages, 1 Word) et 22 questions calibrées. |
+| `generer_documents_demo.py` | Régénère le PDF (reportlab, en-têtes / pieds de page volontairement répétés) et le Word de démonstration (`pip install -r requirements-dev.txt`). |
 
 ## Pourquoi la fusion hybride RRF plutôt qu'une recherche vectorielle seule
 
@@ -94,33 +96,72 @@ Un passage classé 3e dans les deux listes (2 × 0,5/63 ≈ 0,0159) passe devant
 
 **Le Cross-Encoder lit la question et le passage ensemble.** L'étage 1 compare des représentations calculées *séparément* (un vecteur par texte, des mots en commun). Un Cross-Encoder encode la paire (question, section) d'un bloc, avec une attention croisée sur tous les mots : il juge si la section *répond*, pas seulement si elle *ressemble*. Il coûte une inférence par candidat, donc on ne lui soumet que le **Top 15** de l'étage 1, et il renvoie un `score_rerank` par passage. Modèle : `mmarco-mMiniLMv2-L12-H384-v1` (entraîné sur mMARCO, 14 langues dont le français), en ONNX quantifié int8, sans PyTorch.
 
+## Ingestion multi-formats : PDF et Word avec tableaux
+
+Dans une entreprise, l'information qui compte (tarifs, délais garantis, pénalités, plafonds de frais) est rarement dans des fichiers Markdown : elle est dans des **tableaux de PDF et de documents Word**. Un extracteur naïf lit un tableau ligne de texte par ligne de texte, mélange les colonnes et répète le pied de page « Page 2 / 3 » au milieu des données ; le moteur de recherche retrouve alors des chiffres sans savoir à quelle colonne ils appartiennent.
+
+| Format | Lecture | Ce qui est conservé | Bruit retiré |
+|---|---|---|---|
+| PDF | `pymupdf4llm` (moteur de mise en page PyMuPDF, OCR désactivé, sans PyTorch) ; repli `pymupdf` + `find_tables` | Tableaux en Markdown, titres `#` / `##` d'après la taille de police, marqueur `[Page X]` en tête de chaque page | En-têtes et pieds de page (moteur de mise en page, puis lignes répétées au bord d'au moins 50 % des pages, chiffres neutralisés : « Page 2 / 3 » = « Page 3 / 3 »), gras parasite, retours à la ligne internes aux cellules, espaces multiples |
+| DOCX | `python-docx`, dans l'ordre du document | Titre → `#`, Titre 1 → `##`, Titre 2 → `###`, listes à puces, tableaux en Markdown (cellules fusionnées gardées une fois) | En-têtes et pieds de page Word (hors du corps), espaces multiples |
+| MD / TXT | Lecture directe | Tout | Propriétés YAML |
+
+À l'indexation, **un tableau n'est jamais coupé au hasard** : chaque enfant contient la ligne d'en-tête et 2 à 3 lignes du tableau, si bien que la cellule « 8 h » reste attachée à « N1 Critique » et à « Argent : rétablissement ». Chaque passage renvoyé indique son document, sa section et, pour un PDF, sa page (`"page": "2"`) : la réponse se vérifie dans l'original.
+
+```text
+[Dossier: racine | Document: catalogue_tarifs_et_sla_2026 | Section: 2. Délais d'intervention garantis (SLA) | Page 2]
+| Niveau d'incident | Bronze : prise en charge | Bronze : rétablissement | Argent : prise en charge | Argent : rétablissement | Or : prise en charge | Or : rétablissement |
+| --- | --- | --- | --- | --- | --- | --- |
+| N1 Critique | 4 h ouvrées | 2 jours ouvrés | 1 h | 8 h | 15 min | 4 h |
+| N2 Majeur | 8 h ouvrées | 3 jours ouvrés | 2 h | 1 jour ouvré | 30 min | 8 h |
+```
+
+Aperçu de l'extraction d'un fichier : `python extracteur_documents.py data_demo/catalogue_tarifs_et_sla_2026.pdf`.
+
 ## Résultats du benchmark
 
-Top 5 dédoublonné par document, 18 questions en 5 catégories : `factuelle`, `code_exact`, `reformulation`, `piege` (vocabulaire partagé entre plusieurs documents) et `indirecte` (6 questions en situation, sans les mots du document : « J'ai oublié mon ordinateur dans le train… », « Le stagiaire de mon équipe peut-il travailler de chez lui ? »). Mesuré le 12/12/2026 sur un PC portable Windows 11, CPU uniquement, après une requête d'échauffement (chargement des modèles hors chronomètre). Latence = recherche complète, de la question au Top 5.
+Top 5 dédoublonné par document, 22 questions en 7 catégories : `factuelle`, `code_exact`, `reformulation`, `piege` (vocabulaire partagé entre plusieurs documents), `tableau_pdf` et `tableau_docx` (une cellule précise d'un tableau : « délai de rétablissement d'un incident critique en formule Argent », « indemnité kilométrique d'un 5 CV à 12 000 km ») et `indirecte` (6 questions en situation, sans les mots du document : « J'ai oublié mon ordinateur dans le train… », « Le stagiaire de mon équipe peut-il travailler de chez lui ? »). Mesuré le 12/12/2026 sur un PC portable Windows 11, CPU uniquement, après une requête d'échauffement (chargement des modèles hors chronomètre). Latence = recherche complète, de la question au Top 5.
 
-**Avant / après** — `python eval_rag.py comparatif` → `benchmark_reranker.json`
+**Avant / après, 22 questions (étape 13 : + PDF et Word)** — `python eval_rag.py comparatif` → `benchmark_reranker.json`
 
 | Configuration | Hit@1 | Hit@3 | MRR | Latence moyenne |
 |---|---:|---:|---:|---:|
-| Hybride RRF seul, découpage par paragraphes (version précédente) | 88,9 % | 94,4 % | 0,921 | 7,1 ms |
+| Hybride RRF seul, découpage par paragraphes | 63,6 % | 95,5 % | 0,799 | 8,0 ms |
+| Hybride RRF + reranker, découpage par paragraphes | 86,4 % | 95,5 % | 0,913 | 541 ms |
+| Parent-enfant + hybride RRF | 63,6 % | 95,5 % | 0,792 | 9,9 ms |
+| **Parent-enfant + hybride RRF + reranker (défaut)** | **86,4 %** | **100 %** | **0,932** | **1 053 ms** |
+
+Identique dans Docker (`docker compose run --rm eval` : 86,4 % / 100 % / 0,932).
+
+Ce que montre l'étape 13 :
+- **Les 4 questions sur des cellules de tableaux PDF et Word sont trouvées en tête** (Hit@1 100 % dans les catégories `tableau_pdf` et `tableau_docx`), pages et sections comprises.
+- **Hit@3 reste à 100 %, mais le Hit@1 baisse (86,4 % contre 100 % sur 18 questions à l'étape 12).** Les deux nouveaux documents concernent les mêmes sujets que l'existant (SLA, pénalités, frais d'hôtel) : c'est voulu, c'est la situation réelle d'une entreprise où plusieurs documents se recoupent. Les 3 questions classées 2e : `q08` (dédommagement après une panne : le catalogue PDF prévoit lui aussi des pénalités de disponibilité), `q10` (effacement des données d'un client parti : la section « résiliation » du PDF passe devant la RGPD) et `q17` (hôtel à Lyon : la politique Word des équipes terrain, plus précise sur Lyon, passe devant la procédure générale). Pour `q17`, la bonne réponse dépend de **qui pose la question** (technicien ou commercial) : seul un filtre par métadonnées (population, périmètre) le tranche, pas le classement.
+- **Pas d'ajustement sur le jeu de test.** Trois variantes du reranker (score de la section, de l'enfant, ou du maximum des deux) et quatre tailles d'enfant tableau (280 à 1 200 caractères) donnent 17 à 20 questions sur 22 en tête, les ratés changeant d'une variante à l'autre sur des écarts de quelques centièmes. L'architecture de l'étape 12 est conservée ; 450 caractères (en-tête + 2 à 3 lignes) évite seulement qu'une ligne par enfant inonde les 15 candidats de passages presque identiques.
+- **La latence double (≈ 1 s au lieu de 0,5 s), y compris sur les 18 anciennes questions.** Le coût du Cross-Encoder croît avec la longueur des passages : 15 passages courts se notent en ≈ 75 ms, 15 passages longs en ≈ 1 s, et les sections-tableaux (barres `|`, séparateurs `---`) comptent beaucoup de jetons. Piste : noter une version compacte des tableaux.
+
+**Étape 12, 18 questions (8 documents Markdown)**, pour mémoire :
+
+| Configuration | Hit@1 | Hit@3 | MRR | Latence moyenne |
+|---|---:|---:|---:|---:|
+| Hybride RRF seul, découpage par paragraphes | 88,9 % | 94,4 % | 0,921 | 7,1 ms |
 | Hybride RRF + reranker, découpage par paragraphes | 88,9 % | 100 % | 0,926 | 387 ms |
 | Parent-enfant + hybride RRF | 77,8 % | 100 % | 0,870 | 8,9 ms |
-| **Parent-enfant + hybride RRF + reranker (défaut)** | **100 %** | **100 %** | **1,000** | **495 ms** |
+| Parent-enfant + hybride RRF + reranker | 100 % | 100 % | 1,000 | 495 ms |
 
-Ce que montrent ces chiffres :
+Ce que montraient ces chiffres :
 - **L'ancienne configuration tenait les 12 questions d'origine (100 %) mais cède sur les questions indirectes** : 66,7 % de Hit@1 dans cette catégorie. « Facture d'un prestataire » remonte la procédure de notes de frais (qui parle de factures) avant la procédure achats (`q15`, 4e) ; « ordinateur oublié dans le train » remonte la politique de télétravail (ordinateur, train) avant la charte de sécurité (`q13`, 3e).
 - **Le parent-enfant seul améliore le rappel, pas le classement** : Hit@3 de 94,4 % à 100 %, mais Hit@1 en baisse (77,8 %). Des enfants plus petits trouvent le bon passage, mais davantage d'enfants d'autres documents entrent en concurrence sur quelques mots communs.
 - **Le reranker seul corrige les questions indirectes mais en casse d'autres** : sur des paragraphes isolés, il classe mal `q08` (dédommagement après une panne) et `q12` (remise pour 250 licences), avec des écarts de score très faibles (−5,41 contre −5,44 sur `q08`).
 - **C'est la combinaison qui supprime tous les échecs** : l'étage 1 sur petits enfants met la bonne section dans le Top 15, et le Cross-Encoder, qui lit cette section entière, la place en tête. Aucune des deux briques ne suffit seule.
 - **Le prix est la latence** : ≈ 0,5 s par requête sur CPU au lieu de 8 ms, acceptable pour un assistant documentaire, pas pour une recherche à chaque frappe. `RERANKER=0` (ou `utiliser_reranker=False`) revient à l'étage 1 seul.
 
-**Étage 1 seul, par mode** (index parent-enfant) — `python eval_rag.py tous --sans-reranker` → `benchmark_resultats.json`
+**Étage 1 seul, par mode** (index parent-enfant, 22 questions) — `python eval_rag.py tous --sans-reranker` → `benchmark_resultats.json`
 
 | Mode | Hit@1 | Hit@3 | MRR | Latence moyenne |
 |---|---:|---:|---:|---:|
-| Sémantique seule | 66,7 % | 94,4 % | 0,789 | 6,2 ms |
-| BM25 seul | 83,3 % | 100 % | 0,917 | 1,0 ms |
-| Hybride RRF | 77,8 % | 100 % | 0,870 | 7,8 ms |
+| Sémantique seule | 63,6 % | 86,4 % | 0,761 | 7,1 ms |
+| BM25 seul | 72,7 % | 95,5 % | 0,852 | 1,1 ms |
+| Hybride RRF | 63,6 % | 95,5 % | 0,792 | 9,2 ms |
 
 **Modèle d'embedding par défaut de ChromaDB, anglais** (version précédente : découpage par paragraphes, 12 questions) — `benchmark_minilm_en.json`
 
@@ -132,7 +173,7 @@ Ce que montrent ces chiffres :
 
 Avec un embedding inadapté à la langue, la fusion est **dégradée** par la liste sémantique (75 % de Hit@1, moins que BM25 seul) : RRF ne corrige pas un mauvais modèle, elle le combine. D'où l'intérêt de mesurer chaque brique séparément.
 
-**Limites, à lire avant de citer ces chiffres.** 8 documents et 18 questions écrites par l'auteur du corpus : c'est un test de non-régression et de démonstration, pas une preuve de performance générale. Les écarts de score du Cross-Encoder entre premier et deuxième passage sont parfois de quelques centièmes : sur un autre corpus, le 100 % ne se transposerait pas tel quel. Les métriques sont calculées au niveau du **document**, pas de la section : pour « Le stagiaire de mon équipe peut-il travailler de chez lui ? », le bon document arrive en tête, mais avec la section *Rythme autorisé* et non la section 1 qui contient la réponse, que le dédoublonnage par document écarte ensuite. Le reranker ne remplace pas la connaissance du monde : formulée « dans ChatGPT » au lieu de « à un assistant d'IA », la question `q16` ne retrouve plus la section *Outils d'IA générative* dans aucune configuration. Sur un corpus client, on construit un jeu d'au moins 50 à 100 questions issues de vraies demandes (tickets, e-mails internes), rédigées par des personnes qui n'ont pas écrit les documents, et l'on suit les mêmes métriques. Le benchmark mesure le *retrieval* ; la fidélité de la réponse générée (citations, refus quand l'information manque) s'évalue à part.
+**Limites, à lire avant de citer ces chiffres.** 10 documents et 22 questions écrites par l'auteur du corpus ; le PDF et le Word sont générés proprement (texte natif, tableaux à bordures) : un PDF scanné demanderait l'OCR (désactivé ici), un tableau sans bordures ou sur deux pages se détecte moins bien : c'est un test de non-régression et de démonstration, pas une preuve de performance générale. Les écarts de score du Cross-Encoder entre premier et deuxième passage sont parfois de quelques centièmes : sur un autre corpus, le 100 % ne se transposerait pas tel quel. Les métriques sont calculées au niveau du **document**, pas de la section : pour « Le stagiaire de mon équipe peut-il travailler de chez lui ? », le bon document arrive en tête, mais avec la section *Rythme autorisé* et non la section 1 qui contient la réponse, que le dédoublonnage par document écarte ensuite. Le reranker ne remplace pas la connaissance du monde : formulée « dans ChatGPT » au lieu de « à un assistant d'IA », la question `q16` ne retrouve plus la section *Outils d'IA générative* dans aucune configuration. Sur un corpus client, on construit un jeu d'au moins 50 à 100 questions issues de vraies demandes (tickets, e-mails internes), rédigées par des personnes qui n'ont pas écrit les documents, et l'on suit les mêmes métriques. Le benchmark mesure le *retrieval* ; la fidélité de la réponse générée (citations, refus quand l'information manque) s'évalue à part.
 
 Reproduire : `python eval_rag.py comparatif` (ou `docker compose run --rm eval comparatif`). Le comparatif réindexe le corpus dans deux collections dédiées, sans toucher à la collection servie par l'API.
 
@@ -185,13 +226,13 @@ python recherche_hybride.py "plafond hôtel à Paris" 3 hybride --sans-reranker
 ## Choix de conception
 
 - **Souveraineté :** embeddings et reranking calculés en local sur CPU, modèles intégrés à l'image Docker à la construction (le conteneur tourne ensuite hors ligne), aucune API externe, télémétrie ChromaDB désactivée, API publiée sur `127.0.0.1` uniquement.
-- **Sobriété :** pas de PyTorch, les deux modèles tournent en ONNX quantifié avec onnxruntime (image légère, démarrage rapide, aucune dépendance ajoutée pour le reranker), API HTTP sans framework, trois dépendances métier (ChromaDB, rank-bm25, MCP).
+- **Sobriété :** pas de PyTorch (y compris pour la lecture des PDF : OCR désactivé), les deux modèles tournent en ONNX quantifié avec onnxruntime (image légère, démarrage rapide, aucune dépendance ajoutée pour le reranker), API HTTP sans framework, trois dépendances métier (ChromaDB, rank-bm25, MCP).
 - **Sécurité :** utilisateur non root dans le conteneur, documents montés en lecture seule, jeton Bearer comparé en temps constant, taille des requêtes bornée, contenu des questions absent des journaux.
 - **Testabilité :** chaque brique interrogeable seule (`mode=semantique|mots|hybride`, `utiliser_reranker=True|False`, `--chunking paragraphes|parent_enfant`), évaluation par catégorie, code de sortie exploitable en CI.
 
 ## Pistes d'évolution
 
-Évaluation au niveau de la section (section attendue dans le jeu de questions) et option pour renvoyer plusieurs sections d'un même document · ingestion PDF / DOCX avec découpage par titres · seuil de `score_rerank` pour refuser de répondre quand aucun passage n'est pertinent · reranker plus fort (`bge-reranker-v2-m3`) si le budget de latence le permet · réindexation incrémentale (hash des fichiers) · filtres par métadonnées (service, date d'effet, confidentialité) · évaluation de la génération (fidélité des citations, taux de refus justifié).
+Évaluation au niveau de la section (section attendue dans le jeu de questions) et option pour renvoyer plusieurs sections d'un même document · version compacte des tableaux pour le reranker (latence) · OCR optionnel pour les PDF scannés · tableurs `.xlsx` · seuil de `score_rerank` pour refuser de répondre quand aucun passage n'est pertinent · reranker plus fort (`bge-reranker-v2-m3`) si le budget de latence le permet · réindexation incrémentale (hash des fichiers) · filtres par métadonnées (service, date d'effet, confidentialité) · évaluation de la génération (fidélité des citations, taux de refus justifié).
 
 ---
 
@@ -199,11 +240,13 @@ python recherche_hybride.py "plafond hôtel à Paris" 3 hybride --sans-reranker
 
 **Hybrid document RAG + MCP server, evaluated and containerised.** Reliable search over an SME's internal documentation (policies, pricing, SLAs, GDPR procedures) without hallucination-prone guessing.
 
+- **Multi-format ingestion:** `.md`, `.txt`, `.pdf` (pymupdf4llm, no OCR, no PyTorch) and `.docx` (python-docx) turned into one clean Markdown: tables as `| … |`, `[Page X]` markers, repeated headers / footers removed, Word headings mapped to `#` / `##`. Tables are chunked as header + 2–3 rows, so a cell never loses its column name; every passage carries its section and PDF page.
+
 - **Retrieval, stage 1:** dense search (multilingual MiniLM-L12, ONNX on CPU, no PyTorch) + BM25 lexical search over small **child chunks** (~280 chars, 50-char overlap), merged with **Reciprocal Rank Fusion** (k = 60, equal weights), then an IDF-weighted title boost; children are swapped for their deduplicated **parent section** (stored in metadata). RRF fuses *ranks*, so incomparable scores (cosine distance vs. BM25) never need normalising.
 - **Retrieval, stage 2:** the top 15 parent sections are re-scored by a multilingual **Cross-Encoder** (`mmarco-mMiniLMv2-L12-H384-v1`, int8 ONNX, no PyTorch), which reads question and passage jointly; `utiliser_reranker=False` / `RERANKER=0` switches it off.
 - **Why hybrid:** dense search handles paraphrases but blurs identifiers (`P1`, `PRO-27`, "250 licences"); BM25 nails identifiers but misses synonyms. On the demo set, hybrid is the only configuration with zero misses.
 - **Interfaces:** MCP server (stdio) for Claude, dependency-free HTTP API for n8n / Make (importable workflow included).
-- **Evaluation:** automated Hit@1 / Hit@3 / MRR / latency per question category, CI-friendly exit code. Demo results (8 fictional documents, 18 questions incl. 6 indirectly worded): **parent-child + hybrid RRF + reranker: Hit@1 100 %, Hit@3 100 %, MRR 1.000, ~495 ms/query on CPU**, vs. 88.9 % / 94.4 % / 0.921 at 7 ms for the previous hybrid-only pipeline. Neither brick alone removes every miss (parent-child only: 77.8 % Hit@1; reranker on paragraph chunks: 88.9 %) — the combination does. With ChromaDB's default English model, hybrid drops to 75 % Hit@1 — the embedding model matters as much as the fusion. The demo set is small and author-written: treat it as a regression test, not a general claim.
+- **Evaluation:** automated Hit@1 / Hit@3 / MRR / latency per question category, CI-friendly exit code. Current demo results (10 fictional documents incl. a 3-page PDF and a Word file, 22 questions incl. 4 targeting single table cells): **Hit@3 100 %, Hit@1 86.4 %, MRR 0.932, 4/4 table questions at rank 1, ~1 s/query on CPU**; the 3 rank-2 misses pit two overlapping documents against each other (on purpose: real corpora overlap). Step-12 results (8 Markdown documents, 18 questions): **parent-child + hybrid RRF + reranker: Hit@1 100 %, Hit@3 100 %, MRR 1.000, ~495 ms/query**, vs. 88.9 % / 94.4 % / 0.921 at 7 ms for the previous hybrid-only pipeline. Neither brick alone removes every miss (parent-child only: 77.8 % Hit@1; reranker on paragraph chunks: 88.9 %) — the combination does. With ChromaDB's default English model, hybrid drops to 75 % Hit@1 — the embedding model matters as much as the fusion. The demo set is small and author-written: treat it as a regression test, not a general claim.
 - **Deployment:** `docker compose up --build` indexes the documents, then serves the API on localhost. Embedding and reranker models baked into the image, runs offline, non-root, read-only document mount.
 
 *All company data in `data_demo/` is fictional and for demonstration only.*
