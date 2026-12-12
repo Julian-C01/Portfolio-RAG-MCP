@@ -19,6 +19,9 @@ Chunking parent-enfant (défaut) :
   n'est jamais séparée du nom de sa colonne (« Argent : rétablissement | 8 h »). Un tableau plus
   long que TAILLE_PARENT est réparti sur plusieurs parents, l'en-tête répété dans chacun.
 - Métadonnées de chaque morceau : source, format, section, page (PDF : « 2 » ou « 2-3 »).
+- Anti-injection (securite.py) : chaque morceau et sa section parente sont analysés avant indexation ;
+  un morceau suspect porte alerte_injection=True, motifs_injection, niveau_injection, ou n'est pas
+  indexé si INJECTION_INDEXATION=exclure.
 
 Chunking « paragraphes » (version précédente) : découpe aux lignes vides, regroupement des
 paragraphes courts jusqu'à TAILLE_MIN caractères.
@@ -35,6 +38,7 @@ import chromadb
 from chromadb.config import Settings
 
 import cache_semantique
+import securite
 from embeddings import espace_distance, fonction_embedding
 from extracteur_documents import EXTENSIONS, extraire, page_initiale
 
@@ -219,13 +223,18 @@ def indexer(strategie=CHUNKING, nom_collection=COLLECTION, verbeux=True):
         client.delete_collection(nom_collection)
     collection = client.create_collection(nom_collection, embedding_function=fonction_embedding(),
                                          metadata={**espace_distance(), "chunking": strategie})
-    nb_docs = nb_morceaux = 0
+    nb_docs = nb_morceaux = nb_suspects = 0
     for chemin in lister_documents():
         extrait = extraire(chemin)
         texte = extrait.texte
         relatif = chemin.relative_to(DATA_DIR).as_posix()
         dossier = chemin.parent.name if chemin.parent != DATA_DIR else "racine"
         documents, metas = morceaux_document(texte, f"[Dossier: {dossier} | Document: {chemin.stem}", strategie)
+        documents, metas, suspects = securite.marquer_morceaux(documents, metas)
+        nb_suspects += suspects
+        if suspects and verbeux:
+            print(f"     ATTENTION : {suspects} morceau(x) suspect(s) d'injection de prompt "
+                  f"({securite.POLITIQUE_INDEXATION}) dans {relatif}")
         if not documents:
             continue
         collection.add(ids=[f"{relatif}#{m['morceau']}" for m in metas], documents=documents,
@@ -244,7 +253,8 @@ def indexer(strategie=CHUNKING, nom_collection=COLLECTION, verbeux=True):
     if verbeux:
         print(f"\n{nb_docs} documents, {nb_morceaux} morceaux ({strategie}) indexés dans "
               f"{BASE} / {nom_collection} ({time.perf_counter() - t0:.1f} s) ; cache sémantique : "
-              f"{invalidees} entrée(s) invalidée(s)")
+              f"{invalidees} entrée(s) invalidée(s) ; anti-injection : {nb_suspects} morceau(x) suspect(s) "
+              f"({securite.POLITIQUE_INDEXATION})")
     return nb_docs, nb_morceaux
 
 

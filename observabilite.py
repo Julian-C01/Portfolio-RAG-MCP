@@ -4,8 +4,14 @@
   trace_id, horodatage UTC, origine (api, mcp, python), mode, cache_hit, abstention, score de
   confiance du Top 1, décomposition des temps (latence_etage1_ms, latence_reranker_ms,
   latence_totale_ms), document du Top 1.
-- Confidentialité : la question n'est pas écrite, seulement son empreinte SHA-256 tronquée, qui
-  suffit à repérer les questions répétées. TRACES_QUESTIONS=1 l'ajoute en clair, pour le débogage.
+- Confidentialité (RGPD) : la question n'est pas écrite, seulement l'empreinte SHA-256 tronquée de
+  la question aux données personnelles masquées (securite.masquer_pii) : elle suffit à repérer les
+  questions répétées sans permettre de retrouver un e-mail ou un IBAN par force brute.
+  TRACES_QUESTIONS=1 ajoute la question en clair, données personnelles masquées, pour le débogage ;
+  le message d'une erreur est masqué de la même façon. pii_question donne le nombre masqué par type.
+- Sécurité : signaler() ajoute une ligne {"type": "securite"} reliée à la requête par son trace_id
+  (alertes d'injection : type, niveau, score, catégories, action, document ; jamais le texte suspect)
+  et le nombre de données personnelles masquées dans la réponse.
 - Statistiques (GET /metrics de api_http.py) : depuis le démarrage du processus, percentiles de
   latence sur les FENETRE dernières requêtes.
 
@@ -22,6 +28,8 @@ from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
+import securite
+
 RACINE = Path(__file__).resolve().parent
 FICHIER_TRACES = Path(os.environ.get("TRACES_FICHIER", RACINE / "logs" / "traces_rag.jsonl"))
 ACTIVES = os.environ.get("TRACES", "1").lower() not in ("0", "false", "non", "off")
@@ -37,7 +45,8 @@ _depuis = 0.0
 def reinitialiser():
     global _depuis
     with _verrou:
-        _compteurs.update(requetes=0, cache_hits=0, abstentions=0, erreurs=0)
+        _compteurs.update(requetes=0, cache_hits=0, abstentions=0, erreurs=0, alertes_injection=0,
+                          requetes_avec_alerte=0, pii_masquees=0)
         _latences.clear()
         _depuis = time.time()
 
@@ -50,7 +59,10 @@ def nouveau_trace_id():
 
 
 def empreinte(question):
-    """Empreinte stable de la question (espaces, casse et accents ignorés), sans la révéler."""
+    """Empreinte stable de la question (espaces, casse et accents ignorés), sans la révéler.
+    Calculée après masquage des données personnelles : deux questions qui ne diffèrent que par
+    l'e-mail ou l'IBAN ont la même empreinte, qui ne permet donc pas de retrouver ces données."""
+    question, _ = securite.masquer_pii(question)
     texte = unicodedata.normalize("NFKD", " ".join(question.lower().split()))
     texte = "".join(c for c in texte if not unicodedata.combining(c))
     return hashlib.sha256(texte.encode("utf-8")).hexdigest()[:16]
@@ -59,11 +71,16 @@ def empreinte(question):
 def enregistrer(trace, question=None):
     """Ajoute la trace au fichier JSONL et aux statistiques. Ne lève jamais d'exception :
     un disque plein ne doit pas faire échouer une recherche."""
-    trace = {"horodatage": datetime.now(timezone.utc).isoformat(timespec="milliseconds"), **trace}
+    trace = {"type": "requete", "horodatage": datetime.now(timezone.utc).isoformat(timespec="milliseconds"), **trace}
+    if trace.get("erreur"):
+        trace["erreur"] = securite.masquer_pii(str(trace["erreur"]))[0]
     if question is not None:
+        masquee, pii = securite.masquer_pii(question)
         trace["question_empreinte"] = empreinte(question)
+        if pii:
+            trace["pii_question"] = pii
         if QUESTIONS_EN_CLAIR:
-            trace["question"] = question
+            trace["question"] = masquee
     with _verrou:
         if trace.get("erreur"):
             _compteurs["erreurs"] += 1
@@ -72,14 +89,37 @@ def enregistrer(trace, question=None):
             _compteurs["cache_hits"] += bool(trace.get("cache_hit"))
             _compteurs["abstentions"] += bool(trace.get("abstention"))
             _latences.append((trace["latence_totale_ms"], bool(trace.get("cache_hit"))))
-        if ACTIVES:
-            try:
-                FICHIER_TRACES.parent.mkdir(parents=True, exist_ok=True)
-                with FICHIER_TRACES.open("a", encoding="utf-8") as f:
-                    f.write(json.dumps(trace, ensure_ascii=False) + "\n")
-            except OSError as erreur:
-                print(f"Trace non écrite ({erreur})", flush=True)
+        _ecrire(trace)
     return trace
+
+
+def _ecrire(ligne):
+    """Appelé sous _verrou : les lignes de deux requêtes simultanées ne s'entremêlent pas."""
+    if not ACTIVES:
+        return
+    try:
+        FICHIER_TRACES.parent.mkdir(parents=True, exist_ok=True)
+        with FICHIER_TRACES.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(ligne, ensure_ascii=False) + "\n")
+    except OSError as erreur:
+        print(f"Trace non écrite ({erreur})", flush=True)
+
+
+def signaler(trace_id, alertes, pii_masquees=None, origine=None):
+    """Trace de sécurité d'une requête (alertes : AlerteSecurite ou dicts équivalents). Ne compte pas
+    comme une requête ; n'écrit rien s'il n'y a ni alerte ni donnée masquée. Ne lève jamais."""
+    alertes = [a.model_dump(mode="json") if hasattr(a, "model_dump") else dict(a) for a in alertes or []]
+    pii_masquees = {k: v for k, v in (pii_masquees or {}).items() if v}
+    if not alertes and not pii_masquees:
+        return None
+    ligne = {"type": "securite", "horodatage": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+             "trace_id": trace_id, "origine": origine, "alertes": alertes, "pii_masquees": pii_masquees}
+    with _verrou:
+        _compteurs["alertes_injection"] += len(alertes)
+        _compteurs["requetes_avec_alerte"] += bool(alertes)
+        _compteurs["pii_masquees"] += sum(pii_masquees.values())
+        _ecrire(ligne)
+    return ligne
 
 
 def centile(valeurs, p):
@@ -103,6 +143,10 @@ def statistiques():
         "taux_cache_hit": round(compteurs["cache_hits"] / n, 4) if n else 0.0,
         "abstentions": compteurs["abstentions"],
         "taux_abstention": round(compteurs["abstentions"] / n, 4) if n else 0.0,
+        "alertes_injection": compteurs["alertes_injection"],
+        "requetes_avec_alerte": compteurs["requetes_avec_alerte"],
+        "taux_alerte": round(compteurs["requetes_avec_alerte"] / n, 4) if n else 0.0,
+        "pii_masquees_total": compteurs["pii_masquees"],
         "latence_moyenne_ms": round(sum(toutes) / len(toutes), 2) if toutes else None,
         "latence_p50_ms": centile(toutes, 50),
         "latence_p95_ms": centile(toutes, 95),

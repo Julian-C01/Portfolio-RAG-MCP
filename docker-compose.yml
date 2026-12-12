@@ -3,6 +3,7 @@
 #   2. « api » démarre ensuite sur http://localhost:8000 (POST /chercher, GET /sante).
 # Évaluation : docker compose run --rm eval comparatif   (ou : tous --sans-reranker)
 # Garde-fous (cache, abstention) : docker compose run --rm --entrypoint python eval test_garde_fous.py
+# Sécurité, RGPD, contrats : docker compose run --rm --entrypoint python eval test_securite.py
 # Serveur MCP (stdio) pour Claude : docker compose run --rm -i mcp
 
 x-rag: &rag
@@ -20,6 +21,11 @@ x-rag: &rag
     SEUIL_ABSTENTION_SIMILARITE: ${SEUIL_ABSTENTION_SIMILARITE:-0.40}
     SEUIL_ABSTENTION_CONFIANCE: ${SEUIL_ABSTENTION_CONFIANCE:-0.5}
     TRACES_QUESTIONS: ${TRACES_QUESTIONS:-0}
+    INJECTION_INDEXATION: ${INJECTION_INDEXATION:-signaler}
+    INJECTION_SORTIE: ${INJECTION_SORTIE:-neutraliser}
+    INJECTION_REQUETE: ${INJECTION_REQUETE:-signaler}
+    INJECTION_SEUIL: ${INJECTION_SEUIL:-2}
+    MASQUER_PII_SORTIE: ${MASQUER_PII_SORTIE:-0}
   volumes:
     - ${DATA_DIR:-./data_demo}:/app/data:ro   # vos documents, en lecture seule
     - index:/app/chroma_db                   # base vectorielle + cache sémantique (invalidé à chaque indexation)

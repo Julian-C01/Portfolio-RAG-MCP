@@ -5,12 +5,17 @@ Lancer : python api_http.py            (port 8000, ou PORT=...)
 
 Routes :
   GET  /sante                     -> {"statut": "ok", "morceaux": N}
-  POST /chercher  {"question": "...", "nombre": 5, "mode": "hybride"}      (alias : POST /search)
-                                  -> {"question", "mode", "ms", "trace_id", "cache_hit", "abstention",
-                                      "message", "score_confiance", "similarite_max", "latence_etage1_ms",
-                                      "latence_reranker_ms", "latence_totale_ms", "resultats": [...]}
+  POST /chercher  {"question": "...", "nombre": 5, "mode": "hybride", "masquer_pii": false}  (alias : POST /search)
+                                  -> ReponseRAG (contrats.py) : {"version_contrat", "question", "mode", "trace_id",
+                                      "cache_hit", "abstention", "bloque", "message", "score_confiance",
+                                      "similarite_max", "latence_etage1_ms", "latence_reranker_ms",
+                                      "latence_totale_ms", "ms", "resultats": [SourceDocument...],
+                                      "alertes": [AlerteSecurite...], "pii_masquees": {"email": 1, ...}}
+                                  400 si la requête ne respecte pas RequeteRecherche (champ et motif, sans
+                                  renvoyer la valeur reçue)
   GET  /metrics                   -> statistiques depuis le démarrage : total de requêtes, taux de cache
-                                     hit et d'abstention, latences moyenne, P50 et P95, état du cache
+                                     hit, d'abstention et d'alerte d'injection, données personnelles
+                                     masquées, latences moyenne, P50 et P95, état du cache
 
 Chaque réponse de recherche porte aussi l'en-tête X-Trace-Id (trace dans logs/traces_rag.jsonl).
 Si API_TOKEN est défini, chaque requête doit porter l'en-tête « Authorization: Bearer <API_TOKEN> »."""
@@ -19,10 +24,13 @@ import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from pydantic import ValidationError
+
 import cache_semantique
+import securite
+from contrats import RequeteRecherche, repondre
 from observabilite import statistiques
-from recherche_hybride import (MODES, SEUIL_ABSTENTION_CONFIANCE, SEUIL_ABSTENTION_SIMILARITE,
-                               chercher_avec_garde_fous, ouvrir_collection)
+from recherche_hybride import SEUIL_ABSTENTION_CONFIANCE, SEUIL_ABSTENTION_SIMILARITE, ouvrir_collection
 
 PORT = int(os.environ.get("PORT", "8000"))
 API_TOKEN = os.environ.get("API_TOKEN", "")
@@ -53,7 +61,11 @@ class Gestionnaire(BaseHTTPRequestHandler):
         if chemin == "/metrics":
             return self._repondre(200, {**statistiques(), "cache": cache_semantique.etat(),
                                         "seuils_abstention": {"similarite": SEUIL_ABSTENTION_SIMILARITE,
-                                                              "confiance": SEUIL_ABSTENTION_CONFIANCE}})
+                                                              "confiance": SEUIL_ABSTENTION_CONFIANCE},
+                                        "garde_fous": {"injection_requete": securite.POLITIQUE_REQUETE,
+                                                       "injection_sortie": securite.POLITIQUE_SORTIE,
+                                                       "injection_seuil": securite.SEUIL_INJECTION,
+                                                       "masquer_pii_sortie": securite.MASQUER_PII_SORTIE}})
         if chemin != "/sante":
             return self._repondre(404, {"erreur": "route inconnue"})
         try:
@@ -75,19 +87,18 @@ class Gestionnaire(BaseHTTPRequestHandler):
                 texte = brut.decode("utf-8")
             except UnicodeDecodeError:  # curl depuis un terminal Windows envoie les accents en cp1252
                 texte = brut.decode("cp1252", errors="replace")
-            requete = json.loads(texte)
-            question = str(requete["question"]).strip()
-            nombre = max(1, min(int(requete.get("nombre", 5)), 20))
-            mode = requete.get("mode", "hybride")
-            assert question and mode in MODES
-        except (ValueError, KeyError, TypeError, AssertionError):
-            return self._repondre(400, {"erreur": 'attendu : {"question": "...", "nombre": 5, "mode": "hybride"}'})
+            requete = RequeteRecherche.model_validate_json(texte)
+        except ValidationError as erreur:
+            # Champ et motif seulement : la valeur reçue peut contenir des données personnelles.
+            details = [{"champ": ".".join(str(p) for p in e["loc"]) or "corps", "motif": e["msg"]}
+                       for e in erreur.errors(include_input=False, include_url=False)]
+            return self._repondre(400, {"erreur": 'attendu : {"question": "...", "nombre": 5, "mode": "hybride"}',
+                                        "details": details})
         try:
-            reponse = chercher_avec_garde_fous(question, nombre, mode, origine="api")
+            reponse = repondre(requete, origine="api")
         except Exception as erreur:
-            return self._repondre(503, {"erreur": f"recherche impossible : {erreur}"})
-        self._repondre(200, {"question": question, "mode": mode, "ms": reponse["latence_totale_ms"], **reponse},
-                       {"X-Trace-Id": reponse["trace_id"]})
+            return self._repondre(503, {"erreur": f"recherche impossible : {securite.masquer_pii(str(erreur))[0]}"})
+        self._repondre(200, reponse.model_dump(mode="json"), {"X-Trace-Id": reponse.trace_id})
 
     def log_message(self, fmt, *args):  # journal sobre, sans le contenu des questions
         print(f"{self.address_string()} {self.command} {self.path} -> {args[1] if len(args) > 1 else ''}")

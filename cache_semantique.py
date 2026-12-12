@@ -11,15 +11,22 @@ filtres) reçoit le résultat déjà calculé, sans relancer la recherche ni le 
   demande celui du P2. Il ne peut que refuser un résultat du cache, jamais en servir un.
 - Stockage : SQLite (bibliothèque standard), à côté de l'index (CHROMA_DIR/cache_semantique.sqlite),
   avec une copie en mémoire pour la comparaison (un produit matriciel numpy). La question en clair
-  n'est pas stockée : seulement son vecteur, ses chiffres et noms propres, et le résultat.
+  n'est pas stockée : seulement son vecteur, l'empreinte de ses chiffres et noms propres, et le résultat.
+- RGPD : chaque discriminant (« FR76 », « 0612345678 », « Lyon »…) est stocké sous la forme d'une
+  empreinte SHA-256 tronquée à 16 caractères hexadécimaux, salée par un sel aléatoire propre à chaque
+  base : un IBAN, un NIR ou un téléphone tapé dans une question n'est jamais écrit en clair, et la
+  comparaison reste une égalité stricte (même jeton, même empreinte). Une base créée avant ce
+  changement (discriminants en clair) est purgée à l'ouverture, en effacement sécurisé.
 - Invalidation : indexeur.py appelle invalider() après chaque réindexation ; un compteur de
   génération dans la base prévient les autres processus (API, serveur MCP), qui rechargent leur
   copie en mémoire à la requête suivante.
 
 Variables : CACHE_SEMANTIQUE=0 (désactivé), CACHE_SEUIL, CACHE_TTL_S, CACHE_TAILLE_MAX, CACHE_DB."""
+import hashlib
 import json
 import os
 import re
+import secrets
 import sqlite3
 import threading
 import time
@@ -41,7 +48,7 @@ CREATE TABLE IF NOT EXISTS entrees (
     id INTEGER PRIMARY KEY,
     filtres TEXT NOT NULL,        -- JSON trié : collection, mode, nombre, reranker, etc.
     collection TEXT NOT NULL,
-    discriminants TEXT NOT NULL,  -- chiffres, codes et noms propres de la question
+    discriminants TEXT NOT NULL,  -- empreintes salées des chiffres, codes et noms propres de la question
     vecteur BLOB NOT NULL,        -- float32, normalisé
     resultat TEXT NOT NULL,       -- JSON
     cree REAL NOT NULL            -- horodatage UNIX
@@ -52,7 +59,7 @@ INSERT OR IGNORE INTO meta VALUES ('generation', 0);
 """
 
 
-def discriminants(question):
+def jetons_discriminants(question):
     """Chiffres, codes et noms propres de la question (« P1 », « 250 », « PRO-27 », « Lyon »,
     « Argent »), sans accents ni casse. Le premier mot n'est retenu que s'il contient un chiffre
     (sa majuscule est celle du début de phrase)."""
@@ -61,7 +68,15 @@ def discriminants(question):
         if any(c.isdigit() for c in jeton) or (i > 0 and any(c.isupper() for c in jeton)):
             jeton = unicodedata.normalize("NFKD", jeton.lower())
             garde.add("".join(c for c in jeton if not unicodedata.combining(c)))
-    return "|".join(sorted(garde))
+    return garde
+
+
+def discriminants(question, sel=""):
+    """Empreintes salées (SHA-256 tronqué) des discriminants de la question, triées : deux questions
+    ont la même valeur si et seulement si elles ont les mêmes jetons (à une collision de 64 bits près)."""
+    empreintes = {hashlib.sha256(f"{sel}:{jeton}".encode("utf-8")).hexdigest()[:16]
+                  for jeton in jetons_discriminants(question)}
+    return "|".join(sorted(empreintes))
 
 
 def cle_filtres(filtres):
@@ -75,6 +90,7 @@ class CacheSemantique:
         self._db = None
         self._generation = None
         self._seaux = {}  # {clé de filtres: {"vecteurs": matrice (n, d), "disc", "cree", "resultats": listes}}
+        self._sel = None
 
     def _connexion(self):
         if self._db is None:
@@ -82,8 +98,22 @@ class CacheSemantique:
             self._db = sqlite3.connect(self.fichier, check_same_thread=False, timeout=5)
             self._db.execute("PRAGMA journal_mode=WAL")  # lectures et écriture simultanées entre processus
             self._db.execute("PRAGMA synchronous=NORMAL")
+            self._db.execute("PRAGMA secure_delete=ON")  # une entrée supprimée est écrasée, pas seulement oubliée
             self._db.executescript(SCHEMA)
+            self._sel = self._initialiser_sel(self._db)
         return self._db
+
+    @staticmethod
+    def _initialiser_sel(db):
+        """Sel des discriminants, tiré une fois par base et partagé par les processus. Une base sans sel
+        date d'avant le hachage : ses discriminants sont en clair, ses entrées sont supprimées."""
+        if db.execute("SELECT 1 FROM meta WHERE cle = 'sel_discriminants'").fetchone() is None:
+            db.execute("DELETE FROM entrees")
+            db.execute("INSERT OR IGNORE INTO meta VALUES ('sel_discriminants', ?)", (secrets.randbits(62),))
+            db.execute("UPDATE meta SET valeur = valeur + 1 WHERE cle = 'generation'")
+            db.commit()
+            db.execute("PRAGMA wal_checkpoint(TRUNCATE)")  # efface aussi les pages du journal WAL
+        return str(db.execute("SELECT valeur FROM meta WHERE cle = 'sel_discriminants'").fetchone()[0])
 
     def _synchroniser(self):
         """Recharge la copie en mémoire si la génération a changé (réindexation, même dans un autre processus)."""
@@ -109,9 +139,9 @@ class CacheSemantique:
 
     def trouver(self, vecteur, question, filtres):
         """(résultat, similarité) de l'entrée valide la plus proche, ou None."""
-        disc = discriminants(question)
         with self._verrou:
             self._synchroniser()
+            disc = discriminants(question, self._sel)
             seau = self._seaux.get(cle_filtres(filtres))
             if not seau:
                 return None
@@ -124,11 +154,12 @@ class CacheSemantique:
         return None
 
     def ajouter(self, vecteur, question, filtres, resultat):
-        cle, disc = cle_filtres(filtres), discriminants(question)
+        cle = cle_filtres(filtres)
         vecteur = np.asarray(vecteur, dtype=np.float32)
         texte, maintenant = json.dumps(resultat, ensure_ascii=False), time.time()
         with self._verrou:
             self._synchroniser()
+            disc = discriminants(question, self._sel)
             db = self._db
             db.execute("INSERT INTO entrees (filtres, collection, discriminants, vecteur, resultat, cree) "
                        "VALUES (?, ?, ?, ?, ?, ?)",

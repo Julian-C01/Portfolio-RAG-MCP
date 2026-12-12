@@ -142,14 +142,14 @@
     "question": "Combien de jours de télétravail par semaine sont autorisés pour un salarié à temps plein ?",
     "reformulation": "Pour un salarié à temps plein, combien de jours de télétravail par semaine sont autorisés ?",
     "similarite": 0.9878,
-    "miss_ms": 1186.69,
-    "miss_etage1_ms": 5.9,
-    "miss_reranker_ms": 1176.4,
-    "hit_ms": 4.01,
-    "hit_p50_ms_sur_50": 3.04,
-    "hit_p95_ms_sur_50": 3.96,
-    "hit_max_ms_sur_50": 4.34,
-    "gain_p50": 390
+    "miss_ms": 1115.89,
+    "miss_etage1_ms": 6.0,
+    "miss_reranker_ms": 1105.3,
+    "hit_ms": 4.26,
+    "hit_p50_ms_sur_50": 3.11,
+    "hit_p95_ms_sur_50": 4.07,
+    "hit_max_ms_sur_50": 4.26,
+    "gain_p50": 359
   },
   "verrou_codes": {
     "question": "Délai de première réponse pour un ticket P1 avec le support Premium ?",
@@ -292,10 +292,10 @@
   "hits_a_froid": {
     "questions": 22,
     "pause_s": 0.5,
-    "p50_ms": 3.98,
-    "p95_ms": 4.72,
-    "max_ms": 4.98,
-    "au_dessus_de_5_ms": 0
+    "p50_ms": 3.92,
+    "p95_ms": 4.52,
+    "max_ms": 5.15,
+    "au_dessus_de_5_ms": 1
   },
   "seuils": {
     "cache": 0.94,
