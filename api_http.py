@@ -56,7 +56,12 @@ class Gestionnaire(BaseHTTPRequestHandler):
         if not 0 < longueur <= TAILLE_MAX:
             return self._repondre(413 if longueur else 400, {"erreur": "corps JSON attendu (16 Ko max)"})
         try:
-            requete = json.loads(self.rfile.read(longueur))
+            brut = self.rfile.read(longueur)
+            try:
+                texte = brut.decode("utf-8")
+            except UnicodeDecodeError:  # curl depuis un terminal Windows envoie les accents en cp1252
+                texte = brut.decode("cp1252", errors="replace")
+            requete = json.loads(texte)
             question = str(requete["question"]).strip()
             nombre = max(1, min(int(requete.get("nombre", 5)), 20))
             mode = requete.get("mode", "hybride")
