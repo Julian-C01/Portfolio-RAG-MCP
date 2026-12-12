@@ -5,17 +5,24 @@ Lancer : python api_http.py            (port 8000, ou PORT=...)
 
 Routes :
   GET  /sante                     -> {"statut": "ok", "morceaux": N}
-  POST /chercher  {"question": "...", "nombre": 5, "mode": "hybride"}
-                                  -> {"question": ..., "mode": ..., "ms": ..., "resultats": [...]}
+  POST /chercher  {"question": "...", "nombre": 5, "mode": "hybride"}      (alias : POST /search)
+                                  -> {"question", "mode", "ms", "trace_id", "cache_hit", "abstention",
+                                      "message", "score_confiance", "similarite_max", "latence_etage1_ms",
+                                      "latence_reranker_ms", "latence_totale_ms", "resultats": [...]}
+  GET  /metrics                   -> statistiques depuis le démarrage : total de requêtes, taux de cache
+                                     hit et d'abstention, latences moyenne, P50 et P95, état du cache
 
+Chaque réponse de recherche porte aussi l'en-tête X-Trace-Id (trace dans logs/traces_rag.jsonl).
 Si API_TOKEN est défini, chaque requête doit porter l'en-tête « Authorization: Bearer <API_TOKEN> »."""
 import hmac
 import json
 import os
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from recherche_hybride import MODES, chercher, ouvrir_collection
+import cache_semantique
+from observabilite import statistiques
+from recherche_hybride import (MODES, SEUIL_ABSTENTION_CONFIANCE, SEUIL_ABSTENTION_SIMILARITE,
+                               chercher_avec_garde_fous, ouvrir_collection)
 
 PORT = int(os.environ.get("PORT", "8000"))
 API_TOKEN = os.environ.get("API_TOKEN", "")
@@ -23,11 +30,13 @@ TAILLE_MAX = 16_384  # octets : une question n'a pas besoin de plus
 
 
 class Gestionnaire(BaseHTTPRequestHandler):
-    def _repondre(self, code, donnees):
+    def _repondre(self, code, donnees, entetes=None):
         corps = json.dumps(donnees, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(corps)))
+        for nom, valeur in (entetes or {}).items():
+            self.send_header(nom, valeur)
         self.end_headers()
         self.wfile.write(corps)
 
@@ -40,7 +49,12 @@ class Gestionnaire(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self._autorise():
             return self._repondre(401, {"erreur": "jeton manquant ou invalide"})
-        if self.path != "/sante":
+        chemin = self.path.split("?", 1)[0]
+        if chemin == "/metrics":
+            return self._repondre(200, {**statistiques(), "cache": cache_semantique.etat(),
+                                        "seuils_abstention": {"similarite": SEUIL_ABSTENTION_SIMILARITE,
+                                                              "confiance": SEUIL_ABSTENTION_CONFIANCE}})
+        if chemin != "/sante":
             return self._repondre(404, {"erreur": "route inconnue"})
         try:
             self._repondre(200, {"statut": "ok", "morceaux": ouvrir_collection().count()})
@@ -50,7 +64,7 @@ class Gestionnaire(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._autorise():
             return self._repondre(401, {"erreur": "jeton manquant ou invalide"})
-        if self.path != "/chercher":
+        if self.path.split("?", 1)[0] not in ("/chercher", "/search"):
             return self._repondre(404, {"erreur": "route inconnue"})
         longueur = int(self.headers.get("Content-Length") or 0)
         if not 0 < longueur <= TAILLE_MAX:
@@ -68,13 +82,12 @@ class Gestionnaire(BaseHTTPRequestHandler):
             assert question and mode in MODES
         except (ValueError, KeyError, TypeError, AssertionError):
             return self._repondre(400, {"erreur": 'attendu : {"question": "...", "nombre": 5, "mode": "hybride"}'})
-        t0 = time.perf_counter()
         try:
-            resultats = chercher(question, nombre, mode)
+            reponse = chercher_avec_garde_fous(question, nombre, mode, origine="api")
         except Exception as erreur:
             return self._repondre(503, {"erreur": f"recherche impossible : {erreur}"})
-        self._repondre(200, {"question": question, "mode": mode,
-                             "ms": round((time.perf_counter() - t0) * 1000, 1), "resultats": resultats})
+        self._repondre(200, {"question": question, "mode": mode, "ms": reponse["latence_totale_ms"], **reponse},
+                       {"X-Trace-Id": reponse["trace_id"]})
 
     def log_message(self, fmt, *args):  # journal sobre, sans le contenu des questions
         print(f"{self.address_string()} {self.command} {self.path} -> {args[1] if len(args) > 1 else ''}")

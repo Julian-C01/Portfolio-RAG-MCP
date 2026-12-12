@@ -2,6 +2,7 @@
 #   1. « indexeur » indexe ./data_demo (ou DATA_DIR) puis s'arrête ;
 #   2. « api » démarre ensuite sur http://localhost:8000 (POST /chercher, GET /sante).
 # Évaluation : docker compose run --rm eval comparatif   (ou : tous --sans-reranker)
+# Garde-fous (cache, abstention) : docker compose run --rm --entrypoint python eval test_garde_fous.py
 # Serveur MCP (stdio) pour Claude : docker compose run --rm -i mcp
 
 x-rag: &rag
@@ -13,9 +14,16 @@ x-rag: &rag
     RERANKER: ${RERANKER:-1}
     API_TOKEN: ${API_TOKEN:-}
     SEUIL_HIT3: ${SEUIL_HIT3:-85}
+    CACHE_SEMANTIQUE: ${CACHE_SEMANTIQUE:-1}
+    CACHE_SEUIL: ${CACHE_SEUIL:-0.94}
+    CACHE_TTL_S: ${CACHE_TTL_S:-86400}
+    SEUIL_ABSTENTION_SIMILARITE: ${SEUIL_ABSTENTION_SIMILARITE:-0.40}
+    SEUIL_ABSTENTION_CONFIANCE: ${SEUIL_ABSTENTION_CONFIANCE:-0.5}
+    TRACES_QUESTIONS: ${TRACES_QUESTIONS:-0}
   volumes:
     - ${DATA_DIR:-./data_demo}:/app/data:ro   # vos documents, en lecture seule
-    - index:/app/chroma_db                   # base vectorielle persistante
+    - index:/app/chroma_db                   # base vectorielle + cache sémantique (invalidé à chaque indexation)
+    - traces:/app/logs                       # traces JSONL des requêtes
 
 services:
   indexeur:
@@ -53,3 +61,4 @@ services:
 
 volumes:
   index:
+  traces:

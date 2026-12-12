@@ -18,6 +18,10 @@ DEPOT = "https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2/res
 FICHIERS = {"model.onnx": "onnx/model_quantized.onnx", "tokenizer.json": "tokenizer.json"}
 CACHE = Path(os.environ.get("MODELES_DIR", Path.home() / ".cache" / "rag_modeles")) / "multilingual-MiniLM-L12-v2"
 LONGUEUR_MAX = 256  # jetons : nos morceaux font quelques centaines de caractères
+# Threads ONNX : 4 au plus (0 = choix d'onnxruntime). Une question ne fait qu'une vingtaine de jetons : au-delà,
+# réveiller les threads coûte plus que le calcul (mesuré dans Docker : cache hit à froid P50 4,6 -> 4,0 ms,
+# P95 6,7 -> 4,9 ms ; temps d'embedding de tout le corpus inchangé).
+THREADS = int(os.environ.get("EMBEDDING_THREADS", min(4, os.cpu_count() or 1)))
 
 
 def telecharger():
@@ -42,6 +46,7 @@ class EmbeddingMultilingue(EmbeddingFunction[Documents]):
         self.tokenizer.enable_padding()
         options = ort.SessionOptions()
         options.log_severity_level = 3
+        options.intra_op_num_threads = THREADS
         self.session = ort.InferenceSession(str(CACHE / "model.onnx"), options, providers=["CPUExecutionProvider"])
         self.entrees = {i.name for i in self.session.get_inputs()}
 

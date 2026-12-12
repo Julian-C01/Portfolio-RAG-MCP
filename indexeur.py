@@ -34,6 +34,7 @@ from pathlib import Path
 import chromadb
 from chromadb.config import Settings
 
+import cache_semantique
 from embeddings import espace_distance, fonction_embedding
 from extracteur_documents import EXTENSIONS, extraire, page_initiale
 
@@ -235,9 +236,15 @@ def indexer(strategie=CHUNKING, nom_collection=COLLECTION, verbeux=True):
         if verbeux:
             parents = len({m.get("parent", m["morceau"]) for m in metas})
             print(f"{len(documents):4d} morceaux, {parents:3d} parents  [{extrait.format:>4}] {relatif}")
+    # Les réponses en cache ont été calculées sur l'ancien index : on les supprime (tous processus).
+    try:
+        invalidees = cache_semantique.invalider(nom_collection)
+    except Exception as erreur:  # le cache ne doit pas faire échouer l'indexation
+        invalidees = f"non invalidé ({erreur})"
     if verbeux:
         print(f"\n{nb_docs} documents, {nb_morceaux} morceaux ({strategie}) indexés dans "
-              f"{BASE} / {nom_collection} ({time.perf_counter() - t0:.1f} s)")
+              f"{BASE} / {nom_collection} ({time.perf_counter() - t0:.1f} s) ; cache sémantique : "
+              f"{invalidees} entrée(s) invalidée(s)")
     return nb_docs, nb_morceaux
 
 

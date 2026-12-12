@@ -47,6 +47,9 @@ def charger():
         tokenizer.enable_padding()
         options = ort.SessionOptions()
         options.log_severity_level = 3
+        # Pas d'attente active après un appel : sinon ses threads occupent les cœurs pendant l'embedding du
+        # cache hit suivant (mesuré dans Docker : P50 d'un cache hit de 6,9 à 3,9 ms, reranker inchangé).
+        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
         session = ort.InferenceSession(str(CACHE / "model.onnx"), options, providers=["CPUExecutionProvider"])
         _session = (tokenizer, session, {i.name for i in session.get_inputs()})
     return _session

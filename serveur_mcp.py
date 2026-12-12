@@ -10,7 +10,7 @@ from collections import Counter
 
 from mcp.server.mcpserver import MCPServer
 
-from recherche_hybride import MODES, chercher, ouvrir_collection
+from recherche_hybride import MODES, chercher_avec_garde_fous, ouvrir_collection
 
 serveur = MCPServer("rag-documentaire")
 
@@ -19,19 +19,20 @@ serveur = MCPServer("rag-documentaire")
 def chercher_documents(question: str, nombre: int = 5, mode: str = "hybride") -> str:
     """Recherche en deux étages dans la documentation interne : le sens (plongements
     ChromaDB) et les mots exacts (BM25) sont fusionnés par les rangs (RRF), puis un
-    Cross-Encoder reclasse les 15 meilleurs candidats. Renvoie les passages (section
-    complète du document dans `extrait`, phrase retrouvée dans `enfant`) avec leur
+    Cross-Encoder reclasse les 15 meilleurs candidats. Renvoie `resultats` : les passages
+    (section complète du document dans `extrait`, phrase retrouvée dans `enfant`) avec leur
     document source, score_rerank (plus haut = plus pertinent), score_rrf, rang_semantique
-    et rang_mots_cles. Citer le document source dans la réponse ; si aucun passage ne
-    répond à la question, le dire plutôt qu'inventer. mode : "hybride" (défaut),
-    "semantique" ou "mots"."""
+    et rang_mots_cles. Si `abstention` vaut true, la base ne contient aucune source fiable :
+    répondre que l'information n'est pas dans la documentation, sans rien inventer. Sinon,
+    citer le document source ; si aucun passage ne répond vraiment, le dire.
+    mode : "hybride" (défaut), "semantique" ou "mots"."""
     if mode not in MODES:
         mode = "hybride"
     try:
-        resultats = chercher(question, max(1, min(nombre, 20)), mode)
+        reponse = chercher_avec_garde_fous(question, max(1, min(nombre, 20)), mode, origine="mcp")
     except Exception as erreur:  # base absente, collection supprimée…
         return f"Recherche impossible ({erreur}). Lancer d'abord : python indexeur.py"
-    return json.dumps(resultats, ensure_ascii=False)
+    return json.dumps(reponse, ensure_ascii=False)
 
 
 @serveur.tool()

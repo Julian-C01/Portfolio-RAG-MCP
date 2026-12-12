@@ -4,6 +4,8 @@
 
 **Résultat sur le jeu de démonstration (10 documents dont 1 PDF et 1 Word, 22 questions dont 4 sur des cellules de tableaux) : Hit@3 100 %, Hit@1 86,4 %, MRR 0,932 (4/4 sur les tableaux PDF et Word), contre 95,5 % / 63,6 % / 0,792 pour la recherche hybride seule, au prix de ≈ 1 s par requête sur CPU.** Les 3 questions classées 2e opposent deux documents qui répondent chacun en partie : détails, comparaisons et limites [plus bas](#résultats-du-benchmark).
 
+**Étape 14, garde-fous de production :** une question déjà posée, même reformulée, est servie par un **cache sémantique** en ≈ 4 ms au lieu de ≈ 1,2 s ; une question hors périmètre reçoit un **refus explicite** (« Aucune source fiable trouvée dans la base documentaire ») au lieu d'un passage hors sujet : 16 questions hors base refusées sur 20, **aucune** des 22 questions légitimes refusée ; chaque requête est **tracée** (`trace_id`, temps par étage) et agrégée sur `GET /metrics`. [Détails](#étape-14--cache-sémantique-abstention-contrôlée-et-observabilité).
+
 [English summary](#english-summary)
 
 ---
@@ -25,9 +27,11 @@ flowchart LR
         E --> V[(ChromaDB<br/>cosinus, persistant<br/>texte du parent en métadonnée)]
     end
 
+    Q[Question] --> CS[Cache sémantique<br/>cosinus ≥ 0,94, mêmes filtres<br/>et mêmes chiffres / codes]
+    CS -->|hit ≈ 4 ms| AB
     subgraph Étage 1 : rappel, ≈ 8 ms
-        Q[Question] --> S[Recherche sémantique<br/>Top 60 enfants ChromaDB]
-        Q --> B[Recherche lexicale<br/>Top 60 enfants BM25<br/>accents et mots vides normalisés]
+        CS -->|miss| S[Recherche sémantique<br/>Top 60 enfants ChromaDB]
+        CS -->|miss| B[Recherche lexicale<br/>Top 60 enfants BM25<br/>accents et mots vides normalisés]
         V -.-> S
         V -.-> B
         S --> F[Fusion RRF<br/>Σ 0,5 / 60 + rang]
@@ -40,8 +44,10 @@ flowchart LR
         X --> T[Tri par score_rerank<br/>+ 1 passage par document]
     end
 
-    T --> M[Serveur MCP stdio<br/>chercher_documents]
-    T --> H[API HTTP<br/>POST /chercher]
+    T --> AB[Abstention contrôlée<br/>similarité sous 0,40 et confiance sous 0,5 :<br/>« Aucune source fiable »]
+    AB --> M[Serveur MCP stdio<br/>chercher_documents]
+    AB --> H[API HTTP<br/>POST /chercher · GET /metrics]
+    AB -.-> TR[(Traces JSONL<br/>trace_id, temps par étage)]
     M --> CL[Claude Desktop /<br/>Claude Code]
     H --> N8N[n8n / Make<br/>webhook → réponse sourcée]
     T --> EV[eval_rag.py<br/>Hit@1 · Hit@3 · MRR · ms]
@@ -57,13 +63,16 @@ flowchart LR
 | Fichier | Rôle |
 |---|---|
 | `extracteur_documents.py` | Convertit `.md`, `.txt`, `.pdf` (pymupdf4llm) et `.docx` (python-docx) en un même Markdown propre : tableaux en `\| … \|`, marqueurs `[Page X]`, en-têtes et pieds de page répétés retirés, titres Word → `#` / `##`. Métadonnées `source_fichier`, `format`, `nb_pages` ou `nb_sections`. |
-| `indexeur.py` | Lit `DATA_DIR` via l'extracteur, retire les propriétés YAML, découpe en **parents** (sections `##`, ≤ 1 200 caractères) et **enfants** (~280 caractères, chevauchement de 50), **tableaux découpés par groupes de lignes avec leur en-tête répété** (≤ 450 caractères), préfixe chaque enfant par `[Dossier \| Document \| Section \| Page]`, métadonnées `format`, `section`, `page`, indexe les enfants dans ChromaDB avec le texte du parent en métadonnée (réindexation complète et idempotente). `--chunking paragraphes` : ancien découpage, pour comparer. |
+| `indexeur.py` | Lit `DATA_DIR` via l'extracteur, retire les propriétés YAML, découpe en **parents** (sections `##`, ≤ 1 200 caractères) et **enfants** (~280 caractères, chevauchement de 50), **tableaux découpés par groupes de lignes avec leur en-tête répété** (≤ 450 caractères), préfixe chaque enfant par `[Dossier \| Document \| Section \| Page]`, métadonnées `format`, `section`, `page`, indexe les enfants dans ChromaDB avec le texte du parent en métadonnée (réindexation complète et idempotente), puis vide le cache sémantique de la collection. `--chunking paragraphes` : ancien découpage, pour comparer. |
 | `embeddings.py` | Embedding multilingue `paraphrase-multilingual-MiniLM-L12-v2` en ONNX quantifié (onnxruntime + tokenizers, **sans PyTorch**, ≈ 118 Mo), mean pooling et normalisation L2. |
-| `recherche_hybride.py` | Étage 1 : sémantique + BM25 → fusion RRF → bonus de titre → enfants remplacés par leur parent (dédoublonnés). Étage 2 (`utiliser_reranker=True`, défaut) : Cross-Encoder sur le Top 15, puis un passage par document. Modes `hybride`, `semantique`, `mots`. |
+| `recherche_hybride.py` | Étage 1 : sémantique + BM25 → fusion RRF → bonus de titre → enfants remplacés par leur parent (dédoublonnés). Étage 2 (`utiliser_reranker=True`, défaut) : Cross-Encoder sur le Top 15, puis un passage par document. Modes `hybride`, `semantique`, `mots`. `chercher_avec_garde_fous()` (API, MCP) y ajoute le cache sémantique, l'abstention contrôlée et la trace. |
+| `cache_semantique.py` | Cache sémantique persistant (SQLite, embeddings ONNX du moteur) : cosinus ≥ 0,94, 24 h, mêmes filtres et mêmes chiffres / codes / noms propres ; invalidé à chaque réindexation, y compris dans les autres processus. |
+| `observabilite.py` | Une trace JSON par requête (`logs/traces_rag.jsonl` : `trace_id`, temps par étage, `cache_hit`, confiance, abstention, empreinte de la question) et statistiques agrégées pour `GET /metrics`. |
 | `reranker.py` | Cross-Encoder multilingue `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, export ONNX quantifié int8 (≈ 118 Mo, **sans PyTorch**), téléchargé une fois et mis en cache. |
-| `serveur_mcp.py` | Serveur MCP (stdio) : outils `chercher_documents` et `lister_documents`. |
-| `api_http.py` | API HTTP en bibliothèque standard (`GET /sante`, `POST /chercher`), jeton Bearer optionnel comparé en temps constant. |
+| `serveur_mcp.py` | Serveur MCP (stdio) : outils `chercher_documents` (avec `abstention: true` quand la base ne contient pas la réponse) et `lister_documents`. |
+| `api_http.py` | API HTTP en bibliothèque standard (`GET /sante`, `POST /chercher` ou `/search`, `GET /metrics`, en-tête `X-Trace-Id`), jeton Bearer optionnel comparé en temps constant. |
 | `eval_rag.py` | Benchmark automatisé, par catégorie de question ; `comparatif` mesure l'avant / après (chunking × reranker) ; code de sortie 1 sous un seuil de Hit@3 (garde-fou CI). |
+| `test_garde_fous.py` | Tests de l'étape 14 (abstention, cache, verrou sur les codes, filtres, invalidation) et mesures → `benchmark_garde_fous.json`. |
 | `n8n/workflow_recherche_rag.json` | Workflow n8n importable : webhook → recherche → mise en forme avec sources → réponse. |
 | `data_demo/`, `eval_dataset.json` | 10 documents d'une PME **fictive** (8 Markdown, 1 PDF de 3 pages, 1 Word) et 22 questions calibrées. |
 | `generer_documents_demo.py` | Régénère le PDF (reportlab, en-têtes / pieds de page volontairement répétés) et le Word de démonstration (`pip install -r requirements-dev.txt`). |
@@ -177,6 +186,94 @@ Avec un embedding inadapté à la langue, la fusion est **dégradée** par la li
 
 Reproduire : `python eval_rag.py comparatif` (ou `docker compose run --rm eval comparatif`). Le comparatif réindexe le corpus dans deux collections dédiées, sans toucher à la collection servie par l'API.
 
+## Étape 14 : cache sémantique, abstention contrôlée et observabilité
+
+Trois garde-fous à poser avant d'ouvrir un moteur documentaire à une équipe : ne pas recalculer cent fois la même réponse, savoir dire « je ne sais pas », et rendre chaque requête mesurable. Ils sont réunis dans `chercher_avec_garde_fous()`, appelée par l'API et le serveur MCP ; `chercher()` et le benchmark de retrieval ci-dessus sont inchangés (Hit@1 86,4 %, Hit@3 100 %, MRR 0,932 après l'étape 14).
+
+### Cache sémantique (`cache_semantique.py`)
+
+La question est convertie en vecteur par le modèle d'embedding du moteur (déjà chargé, aucune dépendance en plus), puis comparée aux questions récentes. Le résultat en cache est servi si **quatre conditions** sont réunies : similarité cosinus ≥ 0,94, question posée il y a moins de 24 h, **mêmes filtres** (collection, mode, nombre de résultats, reranker, modèle d'embedding) et **mêmes chiffres, codes et noms propres**. Stockage SQLite (bibliothèque standard) à côté de l'index, copie en mémoire pour la comparaison (0,1 ms) ; la question en clair n'est pas stockée. Après chaque réindexation, `indexeur.py` vide le cache de la collection et incrémente un compteur de génération : l'API et le serveur MCP, même dans d'autres conteneurs, rechargent leur copie à la requête suivante.
+
+**Pourquoi la quatrième condition.** Similarités mesurées avec le modèle d'embedding du moteur :
+
+| Question en cache | Nouvelle question | Similarité | Décision |
+|---|---|---:|---|
+| Combien de jours de télétravail par semaine sont autorisés pour un salarié à temps plein ? | Pour un salarié à temps plein, combien de jours de télétravail par semaine sont autorisés ? | 0,988 | **hit** |
+| Délai de première réponse pour un ticket **P1** avec le support Premium ? | … ticket **P2** … | **0,943** | miss : codes différents |
+| … incident critique N1 avec la formule de maintenance **Argent** ? | … formule **Or** ? | 0,929 | miss |
+| Rendez-vous client à **Lyon** demain : jusqu'à combien me rembourse-t-on la nuit d'hôtel ? | … à **Paris** … | 0,917 | miss |
+| Délai de première réponse pour un ticket P1 avec le support Premium ? | En support Premium, sous quel délai répond-on à un ticket P1 ? | 0,885 | miss |
+
+À 0,94, un cache naïf renverrait le délai du ticket P1 à qui demande celui du P2 : les modèles d'embedding distinguent mal les chiffres et les codes. Le verrou ne peut que refuser un résultat du cache, jamais en servir un. Contrepartie assumée : le cache sert les reformulations proches (ordre des mots, variantes courtes), pas les paraphrases lointaines (0,885), qui repassent par les deux étages.
+
+**Résultats** (`python test_garde_fous.py` → `benchmark_garde_fous.json`, 12/12/2026, PC portable Windows 11, CPU uniquement) :
+
+| Mesure | Windows (natif) | Docker |
+|---|---:|---:|
+| 1er appel, cache miss (deux étages) | 1 187 ms | 1 138 ms |
+| 2e appel reformulé, cache hit | **4,0 ms** | **4,2 ms** |
+| 50 cache hits : P50 / P95 / max | 3,0 / 4,0 / 4,3 ms | 2,9 / 4,5 / 5,4 ms |
+| Cache hit après 0,5 s d'inactivité, 22 questions : P50 / max | 3,98 / 4,98 ms | 3,83 / 4,98 ms |
+
+Le 2e appel est ≈ 300 fois plus rapide que le premier (≈ 400 fois en médiane). Un hit coûte presque uniquement l'embedding de la question (≈ 3 ms) ; la recherche dans le cache prend 0,1 ms. Deux réglages ONNX, mesurés, le maintiennent sous 5 ms : le reranker n'attend plus activement après un appel (ses threads occupaient les cœurs pendant le hit suivant ; latence du reranker inchangée), et l'embedding utilise 4 threads au plus (une question ne fait qu'une vingtaine de jetons). Côté client, ajouter l'aller-retour HTTP : 6,3 ms mesurés pour un hit de 4,1 ms dans Docker.
+
+### Abstention contrôlée
+
+Quand la base ne contient pas la réponse, le moteur renvoie `abstention: true`, `message: "Aucune source fiable trouvée dans la base documentaire"` et une liste de résultats vide, au lieu de servir au LLM le passage « le moins mauvais ».
+
+**Un seul score ne suffit pas.** Mesures sur les 22 questions d'évaluation et sur 20 questions dont la réponse n'est pas dans la base :
+
+| Signal | Questions légitimes | Questions hors base |
+|---|---|---|
+| Logit du Cross-Encoder pour le Top 1 | de −6,35 à +6,61 | de −7,58 à −1,95 |
+| Similarité cosinus de l'enfant le plus proche | de 0,439 à 0,792 | de 0,069 à 0,459 |
+
+Les distributions se recouvrent. Un seuil sur le reranker seul qui ne refuse aucune question légitime (sous −6,4) ne refuse que 3 questions hors base sur 20 : une reformulation lointaine (« la boîte participe à ma facture d'internet ? ») obtient un logit aussi bas que « la recette de la tarte tatin ». La règle retenue combine les deux signaux :
+
+> abstention si **similarité < 0,40** (aucun passage n'est proche de la question) **et confiance < 0,5** (sigmoïde du logit : le Cross-Encoder ne juge pas le Top 1 pertinent).
+
+La condition sur le reranker protège les questions à code, peu semblables au texte mais très pertinentes (« prix de l'offre PRO-27 » : similarité 0,439, confiance 0,994). Sans reranker (`RERANKER=0`), la similarité décide seule.
+
+| Résultat, seuils par défaut | |
+|---|---:|
+| Questions légitimes refusées | **0 / 22** |
+| Questions hors base refusées | **16 / 20** |
+
+Les 4 questions non refusées sont des questions d'entreprise dont le vocabulaire est celui des documents : salaire du directeur général, séminaire annuel, réservation d'une salle de réunion, animaux au bureau (similarité de 0,41 à 0,46). Elles passent avec une confiance très basse (≤ 0,02, visible dans la réponse et la trace) ; c'est alors au LLM, à qui l'outil MCP demande de ne rien inventer, de constater que les passages ne répondent pas. **Limite :** les seuils sont calibrés sur ce petit jeu, avec une marge de 0,04 sous la question légitime la moins semblable. Sur un corpus client, on les recalibre sur de vraies questions acceptées et refusées, relevées dans les traces.
+
+### Observabilité (`observabilite.py`, `GET /metrics`)
+
+Chaque requête reçoit un `trace_id` (dans la réponse et l'en-tête `X-Trace-Id`) et ajoute une ligne à `logs/traces_rag.jsonl` (ignoré par git ; volume `traces` dans Docker). Exemple, cache miss :
+
+```json
+{"horodatage": "2026-12-12T18:06:20.149+00:00", "trace_id": "ea4ecd7da0e54b0781cef1530189f08f", "origine": "api", "mode": "hybride", "nombre": 5, "reranker": true, "cache_hit": false, "similarite_cache": null, "latence_etage1_ms": 6.5, "latence_reranker_ms": 1084.1, "latence_totale_ms": 1104.91, "abstention": false, "score_confiance": 0.9945, "similarite_max": 0.531, "score_rerank_top1": 5.201, "source_top1": "sla_support_technique.md", "nb_resultats": 5, "question_empreinte": "e3652eeafcaa8dc5"}
+```
+
+`GET /metrics`, protégé par le même jeton que la recherche, agrège les requêtes du processus API depuis son démarrage (percentiles sur les 10 000 dernières). Relevé pendant la validation Docker (36 requêtes, dont 30 répétitions volontaires) :
+
+```json
+{"total_requetes": 36, "erreurs": 0, "cache_hits": 31, "taux_cache_hit": 0.8611, "abstentions": 2,
+ "taux_abstention": 0.0556, "latence_moyenne_ms": 183.81, "latence_p50_ms": 4.09, "latence_p95_ms": 1210.49,
+ "latence_p50_cache_hit_ms": 3.8, "latence_p50_cache_miss_ms": 1149.75,
+ "cache": {"actif": true, "entrees": 5, "seuil": 0.94, "ttl_s": 86400.0},
+ "seuils_abstention": {"similarite": 0.4, "confiance": 0.5}}
+```
+
+**Confidentialité :** ni les traces ni le cache ne contiennent la question en clair, seulement une empreinte SHA-256 tronquée. Elle suffit à compter les questions répétées, candidates à une FAQ ou signes d'un document manquant. `TRACES_QUESTIONS=1` ajoute la question, pour déboguer.
+
+**Réglages** (variables d'environnement, voir `.env.example`) :
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `CACHE_SEMANTIQUE` | `1` | `0` désactive le cache |
+| `CACHE_SEUIL` | `0.94` | similarité cosinus minimale |
+| `CACHE_TTL_S` | `86400` | durée de vie d'une entrée, en secondes |
+| `SEUIL_ABSTENTION_SIMILARITE` | `0.40` | similarité de l'enfant le plus proche |
+| `SEUIL_ABSTENTION_CONFIANCE` | `0.5` | confiance du Cross-Encoder, de 0 à 1 |
+| `TRACES_QUESTIONS` | `0` | `1` écrit la question en clair dans les traces |
+
+**Reproduire :** `python test_garde_fous.py` (ou `docker compose run --rm --entrypoint python eval test_garde_fous.py`) lance 6 tests (abstention hors sujet, aucune abstention sur les 22 questions, cache hit sous 5 ms en médiane sur la reformulation, verrou sur les codes, filtres, invalidation à la réindexation) et écrit les mesures dans `benchmark_garde_fous.json`. **Validé sous Docker :** `docker compose up --build -d` ; `POST /search` (miss 1 210 ms, puis la reformulation servie par le cache en 4,1 ms) ; question hors sujet → `abstention: true` ; `GET /metrics` → 401 sans jeton, 200 avec ; au redémarrage, l'indexeur a invalidé les 5 entrées de la session précédente ; `docker compose down`.
+
 ## Démarrage rapide (3 commandes)
 
 Prérequis : Docker Desktop (ou Docker Engine + Compose v2).
@@ -194,6 +291,10 @@ curl -s http://localhost:8000/chercher \
   -H "Content-Type: application/json" \
   -d '{"question": "Délai de première réponse pour un ticket P1 ?", "nombre": 3}'
 ```
+
+La réponse contient aussi `trace_id`, `cache_hit`, `abstention`, `score_confiance` et le détail des temps ; reposez la question reformulée pour obtenir `cache_hit: true`. Statistiques : `curl -s http://localhost:8000/metrics` (ajouter `-H "Authorization: Bearer <jeton>"` si `API_TOKEN` est défini).
+
+**Tester les garde-fous :** `docker compose run --rm --entrypoint python eval test_garde_fous.py`
 
 **Évaluer :** `docker compose run --rm eval comparatif` (avant / après) ou `docker compose run --rm eval tous --sans-reranker` (3 modes de l'étage 1)
 
@@ -226,13 +327,13 @@ python recherche_hybride.py "plafond hôtel à Paris" 3 hybride --sans-reranker
 ## Choix de conception
 
 - **Souveraineté :** embeddings et reranking calculés en local sur CPU, modèles intégrés à l'image Docker à la construction (le conteneur tourne ensuite hors ligne), aucune API externe, télémétrie ChromaDB désactivée, API publiée sur `127.0.0.1` uniquement.
-- **Sobriété :** pas de PyTorch (y compris pour la lecture des PDF : OCR désactivé), les deux modèles tournent en ONNX quantifié avec onnxruntime (image légère, démarrage rapide, aucune dépendance ajoutée pour le reranker), API HTTP sans framework, trois dépendances métier (ChromaDB, rank-bm25, MCP).
-- **Sécurité :** utilisateur non root dans le conteneur, documents montés en lecture seule, jeton Bearer comparé en temps constant, taille des requêtes bornée, contenu des questions absent des journaux.
-- **Testabilité :** chaque brique interrogeable seule (`mode=semantique|mots|hybride`, `utiliser_reranker=True|False`, `--chunking paragraphes|parent_enfant`), évaluation par catégorie, code de sortie exploitable en CI.
+- **Sobriété :** pas de PyTorch (y compris pour la lecture des PDF : OCR désactivé), les deux modèles tournent en ONNX quantifié avec onnxruntime (image légère, démarrage rapide, aucune dépendance ajoutée pour le reranker), API HTTP sans framework, trois dépendances métier (ChromaDB, rank-bm25, MCP), cache et traces sans Redis ni Prometheus (SQLite et JSONL de la bibliothèque standard).
+- **Sécurité :** utilisateur non root dans le conteneur, documents montés en lecture seule, jeton Bearer comparé en temps constant, taille des requêtes bornée, contenu des questions absent des journaux, des traces et du cache (empreinte SHA-256 seulement).
+- **Testabilité :** chaque brique interrogeable seule (`mode=semantique|mots|hybride`, `utiliser_reranker=True|False`, `--chunking paragraphes|parent_enfant`), évaluation par catégorie, code de sortie exploitable en CI, garde-fous testés par `test_garde_fous.py`.
 
 ## Pistes d'évolution
 
-Évaluation au niveau de la section (section attendue dans le jeu de questions) et option pour renvoyer plusieurs sections d'un même document · version compacte des tableaux pour le reranker (latence) · OCR optionnel pour les PDF scannés · tableurs `.xlsx` · seuil de `score_rerank` pour refuser de répondre quand aucun passage n'est pertinent · reranker plus fort (`bge-reranker-v2-m3`) si le budget de latence le permet · réindexation incrémentale (hash des fichiers) · filtres par métadonnées (service, date d'effet, confidentialité) · évaluation de la génération (fidélité des citations, taux de refus justifié).
+Évaluation au niveau de la section (section attendue dans le jeu de questions) et option pour renvoyer plusieurs sections d'un même document · version compacte des tableaux pour le reranker (latence) · OCR optionnel pour les PDF scannés · tableurs `.xlsx` · seuils d'abstention recalibrés sur de vraies questions acceptées et refusées · `/metrics` au format Prometheus · cache partagé (Redis) au-delà d'un seul serveur · reranker plus fort (`bge-reranker-v2-m3`) si le budget de latence le permet · réindexation incrémentale (hash des fichiers) · filtres par métadonnées (service, date d'effet, confidentialité) · évaluation de la génération (fidélité des citations, taux de refus justifié).
 
 ---
 
@@ -246,6 +347,7 @@ python recherche_hybride.py "plafond hôtel à Paris" 3 hybride --sans-reranker
 - **Retrieval, stage 2:** the top 15 parent sections are re-scored by a multilingual **Cross-Encoder** (`mmarco-mMiniLMv2-L12-H384-v1`, int8 ONNX, no PyTorch), which reads question and passage jointly; `utiliser_reranker=False` / `RERANKER=0` switches it off.
 - **Why hybrid:** dense search handles paraphrases but blurs identifiers (`P1`, `PRO-27`, "250 licences"); BM25 nails identifiers but misses synonyms. On the demo set, hybrid is the only configuration with zero misses.
 - **Interfaces:** MCP server (stdio) for Claude, dependency-free HTTP API for n8n / Make (importable workflow included).
+- **Production guardrails (step 14):** a semantic cache (cosine ≥ 0.94 against questions under 24 h old, same filters and same numbers / codes / proper nouns; SQLite + the engine's own ONNX embeddings; invalidated on reindex, across processes) serves a reworded repeat in ≈ 4 ms instead of ≈ 1.2 s. A naive 0.94 cache would answer "P2 ticket" with the "P1 ticket" result (similarity 0.943), hence the numbers-and-codes check. Controlled abstention ("no reliable source found") when no chunk is close to the question *and* the cross-encoder disagrees: 16/20 out-of-scope questions refused, 0/22 legitimate ones; a reranker-only threshold would refuse 3/20, as score distributions overlap. Per-request JSONL traces (trace_id, per-stage latency, confidence, hashed question) and a token-protected `GET /metrics` (cache-hit rate, P50 / P95 latency, abstention rate).
 - **Evaluation:** automated Hit@1 / Hit@3 / MRR / latency per question category, CI-friendly exit code. Current demo results (10 fictional documents incl. a 3-page PDF and a Word file, 22 questions incl. 4 targeting single table cells): **Hit@3 100 %, Hit@1 86.4 %, MRR 0.932, 4/4 table questions at rank 1, ~1 s/query on CPU**; the 3 rank-2 misses pit two overlapping documents against each other (on purpose: real corpora overlap). Step-12 results (8 Markdown documents, 18 questions): **parent-child + hybrid RRF + reranker: Hit@1 100 %, Hit@3 100 %, MRR 1.000, ~495 ms/query**, vs. 88.9 % / 94.4 % / 0.921 at 7 ms for the previous hybrid-only pipeline. Neither brick alone removes every miss (parent-child only: 77.8 % Hit@1; reranker on paragraph chunks: 88.9 %) — the combination does. With ChromaDB's default English model, hybrid drops to 75 % Hit@1 — the embedding model matters as much as the fusion. The demo set is small and author-written: treat it as a regression test, not a general claim.
 - **Deployment:** `docker compose up --build` indexes the documents, then serves the API on localhost. Embedding and reranker models baked into the image, runs offline, non-root, read-only document mount.
 

@@ -6,18 +6,26 @@ retrouvés sont remplacés par leur section parente, une seule fois par parent.
 Étage 2, précision (optionnel, utiliser_reranker=True) : les CANDIDATS_RERANK meilleurs passages
 de l'étage 1 sont reclassés par un Cross-Encoder ONNX (reranker.py).
 
+Production (API, serveur MCP) : chercher_avec_garde_fous() entoure chercher() du cache sémantique
+(cache_semantique.py), de l'abstention contrôlée et d'une trace par requête (observabilite.py).
+
 Usage : python recherche_hybride.py "votre question" [nombre] [hybride|semantique|mots] [--sans-reranker]
         RERANKER=0 désactive le reranker par défaut (API, serveur MCP)."""
 import argparse
+import math
 import os
 import re
+import time
 import unicodedata
 from pathlib import Path
 
 import chromadb
+import numpy as np
 from chromadb.config import Settings
 from rank_bm25 import BM25Okapi
 
+import cache_semantique
+import observabilite
 from embeddings import fonction_embedding
 
 RACINE = Path(__file__).resolve().parent
@@ -30,6 +38,12 @@ K_RRF = 60               # constante classique de RRF (Cormack et al., 2009) : a
 BONUS_TITRE = 0.5        # bonus maximal quand un mot rare de la question figure dans le titre du document
 CANDIDATS_RERANK = 15    # passages de l'étage 1 soumis au Cross-Encoder
 MODES = ("hybride", "semantique", "mots")
+# Abstention contrôlée : refus si AUCUN passage n'est proche de la question (similarité cosinus de
+# l'enfant le plus proche) ET si le Cross-Encoder ne juge pas le Top 1 pertinent (sigmoïde de son logit).
+# Calibrés sur le jeu de démonstration : 0 refus sur les 22 questions d'évaluation (voir README).
+SEUIL_ABSTENTION_SIMILARITE = float(os.environ.get("SEUIL_ABSTENTION_SIMILARITE", "0.40"))
+SEUIL_ABSTENTION_CONFIANCE = float(os.environ.get("SEUIL_ABSTENTION_CONFIANCE", "0.5"))
+MESSAGE_ABSTENTION = "Aucune source fiable trouvée dans la base documentaire"
 
 MOTS_VIDES = set("""le la les un une des de du d l et ou a au aux en dans sur pour par avec sans
 ce cet cette ces se sa son ses leur leurs il elle ils elles on nous vous je tu qui que quoi
@@ -44,11 +58,23 @@ _titres = {}       # {id de collection: (nb morceaux, {source: mots du titre}, {
 
 def ouvrir_collection(nom=None):
     """Reprend la collection à chaque recherche : indexeur.py la recrée à chaque passage."""
-    global _client, _embedding
+    global _client
     if _client is None:
         _client = chromadb.PersistentClient(path=str(BASE), settings=Settings(anonymized_telemetry=False))
+    return _client.get_collection(nom or COLLECTION, embedding_function=modele_embedding())
+
+
+def modele_embedding():
+    global _embedding
+    if _embedding is None:
         _embedding = fonction_embedding()
-    return _client.get_collection(nom or COLLECTION, embedding_function=_embedding)
+    return _embedding
+
+
+def plongement(question):
+    """Vecteur normalisé de la question, calculé une fois et partagé par le cache et l'étage 1."""
+    v = np.asarray(modele_embedding()([question])[0], dtype=np.float32)
+    return v / np.linalg.norm(v)
 
 
 def est_parent_enfant(collection):
@@ -72,9 +98,10 @@ def index_bm25(collection):
     return cache[1], cache[2]
 
 
-def chercher_semantique(collection, question, nombre):
-    """Classement par le sens (distance entre plongements)."""
-    r = collection.query(query_texts=[question], n_results=min(nombre, collection.count()))
+def chercher_semantique(collection, question, nombre, vecteur=None):
+    """Classement par le sens (distance entre plongements). vecteur : plongement déjà calculé."""
+    requete = {"query_texts": [question]} if vecteur is None else {"query_embeddings": [vecteur.tolist()]}
+    r = collection.query(**requete, n_results=min(nombre, collection.count()))
     return [{"distance": round(d, 3), **m, "extrait": t}
             for d, m, t in zip(r["distances"][0], r["metadatas"][0], r["documents"][0])]
 
@@ -110,10 +137,10 @@ def bonus_titre(mots_question, source, mots_titre, freq):
     return 1 + BONUS_TITRE * min(1.0, poids)
 
 
-def fusion_rrf(collection, question, candidats):
+def fusion_rrf(collection, question, candidats, vecteur=None):
     """Fusion RRF : chaque liste donne poids / (K + rang) à ses morceaux, on additionne."""
     fusion = {}
-    for nom, poids, liste in (("rang_semantique", POIDS_SEMANTIQUE, chercher_semantique(collection, question, candidats)),
+    for nom, poids, liste in (("rang_semantique", POIDS_SEMANTIQUE, chercher_semantique(collection, question, candidats, vecteur)),
                               ("rang_mots_cles", POIDS_MOTS, chercher_mots(collection, question, candidats))):
         for rang, res in enumerate(liste, 1):
             entree = fusion.setdefault((res["source"], res["morceau"]),
@@ -151,35 +178,130 @@ def un_par_document(resultats, nombre):
     return sortie[:nombre]
 
 
-def chercher(question, nombre=5, mode="hybride", par_document=True, utiliser_reranker=None, collection=None):
+def chercher(question, nombre=5, mode="hybride", par_document=True, utiliser_reranker=None, collection=None,
+             vecteur=None, mesures=None):
     """Les `nombre` passages les plus pertinents, du meilleur au moins bon.
     mode : étage 1, "hybride" (défaut), "semantique" ou "mots".
     utiliser_reranker : étage 2 Cross-Encoder sur les CANDIDATS_RERANK premiers passages
     (None = variable RERANKER, activé par défaut).
     par_document=True : au plus un passage par document (le meilleur).
-    collection : nom de la collection ChromaDB (défaut : variable COLLECTION)."""
+    collection : nom de la collection ChromaDB (défaut : variable COLLECTION).
+    vecteur : plongement de la question déjà calculé (sinon ChromaDB le calcule).
+    mesures : dict facultatif, rempli avec latence_etage1_ms, latence_reranker_ms et similarite_max
+    (similarité cosinus entre la question et l'enfant le plus proche)."""
     if mode not in MODES:
         raise ValueError(f"mode inconnu : {mode!r} (attendu : {', '.join(MODES)})")
     if utiliser_reranker is None:
         utiliser_reranker = RERANKER_PAR_DEFAUT
+    t0 = time.perf_counter()
     col = ouvrir_collection(collection)
     # Assez de morceaux pour qu'il en reste après les regroupements par parent et par document.
     profondeur = max(60, nombre * 12)
     if mode == "semantique":
-        resultats = chercher_semantique(col, question, profondeur)
+        resultats = chercher_semantique(col, question, profondeur, vecteur)
     elif mode == "mots":
         resultats = chercher_mots(col, question, profondeur)
     else:
-        resultats = fusion_rrf(col, question, profondeur)
+        resultats = fusion_rrf(col, question, profondeur, vecteur)
+    if mesures is not None:
+        distances = [r["distance"] for r in resultats if r.get("distance") is not None]
+        if not distances and col.count():  # mode « mots » : un seul enfant demandé à la recherche sémantique
+            distances = [r["distance"] for r in chercher_semantique(col, question, 1, vecteur)]
+        mesures["similarite_max"] = round(1 - min(distances), 3) if distances else None
     if est_parent_enfant(col):
         resultats = par_parent(resultats)
+    t1 = time.perf_counter()
     if utiliser_reranker:
         from reranker import reclasser
         resultats = resultats[:CANDIDATS_RERANK]
         for rang, r in enumerate(resultats, 1):
             r["rang_etage1"] = rang
         resultats = reclasser(question, resultats, nombre=len(resultats))
+    if mesures is not None:
+        mesures["latence_etage1_ms"] = round((t1 - t0) * 1000, 1)
+        mesures["latence_reranker_ms"] = round((time.perf_counter() - t1) * 1000, 1) if utiliser_reranker else None
     return un_par_document(resultats, nombre) if par_document else resultats[:nombre]
+
+
+def score_confiance(resultats):
+    """Confiance du Top 1, de 0 à 1 : sigmoïde du logit du Cross-Encoder (None sans reranker)."""
+    if resultats and "score_rerank" in resultats[0]:
+        return round(1 / (1 + math.exp(-resultats[0]["score_rerank"])), 4)
+    return None
+
+
+def doit_s_abstenir(resultats, confiance, similarite):
+    """Refus si rien n'est trouvé, ou si aucun passage n'est proche de la question ET que le
+    Cross-Encoder ne juge pas le Top 1 pertinent. Un seul signal ne suffit pas : les logits du
+    Cross-Encoder des questions légitimes descendent jusqu'à -6,4 (reformulations lointaines),
+    sous ceux de questions hors sujet ; une question à code (« PRO-27 ») a une similarité faible
+    mais un logit élevé. Sans reranker, la similarité décide seule."""
+    if not resultats:
+        return True
+    if similarite is None or similarite >= SEUIL_ABSTENTION_SIMILARITE:
+        return False
+    return confiance is None or confiance < SEUIL_ABSTENTION_CONFIANCE
+
+
+def _cache(action, *args):
+    """Le cache ne doit jamais faire échouer une recherche (disque en lecture seule, base corrompue)."""
+    try:
+        return getattr(cache_semantique, action)(*args)
+    except Exception as erreur:
+        print(f"Cache sémantique ignoré ({action} : {erreur})", flush=True)
+        return None
+
+
+def chercher_avec_garde_fous(question, nombre=5, mode="hybride", par_document=True, utiliser_reranker=None,
+                             collection=None, utiliser_cache=None, origine="python"):
+    """Recherche de production : chercher() + cache sémantique + abstention contrôlée + trace.
+    Renvoie un dict : trace_id, cache_hit, abstention, message, score_confiance, similarite_max,
+    latence_etage1_ms, latence_reranker_ms, latence_totale_ms, resultats (vide si abstention).
+    Sur un cache hit, les latences des étages valent None : rien n'a été recalculé.
+    utiliser_cache : None = variable CACHE_SEMANTIQUE (activé par défaut)."""
+    if mode not in MODES:
+        raise ValueError(f"mode inconnu : {mode!r} (attendu : {', '.join(MODES)})")
+    reranker = RERANKER_PAR_DEFAUT if utiliser_reranker is None else bool(utiliser_reranker)
+    avec_cache = cache_semantique.ACTIF if utiliser_cache is None else bool(utiliser_cache)
+    filtres = {"collection": collection or COLLECTION, "mode": mode, "nombre": nombre, "reranker": reranker,
+               "par_document": par_document, "embedding": os.environ.get("EMBEDDING_MODEL", "multilingue")}
+    trace = {"trace_id": observabilite.nouveau_trace_id(), "origine": origine, "mode": mode, "nombre": nombre,
+             "reranker": reranker, "cache_hit": False, "similarite_cache": None,
+             "latence_etage1_ms": None, "latence_reranker_ms": None}
+    t0 = time.perf_counter()
+    try:
+        vecteur = plongement(question)
+        trouve = _cache("trouver", vecteur, question, filtres) if avec_cache else None
+        if trouve:
+            donnees, similarite = trouve
+            trace.update(cache_hit=True, similarite_cache=round(similarite, 4))
+        else:
+            mesures = {}
+            resultats = chercher(question, nombre, mode, par_document, reranker, collection, vecteur, mesures)
+            donnees = {"resultats": resultats, "similarite_max": mesures["similarite_max"]}
+            trace.update(latence_etage1_ms=mesures["latence_etage1_ms"],
+                         latence_reranker_ms=mesures["latence_reranker_ms"])
+            if avec_cache:
+                _cache("ajouter", vecteur, question, filtres, donnees)
+    except Exception as erreur:
+        trace.update(erreur=f"{type(erreur).__name__}: {erreur}",
+                     latence_totale_ms=round((time.perf_counter() - t0) * 1000, 2))
+        observabilite.enregistrer(trace, question)
+        raise
+    resultats = donnees["resultats"]
+    confiance = score_confiance(resultats)
+    abstention = doit_s_abstenir(resultats, confiance, donnees["similarite_max"])
+    trace.update(latence_totale_ms=round((time.perf_counter() - t0) * 1000, 2), abstention=abstention,
+                 score_confiance=confiance, similarite_max=donnees["similarite_max"],
+                 score_rerank_top1=resultats[0].get("score_rerank") if resultats else None,
+                 source_top1=resultats[0]["source"] if resultats else None,
+                 nb_resultats=0 if abstention else len(resultats))
+    observabilite.enregistrer(trace, question)
+    return {"trace_id": trace["trace_id"], "cache_hit": trace["cache_hit"], "abstention": abstention,
+            "message": MESSAGE_ABSTENTION if abstention else None, "score_confiance": confiance,
+            "similarite_max": donnees["similarite_max"],
+            **{k: trace[k] for k in ("latence_etage1_ms", "latence_reranker_ms", "latence_totale_ms")},
+            "resultats": [] if abstention else resultats}
 
 
 def main():

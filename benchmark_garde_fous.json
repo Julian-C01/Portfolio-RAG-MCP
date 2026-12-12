@@ -1,0 +1,306 @@
+{
+  "dans_la_base": {
+    "questions": 22,
+    "abstentions": 0,
+    "similarite_min": 0.439,
+    "detail": [
+      {
+        "id": "q01",
+        "abstention": false,
+        "confiance": 0.9987,
+        "similarite_max": 0.715
+      },
+      {
+        "id": "q02",
+        "abstention": false,
+        "confiance": 0.9909,
+        "similarite_max": 0.733
+      },
+      {
+        "id": "q03",
+        "abstention": false,
+        "confiance": 0.9741,
+        "similarite_max": 0.73
+      },
+      {
+        "id": "q04",
+        "abstention": false,
+        "confiance": 0.9937,
+        "similarite_max": 0.439
+      },
+      {
+        "id": "q05",
+        "abstention": false,
+        "confiance": 0.9945,
+        "similarite_max": 0.531
+      },
+      {
+        "id": "q06",
+        "abstention": false,
+        "confiance": 0.9836,
+        "similarite_max": 0.538
+      },
+      {
+        "id": "q07",
+        "abstention": false,
+        "confiance": 0.0017,
+        "similarite_max": 0.479
+      },
+      {
+        "id": "q08",
+        "abstention": false,
+        "confiance": 0.0059,
+        "similarite_max": 0.6
+      },
+      {
+        "id": "q09",
+        "abstention": false,
+        "confiance": 0.0277,
+        "similarite_max": 0.475
+      },
+      {
+        "id": "q10",
+        "abstention": false,
+        "confiance": 0.0635,
+        "similarite_max": 0.585
+      },
+      {
+        "id": "q11",
+        "abstention": false,
+        "confiance": 0.0176,
+        "similarite_max": 0.526
+      },
+      {
+        "id": "q12",
+        "abstention": false,
+        "confiance": 0.0083,
+        "similarite_max": 0.457
+      },
+      {
+        "id": "q13",
+        "abstention": false,
+        "confiance": 0.0118,
+        "similarite_max": 0.51
+      },
+      {
+        "id": "q14",
+        "abstention": false,
+        "confiance": 0.3073,
+        "similarite_max": 0.792
+      },
+      {
+        "id": "q15",
+        "abstention": false,
+        "confiance": 0.6097,
+        "similarite_max": 0.647
+      },
+      {
+        "id": "q16",
+        "abstention": false,
+        "confiance": 0.0102,
+        "similarite_max": 0.491
+      },
+      {
+        "id": "q17",
+        "abstention": false,
+        "confiance": 0.2733,
+        "similarite_max": 0.569
+      },
+      {
+        "id": "q18",
+        "abstention": false,
+        "confiance": 0.0111,
+        "similarite_max": 0.443
+      },
+      {
+        "id": "q19",
+        "abstention": false,
+        "confiance": 0.9953,
+        "similarite_max": 0.687
+      },
+      {
+        "id": "q20",
+        "abstention": false,
+        "confiance": 0.9398,
+        "similarite_max": 0.604
+      },
+      {
+        "id": "q21",
+        "abstention": false,
+        "confiance": 0.4073,
+        "similarite_max": 0.614
+      },
+      {
+        "id": "q22",
+        "abstention": false,
+        "confiance": 0.8416,
+        "similarite_max": 0.623
+      }
+    ]
+  },
+  "cache": {
+    "question": "Combien de jours de télétravail par semaine sont autorisés pour un salarié à temps plein ?",
+    "reformulation": "Pour un salarié à temps plein, combien de jours de télétravail par semaine sont autorisés ?",
+    "similarite": 0.9878,
+    "miss_ms": 1186.69,
+    "miss_etage1_ms": 5.9,
+    "miss_reranker_ms": 1176.4,
+    "hit_ms": 4.01,
+    "hit_p50_ms_sur_50": 3.04,
+    "hit_p95_ms_sur_50": 3.96,
+    "hit_max_ms_sur_50": 4.34,
+    "gain_p50": 390
+  },
+  "verrou_codes": {
+    "question": "Délai de première réponse pour un ticket P1 avec le support Premium ?",
+    "variante": "Délai de première réponse pour un ticket P2 avec le support Premium ?",
+    "similarite": 0.9432,
+    "cache_hit": false
+  },
+  "hors_base": {
+    "questions": 20,
+    "abstentions": 16,
+    "non_refusees": [
+      "Quelle est la politique de l'entreprise sur les animaux de compagnie au bureau ?",
+      "Quel est le salaire du directeur général ?",
+      "Quand a lieu le séminaire annuel de l'entreprise ?",
+      "Comment réserver une salle de réunion ?"
+    ],
+    "detail": [
+      {
+        "question": "Quelle est la recette de la tarte tatin ?",
+        "abstention": true,
+        "confiance": 0.0051,
+        "similarite_max": 0.152
+      },
+      {
+        "question": "Qui a gagné la Coupe du monde de football 2018 ?",
+        "abstention": true,
+        "confiance": 0.0005,
+        "similarite_max": 0.233
+      },
+      {
+        "question": "Quelle est la capitale de l'Australie ?",
+        "abstention": true,
+        "confiance": 0.0208,
+        "similarite_max": 0.178
+      },
+      {
+        "question": "Combien de calories dans une banane ?",
+        "abstention": true,
+        "confiance": 0.0005,
+        "similarite_max": 0.271
+      },
+      {
+        "question": "Comment préparer une pâte à crêpes ?",
+        "abstention": true,
+        "confiance": 0.0055,
+        "similarite_max": 0.079
+      },
+      {
+        "question": "Comment apprendre la guitare ?",
+        "abstention": true,
+        "confiance": 0.0096,
+        "similarite_max": 0.136
+      },
+      {
+        "question": "Comment changer la batterie de ma voiture ?",
+        "abstention": true,
+        "confiance": 0.0115,
+        "similarite_max": 0.267
+      },
+      {
+        "question": "Quel temps fera-t-il demain à Marseille ?",
+        "abstention": true,
+        "confiance": 0.1247,
+        "similarite_max": 0.365
+      },
+      {
+        "question": "Quel est le cours de l'action Apple aujourd'hui ?",
+        "abstention": true,
+        "confiance": 0.0096,
+        "similarite_max": 0.312
+      },
+      {
+        "question": "Comment soigner un rhume rapidement ?",
+        "abstention": true,
+        "confiance": 0.0059,
+        "similarite_max": 0.32
+      },
+      {
+        "question": "Peut-on fumer sur le parking ?",
+        "abstention": true,
+        "confiance": 0.0014,
+        "similarite_max": 0.256
+      },
+      {
+        "question": "Quelle est la date de la prochaine élection présidentielle ?",
+        "abstention": true,
+        "confiance": 0.0122,
+        "similarite_max": 0.301
+      },
+      {
+        "question": "Quel est le meilleur film de l'année ?",
+        "abstention": true,
+        "confiance": 0.0063,
+        "similarite_max": 0.069
+      },
+      {
+        "question": "Combien mesure la tour Eiffel ?",
+        "abstention": true,
+        "confiance": 0.0439,
+        "similarite_max": 0.283
+      },
+      {
+        "question": "Quel est le menu de la cantine cette semaine ?",
+        "abstention": true,
+        "confiance": 0.0056,
+        "similarite_max": 0.311
+      },
+      {
+        "question": "Quelle est la mutuelle de l'entreprise ?",
+        "abstention": true,
+        "confiance": 0.0411,
+        "similarite_max": 0.367
+      },
+      {
+        "question": "Quelle est la politique de l'entreprise sur les animaux de compagnie au bureau ?",
+        "abstention": false,
+        "confiance": 0.0077,
+        "similarite_max": 0.406
+      },
+      {
+        "question": "Quel est le salaire du directeur général ?",
+        "abstention": false,
+        "confiance": 0.0133,
+        "similarite_max": 0.409
+      },
+      {
+        "question": "Quand a lieu le séminaire annuel de l'entreprise ?",
+        "abstention": false,
+        "confiance": 0.0183,
+        "similarite_max": 0.459
+      },
+      {
+        "question": "Comment réserver une salle de réunion ?",
+        "abstention": false,
+        "confiance": 0.0094,
+        "similarite_max": 0.439
+      }
+    ]
+  },
+  "hits_a_froid": {
+    "questions": 22,
+    "pause_s": 0.5,
+    "p50_ms": 3.98,
+    "p95_ms": 4.72,
+    "max_ms": 4.98,
+    "au_dessus_de_5_ms": 0
+  },
+  "seuils": {
+    "cache": 0.94,
+    "abstention_similarite": 0.4,
+    "abstention_confiance": 0.5,
+    "collection": "documents"
+  }
+}

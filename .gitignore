@@ -5,6 +5,8 @@
 
 # Données générées
 chroma_db/
+cache_semantique.sqlite*
+logs/
 
 # Python
 __pycache__/
