@@ -10,6 +10,24 @@
 
 ---
 
+## Historique des versions (Changelog)
+
+Chaque version ajoute une étape du projet. Les chiffres ne se comparent qu'à **jeu de questions égal** : la v1.2 passe de 18 à 22 questions, ce qui explique la baisse apparente du Hit@1 entre la v1.1 et la v1.2.
+
+| Version | Ce qui change | Questions | Hit@1 | Hit@3 | MRR | Latence |
+|---|---|---:|---:|---:|---:|---:|
+| **v1.0** socle hybride | Recherche sémantique + BM25 fusionnées par RRF, découpage par paragraphes, sans reranker | 12 (Markdown) | 100 % | — | — | ≈ 8 ms |
+| **v1.1** parent-enfant + reranker | Enfants de ~280 caractères, sections parentes renvoyées, Cross-Encoder ONNX sur le Top 15 ; ajout de 6 questions indirectes | 18 | 100 % | 100 % | 1,000 | ≈ 495 ms |
+| **v1.2** PDF et Word, tableaux | Extraction PDF (pymupdf4llm) et Word (python-docx), tableaux à en-tête répété, pages citées ; ajout de 4 questions sur des cellules de tableaux | 22 | 86,4 % | 100 % | 0,932 | ≈ 1 053 ms |
+| **v1.3** cache, traces, abstention | Cache sémantique (cosinus ≥ 0,94, 24 h, mêmes chiffres et codes), traces JSONL par requête, `GET /metrics`, abstention « Aucune source fiable » | 22 | 86,4 % | 100 % | 0,932 | ≈ 1 060 ms (miss) ; ≈ 4 ms (hit) |
+
+Ce que v1.3 change, et ce qu'elle ne change pas :
+- **Recherche inchangée** : les scores de la v1.3 sont ceux de la v1.2. Le cache et l'abstention ne touchent pas au classement.
+- **Cache** : une question reformulée proche (similarité ≥ 0,94) est servie en ≈ 4 ms au lieu de ≈ 1,2 s. Les questions dont un chiffre ou un code change (ticket P1 et P2) ne sont jamais servies depuis le cache.
+- **Abstention** : 0 question légitime refusée sur 22 ; 16 questions hors base refusées sur 20 (mesures dans `benchmark_garde_fous.json`).
+
+Le détail de chaque étape est dans les sections « Résultats du benchmark » et « Étape 14 » ci-dessous.
+
 ## Le problème
 
 Dans une PME, un cabinet de conseil, juridique ou immobilier, l'information est dispersée dans des dizaines de procédures, grilles tarifaires, contrats et chartes. Les questions sont répétitives (« combien de jours de télétravail ? », « délai de réponse sur un ticket P1 ? ») et une mauvaise réponse coûte cher.
