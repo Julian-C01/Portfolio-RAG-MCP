@@ -1,0 +1,119 @@
+{
+  "hybride": {
+    "global": {
+      "n": 12,
+      "hit1": 100.0,
+      "hit3": 100.0,
+      "mrr": 1.0,
+      "ms": 7.2
+    },
+    "par_categorie": {
+      "code_exact": {
+        "n": 3,
+        "hit1": 100.0,
+        "hit3": 100.0,
+        "mrr": 1.0,
+        "ms": 7.0
+      },
+      "factuelle": {
+        "n": 3,
+        "hit1": 100.0,
+        "hit3": 100.0,
+        "mrr": 1.0,
+        "ms": 7.1
+      },
+      "piege": {
+        "n": 2,
+        "hit1": 100.0,
+        "hit3": 100.0,
+        "mrr": 1.0,
+        "ms": 6.1
+      },
+      "reformulation": {
+        "n": 4,
+        "hit1": 100.0,
+        "hit3": 100.0,
+        "mrr": 1.0,
+        "ms": 7.9
+      }
+    }
+  },
+  "semantique": {
+    "global": {
+      "n": 12,
+      "hit1": 66.7,
+      "hit3": 91.7,
+      "mrr": 0.799,
+      "ms": 5.0
+    },
+    "par_categorie": {
+      "code_exact": {
+        "n": 3,
+        "hit1": 66.7,
+        "hit3": 100.0,
+        "mrr": 0.778,
+        "ms": 4.6
+      },
+      "factuelle": {
+        "n": 3,
+        "hit1": 100.0,
+        "hit3": 100.0,
+        "mrr": 1.0,
+        "ms": 5.3
+      },
+      "piege": {
+        "n": 2,
+        "hit1": 50.0,
+        "hit3": 100.0,
+        "mrr": 0.75,
+        "ms": 4.8
+      },
+      "reformulation": {
+        "n": 4,
+        "hit1": 50.0,
+        "hit3": 75.0,
+        "mrr": 0.688,
+        "ms": 5.1
+      }
+    }
+  },
+  "mots": {
+    "global": {
+      "n": 12,
+      "hit1": 91.7,
+      "hit3": 100.0,
+      "mrr": 0.958,
+      "ms": 1.0
+    },
+    "par_categorie": {
+      "code_exact": {
+        "n": 3,
+        "hit1": 100.0,
+        "hit3": 100.0,
+        "mrr": 1.0,
+        "ms": 1.0
+      },
+      "factuelle": {
+        "n": 3,
+        "hit1": 100.0,
+        "hit3": 100.0,
+        "mrr": 1.0,
+        "ms": 1.0
+      },
+      "piege": {
+        "n": 2,
+        "hit1": 100.0,
+        "hit3": 100.0,
+        "mrr": 1.0,
+        "ms": 1.0
+      },
+      "reformulation": {
+        "n": 4,
+        "hit1": 75.0,
+        "hit3": 100.0,
+        "mrr": 0.875,
+        "ms": 1.0
+      }
+    }
+  }
+}

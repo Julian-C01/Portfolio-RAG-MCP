@@ -1,0 +1,19 @@
+# Secrets
+.env
+*.key
+*.pem
+
+# Données générées
+chroma_db/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Éditeurs / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

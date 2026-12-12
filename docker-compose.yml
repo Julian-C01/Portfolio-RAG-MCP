@@ -1,0 +1,53 @@
+# Démarrage : docker compose up --build
+#   1. « indexeur » indexe ./data_demo (ou DATA_DIR) puis s'arrête ;
+#   2. « api » démarre ensuite sur http://localhost:8000 (POST /chercher, GET /sante).
+# Évaluation : docker compose run --rm eval tous
+# Serveur MCP (stdio) pour Claude : docker compose run --rm -i mcp
+
+x-rag: &rag
+  build: .
+  image: rag-hybride-mcp:latest
+  environment:
+    EMBEDDING_MODEL: ${EMBEDDING_MODEL:-multilingue}
+    API_TOKEN: ${API_TOKEN:-}
+    SEUIL_HIT3: ${SEUIL_HIT3:-85}
+  volumes:
+    - ${DATA_DIR:-./data_demo}:/app/data:ro   # vos documents, en lecture seule
+    - index:/app/chroma_db                   # base vectorielle persistante
+
+services:
+  indexeur:
+    <<: *rag
+    command: ["python", "indexeur.py"]
+    restart: "no"
+
+  api:
+    <<: *rag
+    command: ["python", "api_http.py"]
+    ports:
+      - "127.0.0.1:${PORT:-8000}:8000"         # exposé en local uniquement ; mettre un reverse proxy TLS devant en production
+    depends_on:
+      indexeur:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8000/sante', headers={'Authorization': 'Bearer ' + os.environ.get('API_TOKEN', '')}))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  eval:
+    <<: *rag
+    entrypoint: ["python", "eval_rag.py"]
+    command: ["hybride"]
+    profiles: ["outils"]
+
+  mcp:
+    <<: *rag
+    command: ["python", "serveur_mcp.py"]
+    stdin_open: true
+    tty: false
+    profiles: ["outils"]
+
+volumes:
+  index:

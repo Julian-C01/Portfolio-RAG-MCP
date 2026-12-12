@@ -1,0 +1,29 @@
+# RAG documentaire hybride : indexeur, API HTTP (n8n), serveur MCP (stdio), évaluation.
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONIOENCODING=utf-8 \
+    PIP_NO_CACHE_DIR=1 \
+    MODELES_DIR=/opt/modeles \
+    CHROMA_DIR=/app/chroma_db \
+    DATA_DIR=/app/data
+
+RUN useradd --create-home --uid 1000 rag
+WORKDIR /app
+
+# Dépendances d'abord : couche en cache tant que requirements.txt ne change pas
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+# Modèle d'embedding intégré à l'image : le conteneur fonctionne ensuite hors ligne (souveraineté)
+COPY embeddings.py .
+RUN python -c "from embeddings import telecharger; telecharger()"
+
+COPY indexeur.py recherche_hybride.py serveur_mcp.py api_http.py eval_rag.py eval_dataset.json ./
+COPY data_demo/ ./data/
+RUN mkdir -p /app/chroma_db && chown -R rag:rag /app /opt/modeles
+USER rag
+
+EXPOSE 8000
+CMD ["python", "api_http.py"]

@@ -1,0 +1,55 @@
+{
+  "name": "RAG documentaire - question interne",
+  "nodes": [
+    {
+      "parameters": {"httpMethod": "POST", "path": "question-rag", "responseMode": "responseNode", "options": {}},
+      "id": "a1f0c2d4-0001-4c1a-9a01-000000000001",
+      "name": "Webhook question",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "question-rag"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.RAG_API_URL || 'http://host.docker.internal:8000' }}/chercher",
+        "sendHeaders": true,
+        "headerParameters": {"parameters": [{"name": "Authorization", "value": "=Bearer {{ $env.RAG_API_TOKEN }}"}]},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ question: $json.body.question, nombre: 3, mode: 'hybride' }) }}",
+        "options": {"timeout": 10000}
+      },
+      "id": "a1f0c2d4-0002-4c1a-9a01-000000000002",
+      "name": "Recherche hybride (API RAG)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [260, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst passages = r.resultats.map((p, i) => ({ rang: i + 1, source: p.source, score_rrf: p.score_rrf, extrait: p.extrait.slice(0, 600) }));\nreturn [{ json: { question: r.question, latence_ms: r.ms, sources: [...new Set(passages.map(p => p.source))], passages } }];"
+      },
+      "id": "a1f0c2d4-0003-4c1a-9a01-000000000003",
+      "name": "Mise en forme + sources",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [520, 0]
+    },
+    {
+      "parameters": {"respondWith": "json", "responseBody": "={{ $json }}", "options": {}},
+      "id": "a1f0c2d4-0004-4c1a-9a01-000000000004",
+      "name": "Réponse",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [780, 0]
+    }
+  ],
+  "connections": {
+    "Webhook question": {"main": [[{"node": "Recherche hybride (API RAG)", "type": "main", "index": 0}]]},
+    "Recherche hybride (API RAG)": {"main": [[{"node": "Mise en forme + sources", "type": "main", "index": 0}]]},
+    "Mise en forme + sources": {"main": [[{"node": "Réponse", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1"}
+}
