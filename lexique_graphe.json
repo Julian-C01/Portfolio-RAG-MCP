@@ -1,0 +1,36 @@
+{
+  "_description": "Lexique fermé du graphe de connaissances (étape 17). Seuls ces noms et les motifs ci-dessous deviennent des nœuds : aucun nom de personne ne peut y entrer. À adapter à votre métier (variable LEXIQUE_GRAPHE). Les motifs s'appliquent au texte en minuscules et sans accents.",
+  "entites": {
+    "systeme": {
+      "Mistral": [], "Alizé": [], "Zéphyr": [], "Tramontane": [], "Grégal": [], "Sirocco": [],
+      "Orion": [], "Véga": [], "Altaïr": [], "Rigel": [], "Antarès": [], "Sirius": [],
+      "Haliotis Docs": []
+    },
+    "organisation": {
+      "Bréhat Logistique": [], "Haliotis Solutions": [], "CNIL": [], "URSSAF": []
+    },
+    "role": {
+      "DSI": ["directeur des systèmes d'information"],
+      "responsable d'exploitation": [],
+      "responsable applicatif": [],
+      "architecte infrastructure": [],
+      "RSSI": ["responsable de la sécurité des systèmes d'information"],
+      "DAF": ["directeur administratif et financier"],
+      "DPO": ["délégué à la protection des données"],
+      "directeur des opérations": [],
+      "responsable du support": []
+    }
+  },
+  "motifs": {
+    "code": "\\b[A-Z]{2,5}-[A-Z]{0,3}\\d{1,3}\\b",
+    "delai": "\\b\\d+ ?(?:minutes?|heures?|jours?|semaines?|mois|ans)(?: ouvr[ée]e?s?)?\\b"
+  },
+  "relations": {
+    "DEPEND_DE": ["\\bdepend(?:ent)?\\b", "\\brepose(?:nt)? (?:sur|egalement)\\b", "\\brepose(?:nt)?$", "\\bs'appuie(?:nt)? sur\\b", "\\butilise(?:nt)?\\b(?! par\\b)", "\\bnecessite(?:nt)?\\b(?! par\\b)", "\\brequiert\\b|\\brequierent\\b", "\\btraitee?s? par\\b", "\\bpasse(?:nt)? par\\b", "\\bparvien(?:t|nent) .{0,20}par\\b"],
+    "SOUMIS_A": ["\\bsoumise?s? a\\b", "\\breleve(?:nt)? de\\b", "\\bclassee?s? (?:en|dans)\\b", "\\bcouverte?s? par\\b", "\\brattachee?s? a\\b"],
+    "ESCALADE_VERS": ["\\bescalade\\w*", "\\bremonte(?:nt)? (?:au|a|vers)\\b"],
+    "DEFINIT": ["\\bdesigne\\b"]
+  },
+  "negation": "\\b(?:ne|n')\\b.{0,40}\\b(?:pas|plus|jamais|aucun)\\b",
+  "mots_generiques_titre": ["fiche", "technique", "applicative", "classe", "service", "de", "des", "du", "la", "le", "les", "et", "d", "l"]
+}

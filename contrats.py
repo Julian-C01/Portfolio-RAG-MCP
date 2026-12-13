@@ -18,18 +18,20 @@ s'applique à chaque lecture.
 strategie="agent" (ou STRATEGIE=agent) confie la recherche au graphe d'agent_self_rag.py, entre les
 mêmes contrôles d'entrée (_controler_question) et de sortie (_assembler_reponse) ; la stratégie
 « direct » (défaut) reste celle de la v1.4. Contrat 1.1 : ajouts seulement (strategie,
-validation_humaine, bloc agent)."""
+validation_humaine, bloc agent). Contrat 1.2 (étape 17) : ajouts seulement (option graphe, bloc
+graphe, provenance et chemin_graphe des sources) ; sans "graphe": true ni GRAPHE=1, mêmes résultats."""
 import os
 import time
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+import graphe_connaissances
 import observabilite
 import securite
 from recherche_hybride import chercher_avec_garde_fous
 
-VERSION_CONTRAT = "1.1"
+VERSION_CONTRAT = "1.2"
 NOMBRE_MAX = 20
 QUESTION_MAX = 2_000
 ITERATIONS_MAX = 2       # reformulations au plus par l'agent
@@ -58,6 +60,7 @@ class RequeteRecherche(BaseModel):
     masquer_pii: bool | None = None  # None : variable MASQUER_PII_SORTIE
     strategie: Strategie | None = None  # None : variable STRATEGIE (« direct » par défaut)
     validation_humaine: bool = False    # agent seulement : pause en zone grise, reprise par POST /agent/reprendre
+    graphe: bool | None = None          # None : variable GRAPHE (désactivé par défaut)
 
     @field_validator("nombre", mode="before")
     @classmethod
@@ -98,6 +101,8 @@ class SourceDocument(BaseModel):
     rang_mots_cles: int | None = Field(None, ge=1)
     rang_etage1: int | None = Field(None, ge=1)
     alerte_injection: bool = False
+    provenance: Literal["recherche", "graphe"] = "recherche"  # graphe : document pont (étape 17)
+    chemin_graphe: list[str] = Field(default_factory=list)     # relations qui mènent à ce document
 
     @field_validator("page", mode="before")
     @classmethod
@@ -135,6 +140,22 @@ class DeroulementAgent(BaseModel):
         return self
 
 
+class PontGraphe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source: str
+    sauts: int = Field(ge=0, le=graphe_connaissances.SAUTS_MAX)  # 0 : fiche d'une entité citée
+    chemin: list[str] = Field(min_length=1)
+
+
+class DeroulementGraphe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    entites_question: list[str] = Field(default_factory=list)  # noms du lexique ou codes, jamais de PII
+    ponts: list[PontGraphe] = Field(default_factory=list, max_length=graphe_connaissances.PONTS_MAX)
+    latence_ms: float = Field(ge=0)
+
+
 class RequeteReprise(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -145,7 +166,7 @@ class RequeteReprise(BaseModel):
 class ReponseRAG(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    version_contrat: Literal["1.1"] = VERSION_CONTRAT
+    version_contrat: Literal["1.2"] = VERSION_CONTRAT
     question: str
     mode: Mode
     strategie: Strategie = "direct"
@@ -164,6 +185,7 @@ class ReponseRAG(BaseModel):
     alertes: list[AlerteSecurite] = Field(default_factory=list)
     pii_masquees: dict[str, int] = Field(default_factory=dict)
     agent: DeroulementAgent | None = None
+    graphe: DeroulementGraphe | None = None
 
     @model_validator(mode="after")
     def coherence(self):
@@ -266,12 +288,20 @@ def _assembler_reponse(requete, strategie, brut, controle, origine, agent=None):
     if not brut["abstention"] and brut["resultats"] and not resultats:
         message = MESSAGE_TOUT_EXCLU
     observabilite.signaler(brut["trace_id"], alertes, pii, origine)
+    graphe = brut.get("graphe")
+    if graphe:  # un pont écarté par la politique de sortie ne doit plus être annoncé
+        renvoyees = {r["source"] for r in resultats}
+        graphe = {**graphe, "ponts": [p for p in graphe["ponts"] if p["source"] in renvoyees]}
     return ReponseRAG(question=question_affichee, mode=requete.mode, strategie=strategie, trace_id=brut["trace_id"],
                       cache_hit=brut["cache_hit"], abstention=brut["abstention"], message=message,
                       score_confiance=brut["score_confiance"], similarite_max=brut["similarite_max"],
                       latence_etage1_ms=brut["latence_etage1_ms"], latence_reranker_ms=brut["latence_reranker_ms"],
                       latence_totale_ms=brut["latence_totale_ms"], ms=brut["latence_totale_ms"],
-                      resultats=resultats, alertes=alertes, pii_masquees=pii, agent=agent)
+                      resultats=resultats, alertes=alertes, pii_masquees=pii, agent=agent, graphe=graphe)
+
+
+def graphe_demande(requete):
+    return graphe_connaissances.ACTIF if requete.graphe is None else requete.graphe
 
 
 def repondre(requete, origine="python", **options):
@@ -288,5 +318,7 @@ def repondre(requete, origine="python", **options):
     controle = _controler_question(requete, "direct", origine, t0)
     if controle[-1] is not None:
         return controle[-1]
+    if graphe_demande(requete):  # transmis seulement s'il sert : sans graphe, l'appel reste celui de la v1.5
+        options["graphe"] = True
     brut = chercher_avec_garde_fous(requete.question, requete.nombre, requete.mode, origine=origine, **options)
     return _assembler_reponse(requete, "direct", brut, controle, origine)

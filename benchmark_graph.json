@@ -1,0 +1,299 @@
+{
+  "transversal": {
+    "reglage": {
+      "v1.5": {
+        "1": {
+          "n": 6,
+          "complet": 5,
+          "recall5": 83.3,
+          "hit1": 50.0,
+          "hit3": 66.7,
+          "mrr": 0.589
+        },
+        "2": {
+          "n": 6,
+          "complet": 1,
+          "recall5": 61.1,
+          "hit1": 50.0,
+          "hit3": 66.7,
+          "mrr": 0.625
+        },
+        "tous": {
+          "n": 12,
+          "complet": 6,
+          "recall5": 70.0,
+          "hit1": 50.0,
+          "hit3": 66.7,
+          "mrr": 0.607
+        },
+        "incompletes": [
+          "r01",
+          "r02",
+          "r03",
+          "r05",
+          "r09",
+          "r11"
+        ]
+      },
+      "GraphRAG": {
+        "1": {
+          "n": 6,
+          "complet": 6,
+          "recall5": 100.0,
+          "hit1": 50.0,
+          "hit3": 66.7,
+          "mrr": 0.639
+        },
+        "2": {
+          "n": 6,
+          "complet": 5,
+          "recall5": 94.4,
+          "hit1": 50.0,
+          "hit3": 66.7,
+          "mrr": 0.667
+        },
+        "tous": {
+          "n": 12,
+          "complet": 11,
+          "recall5": 96.7,
+          "hit1": 50.0,
+          "hit3": 66.7,
+          "mrr": 0.653
+        },
+        "incompletes": [
+          "r09"
+        ]
+      },
+      "agent v1.5": {
+        "1": {
+          "n": 6,
+          "complet": 5,
+          "recall5": 83.3,
+          "hit1": 50.0,
+          "hit3": 66.7,
+          "mrr": 0.589
+        },
+        "2": {
+          "n": 6,
+          "complet": 1,
+          "recall5": 61.1,
+          "hit1": 50.0,
+          "hit3": 66.7,
+          "mrr": 0.625
+        },
+        "tous": {
+          "n": 12,
+          "complet": 6,
+          "recall5": 70.0,
+          "hit1": 50.0,
+          "hit3": 66.7,
+          "mrr": 0.607
+        },
+        "incompletes": [
+          "r01",
+          "r02",
+          "r03",
+          "r05",
+          "r09",
+          "r11"
+        ]
+      },
+      "agent + graphe": {
+        "1": {
+          "n": 6,
+          "complet": 6,
+          "recall5": 100.0,
+          "hit1": 50.0,
+          "hit3": 66.7,
+          "mrr": 0.639
+        },
+        "2": {
+          "n": 6,
+          "complet": 5,
+          "recall5": 94.4,
+          "hit1": 50.0,
+          "hit3": 66.7,
+          "mrr": 0.667
+        },
+        "tous": {
+          "n": 12,
+          "complet": 11,
+          "recall5": 96.7,
+          "hit1": 50.0,
+          "hit3": 66.7,
+          "mrr": 0.653
+        },
+        "incompletes": [
+          "r09"
+        ]
+      }
+    },
+    "test": {
+      "v1.5": {
+        "1": {
+          "n": 5,
+          "complet": 4,
+          "recall5": 90.0,
+          "hit1": 40.0,
+          "hit3": 100.0,
+          "mrr": 0.633
+        },
+        "2": {
+          "n": 7,
+          "complet": 0,
+          "recall5": 57.1,
+          "hit1": 57.1,
+          "hit3": 71.4,
+          "mrr": 0.671
+        },
+        "tous": {
+          "n": 12,
+          "complet": 4,
+          "recall5": 67.7,
+          "hit1": 50.0,
+          "hit3": 83.3,
+          "mrr": 0.656
+        },
+        "incompletes": [
+          "t02",
+          "t03",
+          "t04",
+          "t05",
+          "t06",
+          "t09",
+          "t10",
+          "t12"
+        ]
+      },
+      "GraphRAG": {
+        "1": {
+          "n": 5,
+          "complet": 5,
+          "recall5": 100.0,
+          "hit1": 40.0,
+          "hit3": 100.0,
+          "mrr": 0.633
+        },
+        "2": {
+          "n": 7,
+          "complet": 6,
+          "recall5": 95.2,
+          "hit1": 57.1,
+          "hit3": 71.4,
+          "mrr": 0.714
+        },
+        "tous": {
+          "n": 12,
+          "complet": 11,
+          "recall5": 96.8,
+          "hit1": 50.0,
+          "hit3": 83.3,
+          "mrr": 0.681
+        },
+        "incompletes": [
+          "t12"
+        ]
+      },
+      "agent v1.5": {
+        "1": {
+          "n": 5,
+          "complet": 4,
+          "recall5": 90.0,
+          "hit1": 40.0,
+          "hit3": 100.0,
+          "mrr": 0.633
+        },
+        "2": {
+          "n": 7,
+          "complet": 0,
+          "recall5": 57.1,
+          "hit1": 57.1,
+          "hit3": 71.4,
+          "mrr": 0.671
+        },
+        "tous": {
+          "n": 12,
+          "complet": 4,
+          "recall5": 67.7,
+          "hit1": 50.0,
+          "hit3": 83.3,
+          "mrr": 0.656
+        },
+        "incompletes": [
+          "t02",
+          "t03",
+          "t04",
+          "t05",
+          "t06",
+          "t09",
+          "t10",
+          "t12"
+        ]
+      },
+      "agent + graphe": {
+        "1": {
+          "n": 5,
+          "complet": 5,
+          "recall5": 100.0,
+          "hit1": 40.0,
+          "hit3": 100.0,
+          "mrr": 0.633
+        },
+        "2": {
+          "n": 7,
+          "complet": 6,
+          "recall5": 95.2,
+          "hit1": 57.1,
+          "hit3": 71.4,
+          "mrr": 0.714
+        },
+        "tous": {
+          "n": 12,
+          "complet": 11,
+          "recall5": 96.8,
+          "hit1": 50.0,
+          "hit3": 83.3,
+          "mrr": 0.681
+        },
+        "incompletes": [
+          "t12"
+        ]
+      }
+    }
+  },
+  "non_regression": {
+    "v1.5": {
+      "n": 22,
+      "complet": 22,
+      "recall5": 100.0,
+      "hit1": 86.4,
+      "hit3": 100.0,
+      "mrr": 0.932
+    },
+    "graphe": {
+      "n": 22,
+      "complet": 22,
+      "recall5": 100.0,
+      "hit1": 86.4,
+      "hit3": 100.0,
+      "mrr": 0.932
+    },
+    "top5_identiques": "22/22",
+    "abstentions": [
+      0,
+      0
+    ]
+  },
+  "latence": {
+    "enrichissement": {
+      "p50_ms": 1.28,
+      "p95_ms": 1.49,
+      "mesures": 480
+    },
+    "traversee": {
+      "p50_ms": 0.24,
+      "p95_ms": 0.29,
+      "mesures": 480
+    }
+  }
+}

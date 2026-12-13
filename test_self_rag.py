@@ -309,7 +309,7 @@ def test_question_bloquee_avant_l_agent():
 
 
 def test_contrat_1_1_retrocompatible():
-    assert contrats.VERSION_CONTRAT == "1.1"
+    assert contrats.VERSION_CONTRAT == "1.2"
     requete = RequeteRecherche(question="q")
     assert requete.strategie is None and requete.validation_humaine is False
     base = dict(question="q", mode="hybride", trace_id="a" * 32, cache_hit=False, abstention=False,

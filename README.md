@@ -24,6 +24,7 @@ Chaque version ajoute une étape du projet. Les chiffres ne se comparent qu'à *
 | **v1.3** cache, traces, abstention | Cache sémantique (cosinus ≥ 0,94, 24 h, mêmes chiffres et codes), traces JSONL par requête, `GET /metrics`, abstention « Aucune source fiable » | 22 | 86,4 % | 100 % | 0,932 | ≈ 1 060 ms (miss) ; ≈ 4 ms (hit) |
 | **v1.4** garde-fous, RGPD, contrats | Anti-injection de prompt à l'indexation et à la sortie, masquage des données personnelles (traces, cache haché, extraits en option), contrats Pydantic v2 en entrée et en sortie (`outputSchema` MCP) | 22 | 86,4 % | 100 % | 0,932 | + 1,7 ms de garde-fous en sortie |
 | **v1.5** agent Self-RAG LangGraph, 100 % local | Stratégie `agent` (LangGraph) : découpe des questions à plusieurs volets, données personnelles retirées de la recherche, critique déterministe par le Cross-Encoder, reformulation bornée à 2 tours, validation humaine optionnelle ; contrat 1.1 rétrocompatible ; `direct` reste la stratégie par défaut | 22 (+ 42 pour l'agent) | 86,4 % | 100 % | 0,932 | + ≈ 2 ms d'orchestration (P50) ; ≈ 1 s par recherche supplémentaire |
+| **v1.6** GraphRAG & mémoire relationnelle, 100 % local | Graphe de connaissances NetworkX construit à l'indexation (extraction déterministe, sans PII, relations typées `DEPEND_DE`, `SOUMIS_A`, `ESCALADE_VERS`, `DEFINIT`, `MENTIONNE_DANS`) ; traversée 1 à 2 sauts en 0,3 ms (P95) ; 2 documents ponts aux places 4 et 5, option `"graphe": true` désactivée par défaut ; contrat 1.2 | 22 (+ 24 transversales) | 86,4 % | 100 % | 0,932 | + 1,5 ms (P95) avec le graphe ; Recall@5 transversal 67,7 % → 96,8 % (+29 pts) |
 
 Ce que v1.3 change, et ce qu'elle ne change pas :
 - **Recherche inchangée** : les scores de la v1.3 sont ceux de la v1.2. Le cache et l'abstention ne touchent pas au classement.
@@ -98,6 +99,8 @@ flowchart LR
 | `serveur_mcp.py` | Serveur MCP (stdio) : outils `chercher_documents` (avec `abstention: true` quand la base ne contient pas la réponse) et `lister_documents`. |
 | `api_http.py` | API HTTP en bibliothèque standard (`GET /sante`, `POST /chercher` ou `/search`, `GET /metrics`, en-tête `X-Trace-Id`), jeton Bearer optionnel comparé en temps constant. |
 | `agent_self_rag.py` | Étape 16 : agent cyclique LangGraph (`strategie="agent"`). Il découpe la question, retire les données personnelles de la recherche, cherche chaque partie, la critique de façon déterministe, reformule au plus deux fois, puis fusionne les résultats. Validation humaine optionnelle (`interrupt()`, état en mémoire). |
+| `graphe_connaissances.py`, `lexique_graphe.json` | Étape 17 : extraction déterministe d'entités et de relations, graphe JSON à côté de l'index, traversée bornée et documents ponts. |
+| `test_graph_rag.py`, `eval_graph.json`, `data_graph/` | Étape 17 : 20 tests, 24 questions transversales (réglage et test) sur 19 documents **fictifs**. |
 | `eval_rag.py` | Benchmark automatisé, par catégorie de question ; `comparatif` mesure l'avant / après (chunking × reranker) ; `--strategie agent` compare la recherche directe et l'agent (`eval_agent.json` → `benchmark_agent.json`) ; code de sortie 1 sous un seuil de Hit@3 (garde-fou CI). |
 | `test_garde_fous.py` | Tests de l'étape 14 (abstention, cache, verrou sur les codes, filtres, invalidation) et mesures → `benchmark_garde_fous.json`. |
 | `test_self_rag.py` | Tests de l'étape 16 (23 tests : découpe, nettoyage, critique, boucle bornée, parité avec le mode direct, validation humaine, contrat 1.1, absence d'appel réseau, surcoût) → `benchmark_self_rag.json`. |
@@ -550,7 +553,55 @@ curl -s http://localhost:8000/agent/reprendre -H "Content-Type: application/json
 - **Self-RAG au sens strict** (Asai et al., 2023) : un LLM y produit ses propres jetons de critique. Ici, la critique est un seuil sur le Cross-Encoder, plus proche de l'évaluateur de CRAG (Yan et al., 2024). La génération elle-même n'est pas évaluée.
 - **Abstention** : les 4 questions hors base que la v1.4 ne refusait pas ne sont toujours pas refusées. L'agent ne change pas les seuils.
 
-**Validé en local** (Python 3.12, CPU) : `test_self_rag.py` 23/23, `test_securite.py` 19/19, `test_garde_fous.py` 6/6, `eval_rag.py --strategie agent` (code de sortie 0). **Validé aussi dans Docker** (`docker compose up --build -d`, puis les quatre commandes dans le conteneur `eval` et un `POST /search` avec `"strategie": "agent"`).
+**Validé en local** (Python 3.12, CPU) : `test_self_rag.py` 23/23, `test_securite.py` 19/19, `test_garde_fous.py` 6/6, `eval_rag.py --strategie agent` (code de sortie 0). **Validé aussi dans Docker** (`docker compose up --build -d`, puis les quatre commandes dans le conteneur `eval` et un `POST /search` avec `"strategie": "agent"`). Pour la v1.6 : `test_graph_rag.py` 20/20, `test_self_rag.py` 23/23, `test_securite.py` 19/19, `test_garde_fous.py` 6/6 (68/68) dans le conteneur, `eval_rag.py --graphe` et `POST /search` avec `"graphe": true` (contrat 1.2).
+
+## Étape 17 : GraphRAG et mémoire relationnelle
+
+Certaines réponses sont réparties sur plusieurs documents : l'application dépend d'une base, la base relève d'une classe de service, la classe fixe le délai. La recherche par ressemblance trouve mal le troisième document, qui ne partage aucun mot avec la question. Le graphe suit ces liens, sans LLM ni appel réseau.
+
+```mermaid
+flowchart LR
+    I[indexeur.py] --> C[(ChromaDB)]
+    I --> G[(graphe.json)]
+    Q[Question] --> R[Recherche v1.5] --> A{abstention ?}
+    A -->|non, graphe=true| T[Traversée 2 sauts au plus] --> F[3 premiers inchangés<br/>+ 2 documents ponts au plus]
+    G --> T
+    F --> S[Contrôles de sortie étape 15]
+```
+
+- **Extraction** : lexique fermé (`lexique_graphe.json`, variable `LEXIQUE_GRAPHE`) pour les systèmes, rôles et organisations ; motifs pour les codes et les délais. Relations `DEPEND_DE`, `SOUMIS_A`, `ESCALADE_VERS`, `DEFINIT`, `MENTIONNE_DANS`, repérées par des tournures dans une phrase ou un tableau.
+- **Persistance** : `CHROMA_DIR/graphe.json` (les documents sont montés en lecture seule sous Docker), reconstruit à chaque indexation. Il contient des noms d'entités, des chemins et des numéros de section, jamais de texte.
+- **RGPD et injection** : texte masqué avant extraction ; aucun nom de personne ne peut devenir un nœud, puisque seuls le lexique et les motifs en créent ; une section signalée comme injection ne crée aucune arête ; les ponts passent par les mêmes contrôles de sortie que les autres passages.
+- **Fusion** : les 3 premiers résultats ne bougent jamais, donc Hit@1 et Hit@3 ne peuvent pas baisser. Aucun pont si `nombre ≤ 3`, en cas d'abstention, ou si la question ne cite ni système ni code. Le cache ne stocke pas les ponts.
+- **Utilisation** : `"graphe": true` (API, MCP, `RequeteRecherche`) ou `GRAPHE=1`. La réponse indique `provenance`, `chemin_graphe` et un bloc `graphe` (contrat 1.2, ajouts seulement).
+
+### Mesures (`python eval_rag.py --graphe`, résultats dans `benchmark_graph.json`)
+
+Couverture complète : **tous** les documents attendus sont dans le Top 5. Le réglage porte sur les applications Mistral, Alizé et Zéphyr ; le test sur trois autres (Tramontane, Grégal, Sirocco).
+
+| Jeu | Questions | v1.5 : complet | v1.5 : Recall@5 | GraphRAG : complet | GraphRAG : Recall@5 | MRR v1.5 → GraphRAG |
+|---|---:|---:|---:|---:|---:|---:|
+| Réglage | 12 | 6/12 | 70,0 % | 11/12 | 96,7 % | 0,607 → 0,653 |
+| **Test** | 12 | **4/12** | **67,7 %** | **11/12** | **96,8 %** | 0,656 → 0,681 |
+| Test, 1 saut | 5 | 4/5 | 90,0 % | 5/5 | 100 % | 0,633 → 0,633 |
+| Test, 2 sauts | 7 | 0/7 | 57,1 % | 6/7 | 95,2 % | 0,671 → 0,714 |
+
+La stratégie `agent` donne les mêmes chiffres, avec et sans graphe.
+
+- **Latence** : enrichissement complet P50 1,3 ms, P95 1,4 à 1,6 ms ; traversée seule P95 0,3 ms (480 mesures).
+- **Non-régression** (`eval_dataset.json`) : Top 5 identiques sur 22/22 avec le graphe activé, 0 refus à tort. Ces documents contiennent peu de systèmes liés : la mesure montre que le graphe n'interfère pas, pas qu'il y apporte quelque chose.
+- **Tests** (`python test_graph_rag.py`) : 20/20.
+
+### Limites connues (étape 17)
+
+- **Jeu écrit par nous** : le corpus, le lexique et les 24 questions ont le même auteur. La séparation réglage / test protège la procédure, pas l'indépendance. Le graphe complet du corpus, applications de test comprises, a aussi été affiché pendant le réglage pour corriger un bug de conjugaison.
+- **Corpus petit et régulier** : 19 documents aux fiches bien structurées. De vrais documents formuleront les dépendances de façons que les tournures ne couvrent pas.
+- **Lexique à adapter** : un système absent du lexique n'existe pas pour le graphe.
+- **Deux places** : une chaîne de 3 documents dont aucun n'est dans les 3 premiers résultats reste incomplète (une question de réglage). À égalité, l'ordre est alphabétique, ce qui coûte la question de test manquée.
+- **Voix passive** : « X est utilisé par Y » est ignoré plutôt qu'interprété.
+- **Noms dans les noms de fichiers** : un nœud document porte le chemin du fichier ; un fichier nommé d'après une personne y figurerait, comme dans l'index.
+
+---
 
 ## Démarrage rapide (3 commandes)
 
@@ -607,7 +658,7 @@ python recherche_hybride.py "plafond hôtel à Paris" 3 hybride --sans-reranker
 ## Choix de conception
 
 - **Souveraineté :** embeddings et reranking calculés en local sur CPU, modèles intégrés à l'image Docker à la construction (le conteneur tourne ensuite hors ligne), aucune API externe, télémétrie ChromaDB désactivée, API publiée sur `127.0.0.1` uniquement.
-- **Sobriété :** pas de PyTorch (y compris pour la lecture des PDF : OCR désactivé), les deux modèles tournent en ONNX quantifié avec onnxruntime (image légère, démarrage rapide, aucune dépendance ajoutée pour le reranker), API HTTP sans framework, quatre dépendances métier (ChromaDB, rank-bm25, MCP, et LangGraph, chargé seulement pour la stratégie `agent`), cache et traces sans Redis ni Prometheus (SQLite et JSONL de la bibliothèque standard).
+- **Sobriété :** pas de PyTorch (y compris pour la lecture des PDF : OCR désactivé), les deux modèles tournent en ONNX quantifié avec onnxruntime (image légère, démarrage rapide, aucune dépendance ajoutée pour le reranker), API HTTP sans framework, cinq dépendances métier (ChromaDB, rank-bm25, MCP, networkx, et LangGraph, chargé seulement pour la stratégie `agent`), cache et traces sans Redis ni Prometheus (SQLite et JSONL de la bibliothèque standard).
 - **Sécurité :** utilisateur non root dans le conteneur, documents montés en lecture seule, jeton Bearer comparé en temps constant, taille des requêtes bornée, contenu des questions absent des journaux, des traces et du cache (empreinte SHA-256 seulement), anti-injection de prompt à l'indexation et à la sortie, masquage des données personnelles, contrats Pydantic en entrée et en sortie.
 - **Testabilité :** chaque brique interrogeable seule (`mode=semantique|mots|hybride`, `utiliser_reranker=True|False`, `--chunking paragraphes|parent_enfant`), évaluation par catégorie, code de sortie exploitable en CI, garde-fous testés par `test_garde_fous.py` et `test_securite.py`, agent testé avec un faux moteur déterministe (`test_self_rag.py`).
 
@@ -631,6 +682,7 @@ python recherche_hybride.py "plafond hôtel à Paris" 3 hybride --sans-reranker
 - **Evaluation:** automated Hit@1 / Hit@3 / MRR / latency per question category, CI-friendly exit code. Current demo results (10 fictional documents incl. a 3-page PDF and a Word file, 22 questions incl. 4 targeting single table cells): **Hit@3 100 %, Hit@1 86.4 %, MRR 0.932, 4/4 table questions at rank 1, ~1 s/query on CPU**; the 3 rank-2 misses pit two overlapping documents against each other (on purpose: real corpora overlap). Step-12 results (8 Markdown documents, 18 questions): **parent-child + hybrid RRF + reranker: Hit@1 100 %, Hit@3 100 %, MRR 1.000, ~495 ms/query**, vs. 88.9 % / 94.4 % / 0.921 at 7 ms for the previous hybrid-only pipeline. Neither brick alone removes every miss (parent-child only: 77.8 % Hit@1; reranker on paragraph chunks: 88.9 %) — the combination does. With ChromaDB's default English model, hybrid drops to 75 % Hit@1 — the embedding model matters as much as the fusion. The demo set is small and author-written: treat it as a regression test, not a general claim.
 - **Security, GDPR and contracts (step 15):** fully local guardrails. Indirect prompt-injection detection (normalised text, weighted FR/EN patterns: instruction overrides, role changes, messages addressed to the AI, fake system tags, exfiltration links, hidden HTML comments, zero-width characters) at indexing time (chunk flagged or excluded) and on every returned passage (offending span replaced by `[instruction retirée]`, alert attached). PII masking (emails, FR and international phone numbers, IBAN with mod-97 check, French NIR with key check, IPv4 / IPv6) in traces, in the semantic cache (discriminating tokens stored as salted, truncated SHA-256 hashes, equality matching preserved; legacy clear-text databases purged) and optionally in returned passages. Pydantic v2 contracts (`RequeteRecherche`, `ReponseRAG`, `SourceDocument`, `AlerteSecurite`) validate every API request and response; the MCP tool publishes `ReponseRAG` as its `outputSchema`. Results: 20/20 author-written attacks detected, 0/18 false alarms on look-alike business sentences, 0/10 demo documents flagged, retrieval scores unchanged, +1.7 ms per response. Regex-based: a defence in depth, not a guarantee.
 - **Cyclic Self-RAG agent (step 16):** opt-in `"strategie": "agent"`, a deterministic LangGraph state graph with no LLM and no network calls. It splits multi-part questions with conservative rules (none of the 22 base questions is split) and strips PII from the *search* query, together with its label. Masking alone is not enough: an `[EMAIL]` token would become the BM25 keyword "email". It critiques each part with the cross-encoder at the abstention threshold, and reformulates at most twice (acronym and TF-IDF expansion, then the raw question when PII was removed, kept only if the cross-encoder prefers it). It merges results by interleaving ranks and names the parts left without a reliable source. Optional human-in-the-loop: `interrupt()` with in-memory state only and a 15-minute TTL, resumed through `POST /agent/reprendre`. Results: identical top 5 on all 22 base questions; all expected sources in the top 5 for 10/10 multi-part questions (direct: 8/10); Hit@1 70 % → 80 % on PII-polluted questions, matching the same questions without PII; 16/20 out-of-scope refusals, unchanged; ~2 ms orchestration overhead (P50) outside the engine. The cost is ~1 s of CPU per extra search. Additive, backward-compatible contract 1.1.
+- **Local GraphRAG (step 17):** opt-in `"graphe": true`. A deterministic knowledge graph (networkx, closed lexicon, no LLM) is built at indexing time; up to 2 bridge documents reached within 2 relations are added after the top 3, which never move. On 12 held-out multi-document questions, all expected sources in the top 5 went from 4/12 to 11/12 (recall@5 67.7 % → 96.8 %) for ~1.3 ms (P50); identical top 5 on the 22 base questions. Corpus, lexicon and questions share one author: indicative, not a general claim.
 - **Deployment:** `docker compose up --build` indexes the documents, then serves the API on localhost. Embedding and reranker models baked into the image, runs offline, non-root, read-only document mount.
 
 *All company data in `data_demo/` is fictional and for demonstration only.*

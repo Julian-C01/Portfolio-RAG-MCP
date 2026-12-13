@@ -38,6 +38,7 @@ import chromadb
 from chromadb.config import Settings
 
 import cache_semantique
+import graphe_connaissances
 import securite
 from embeddings import espace_distance, fonction_embedding
 from extracteur_documents import EXTENSIONS, extraire, page_initiale
@@ -213,8 +214,10 @@ def morceaux_document(texte, entete, strategie):
     return documents, metas
 
 
-def indexer(strategie=CHUNKING, nom_collection=COLLECTION, verbeux=True):
-    """Réindexation complète et idempotente de DATA_DIR dans la collection `nom_collection`."""
+def indexer(strategie=CHUNKING, nom_collection=COLLECTION, verbeux=True, dossier_donnees=None):
+    """Réindexation complète et idempotente de DATA_DIR (ou dossier_donnees) dans la collection
+    `nom_collection`, puis reconstruction de son graphe de connaissances (étape 17)."""
+    racine_donnees = Path(dossier_donnees).resolve() if dossier_donnees else DATA_DIR
     if strategie not in STRATEGIES:
         raise ValueError(f"chunking inconnu : {strategie!r} (attendu : {', '.join(STRATEGIES)})")
     t0 = time.perf_counter()
@@ -224,11 +227,12 @@ def indexer(strategie=CHUNKING, nom_collection=COLLECTION, verbeux=True):
     collection = client.create_collection(nom_collection, embedding_function=fonction_embedding(),
                                          metadata={**espace_distance(), "chunking": strategie})
     nb_docs = nb_morceaux = nb_suspects = 0
-    for chemin in lister_documents():
+    sections = {}  # (source, section) -> (texte, suspecte) : matière du graphe de connaissances
+    for chemin in lister_documents(racine_donnees):
         extrait = extraire(chemin)
         texte = extrait.texte
-        relatif = chemin.relative_to(DATA_DIR).as_posix()
-        dossier = chemin.parent.name if chemin.parent != DATA_DIR else "racine"
+        relatif = chemin.relative_to(racine_donnees).as_posix()
+        dossier = chemin.parent.name if chemin.parent != racine_donnees else "racine"
         documents, metas = morceaux_document(texte, f"[Dossier: {dossier} | Document: {chemin.stem}", strategie)
         documents, metas, suspects = securite.marquer_morceaux(documents, metas)
         nb_suspects += suspects
@@ -240,11 +244,22 @@ def indexer(strategie=CHUNKING, nom_collection=COLLECTION, verbeux=True):
         collection.add(ids=[f"{relatif}#{m['morceau']}" for m in metas], documents=documents,
                        metadatas=[{"source": relatif, "source_fichier": extrait.meta["source_fichier"],
                                    "format": extrait.format, **m} for m in metas])
+        for document, m in zip(documents, metas):
+            cle = (relatif, m.get("parent", m["morceau"]))
+            texte_section, suspecte = sections.get(cle, (m.get("texte_parent", document), False))
+            sections[cle] = (texte_section, suspecte or bool(m.get("alerte_injection")))
         nb_docs += 1
         nb_morceaux += len(documents)
         if verbeux:
             parents = len({m.get("parent", m["morceau"]) for m in metas})
             print(f"{len(documents):4d} morceaux, {parents:3d} parents  [{extrait.format:>4}] {relatif}")
+    try:
+        graphe = graphe_connaissances.construire((s, n, t, x) for (s, n), (t, x) in sections.items())
+        graphe_connaissances.enregistrer(graphe, nom_collection)
+        resume_graphe = f"{graphe.number_of_nodes()} nœuds, {graphe.number_of_edges()} arêtes"
+    except Exception as erreur:  # le graphe est optionnel : pas de graphe périmé, pas d'indexation en échec
+        graphe_connaissances.supprimer(nom_collection)
+        resume_graphe = f"non construit ({erreur})"
     # Les réponses en cache ont été calculées sur l'ancien index : on les supprime (tous processus).
     try:
         invalidees = cache_semantique.invalider(nom_collection)
@@ -254,7 +269,7 @@ def indexer(strategie=CHUNKING, nom_collection=COLLECTION, verbeux=True):
         print(f"\n{nb_docs} documents, {nb_morceaux} morceaux ({strategie}) indexés dans "
               f"{BASE} / {nom_collection} ({time.perf_counter() - t0:.1f} s) ; cache sémantique : "
               f"{invalidees} entrée(s) invalidée(s) ; anti-injection : {nb_suspects} morceau(x) suspect(s) "
-              f"({securite.POLITIQUE_INDEXATION})")
+              f"({securite.POLITIQUE_INDEXATION}) ; graphe : {resume_graphe}")
     return nb_docs, nb_morceaux
 
 

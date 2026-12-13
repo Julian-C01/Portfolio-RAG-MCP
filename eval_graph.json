@@ -1,0 +1,258 @@
+{
+  "_description": "Étape 17 : questions transversales sur data_graph/. « reglage » sert à mettre au point le lexique et la traversée ; « test » (autres applications) n'est lu qu'à la mesure finale.",
+  "questions": [
+    {
+      "id": "r01",
+      "split": "reglage",
+      "sauts": 1,
+      "question": "Quelle est la classe de service de la base de données dont dépend Mistral ?",
+      "documents_attendus": [
+        "app_mistral_suivi_colis.md",
+        "infra_orion_base.md"
+      ]
+    },
+    {
+      "id": "r02",
+      "split": "reglage",
+      "sauts": 2,
+      "question": "Si la base utilisée par Mistral tombe, sous quel délai doit-elle être rétablie ?",
+      "documents_attendus": [
+        "app_mistral_suivi_colis.md",
+        "infra_orion_base.md",
+        "classe_sla_or1.md"
+      ]
+    },
+    {
+      "id": "r03",
+      "split": "reglage",
+      "sauts": 2,
+      "question": "Vers qui escalade-t-on une panne prolongée du bus qui alimente Mistral ?",
+      "documents_attendus": [
+        "app_mistral_suivi_colis.md",
+        "infra_vega_bus.md",
+        "classe_sla_ar2.md"
+      ]
+    },
+    {
+      "id": "r04",
+      "split": "reglage",
+      "sauts": 1,
+      "question": "Qui est responsable de la passerelle de paiement utilisée par Alizé ?",
+      "documents_attendus": [
+        "app_alize_facturation.md",
+        "infra_antares_paiement.md"
+      ]
+    },
+    {
+      "id": "r05",
+      "split": "reglage",
+      "sauts": 2,
+      "question": "Quel délai de première réponse s'applique au service de paiement dont dépend Alizé ?",
+      "documents_attendus": [
+        "app_alize_facturation.md",
+        "infra_antares_paiement.md",
+        "classe_sla_ar2.md"
+      ]
+    },
+    {
+      "id": "r06",
+      "split": "reglage",
+      "sauts": 2,
+      "question": "Sous combien de temps rétablit-on le stockage qui archive les factures d'Alizé ?",
+      "documents_attendus": [
+        "app_alize_facturation.md",
+        "infra_rigel_stockage.md",
+        "classe_sla_cu4.md"
+      ]
+    },
+    {
+      "id": "r07",
+      "split": "reglage",
+      "sauts": 1,
+      "question": "Combien de temps les fichiers comptables sont-ils gardés sur le composant d'archivage d'Alizé ?",
+      "documents_attendus": [
+        "app_alize_facturation.md",
+        "infra_rigel_stockage.md"
+      ]
+    },
+    {
+      "id": "r08",
+      "split": "reglage",
+      "sauts": 1,
+      "question": "Quelle classe de service couvre le réseau dont dépend Zéphyr ?",
+      "documents_attendus": [
+        "app_zephyr_entrepot.md",
+        "infra_sirius_reseau.md"
+      ]
+    },
+    {
+      "id": "r09",
+      "split": "reglage",
+      "sauts": 2,
+      "question": "Quel est le délai de rétablissement du réseau nécessaire à Zéphyr ?",
+      "documents_attendus": [
+        "app_zephyr_entrepot.md",
+        "infra_sirius_reseau.md",
+        "classe_sla_bz3.md"
+      ]
+    },
+    {
+      "id": "r10",
+      "split": "reglage",
+      "sauts": 1,
+      "question": "Combien de temps les messages de stock publiés par Zéphyr sont-ils conservés ?",
+      "documents_attendus": [
+        "app_zephyr_entrepot.md",
+        "infra_vega_bus.md"
+      ]
+    },
+    {
+      "id": "r11",
+      "split": "reglage",
+      "sauts": 2,
+      "question": "Au bout de combien de temps escalade-t-on un incident sur le bus utilisé par Zéphyr ?",
+      "documents_attendus": [
+        "app_zephyr_entrepot.md",
+        "infra_vega_bus.md",
+        "classe_sla_ar2.md"
+      ]
+    },
+    {
+      "id": "r12",
+      "split": "reglage",
+      "sauts": 1,
+      "question": "Quel composant réseau faut-il contrôler quand Zéphyr est coupé, et qui en est responsable ?",
+      "documents_attendus": [
+        "app_zephyr_entrepot.md",
+        "infra_sirius_reseau.md"
+      ]
+    },
+    {
+      "id": "t01",
+      "split": "test",
+      "sauts": 1,
+      "question": "Quelle classe de service s'applique au bus sur lequel repose Tramontane ?",
+      "documents_attendus": [
+        "app_tramontane_commandes.md",
+        "infra_vega_bus.md"
+      ]
+    },
+    {
+      "id": "t02",
+      "split": "test",
+      "sauts": 2,
+      "question": "Sous quel délai rétablit-on l'authentification dont dépend Tramontane ?",
+      "documents_attendus": [
+        "app_tramontane_commandes.md",
+        "infra_altair_annuaire.md",
+        "classe_sla_or1.md"
+      ]
+    },
+    {
+      "id": "t03",
+      "split": "test",
+      "sauts": 2,
+      "question": "Vers qui remonte une panne prolongée de la file de messages de Tramontane ?",
+      "documents_attendus": [
+        "app_tramontane_commandes.md",
+        "infra_vega_bus.md",
+        "classe_sla_ar2.md"
+      ]
+    },
+    {
+      "id": "t04",
+      "split": "test",
+      "sauts": 1,
+      "question": "Qui est responsable du service d'identification utilisé par Grégal ?",
+      "documents_attendus": [
+        "app_gregal_paie.md",
+        "infra_altair_annuaire.md"
+      ]
+    },
+    {
+      "id": "t05",
+      "split": "test",
+      "sauts": 2,
+      "question": "Quel délai de rétablissement pour la base de données de la paie Grégal ?",
+      "documents_attendus": [
+        "app_gregal_paie.md",
+        "infra_orion_base.md",
+        "classe_sla_or1.md"
+      ]
+    },
+    {
+      "id": "t06",
+      "split": "test",
+      "sauts": 2,
+      "question": "Au bout de combien de temps alerte-t-on la direction si la connexion à Grégal reste en panne ?",
+      "documents_attendus": [
+        "app_gregal_paie.md",
+        "infra_altair_annuaire.md",
+        "classe_sla_or1.md"
+      ]
+    },
+    {
+      "id": "t07",
+      "split": "test",
+      "sauts": 1,
+      "question": "Sur quel composant reposent les sauvegardes de la base qu'utilise Grégal ?",
+      "documents_attendus": [
+        "app_gregal_paie.md",
+        "infra_orion_base.md"
+      ]
+    },
+    {
+      "id": "t08",
+      "split": "test",
+      "sauts": 1,
+      "question": "Quelle classe de service couvre le stockage des justificatifs de Sirocco ?",
+      "documents_attendus": [
+        "app_sirocco_transporteurs.md",
+        "infra_rigel_stockage.md"
+      ]
+    },
+    {
+      "id": "t09",
+      "split": "test",
+      "sauts": 2,
+      "question": "Quel est le délai de rétablissement du stockage utilisé par Sirocco ?",
+      "documents_attendus": [
+        "app_sirocco_transporteurs.md",
+        "infra_rigel_stockage.md",
+        "classe_sla_cu4.md"
+      ]
+    },
+    {
+      "id": "t10",
+      "split": "test",
+      "sauts": 2,
+      "question": "Quelle première réponse attendre si le paiement des courses de Sirocco est bloqué ?",
+      "documents_attendus": [
+        "app_sirocco_transporteurs.md",
+        "infra_antares_paiement.md",
+        "classe_sla_ar2.md"
+      ]
+    },
+    {
+      "id": "t11",
+      "split": "test",
+      "sauts": 1,
+      "question": "Quel montant de virement exige une double validation sur la passerelle de Sirocco ?",
+      "documents_attendus": [
+        "app_sirocco_transporteurs.md",
+        "infra_antares_paiement.md"
+      ]
+    },
+    {
+      "id": "t12",
+      "split": "test",
+      "sauts": 2,
+      "question": "Quel est le délai de première réponse pour le composant qui conserve les justificatifs de Sirocco ?",
+      "documents_attendus": [
+        "app_sirocco_transporteurs.md",
+        "infra_rigel_stockage.md",
+        "classe_sla_cu4.md"
+      ]
+    }
+  ]
+}

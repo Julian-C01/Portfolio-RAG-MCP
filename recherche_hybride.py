@@ -25,6 +25,7 @@ from chromadb.config import Settings
 from rank_bm25 import BM25Okapi
 
 import cache_semantique
+import graphe_connaissances
 import observabilite
 from embeddings import fonction_embedding
 
@@ -255,16 +256,29 @@ def _cache(action, *args):
         return None
 
 
+def enrichir_par_graphe(question, resultats, nombre, collection=None):
+    """(résultats, bloc graphe). Le graphe ne doit jamais faire échouer une recherche."""
+    try:
+        col = ouvrir_collection(collection)
+        _, morceaux = index_bm25(col)
+        return graphe_connaissances.enrichir(question, resultats, nombre, morceaux, col.name)
+    except Exception as erreur:
+        print(f"Graphe ignoré ({type(erreur).__name__} : {erreur})", flush=True)
+        return resultats, {"entites_question": [], "ponts": [], "latence_ms": 0.0}
+
+
 def chercher_avec_garde_fous(question, nombre=5, mode="hybride", par_document=True, utiliser_reranker=None,
                              collection=None, utiliser_cache=None, origine="python", question_reranker=None,
-                             trace_parent=None):
+                             trace_parent=None, graphe=False):
     """Recherche de production : chercher() + cache sémantique + abstention contrôlée + trace.
     Renvoie un dict : trace_id, cache_hit, abstention, message, score_confiance, similarite_max,
     latence_etage1_ms, latence_reranker_ms, latence_totale_ms, resultats (vide si abstention).
     Sur un cache hit, les latences des étages valent None : rien n'a été recalculé.
     utiliser_cache : None = variable CACHE_SEMANTIQUE (activé par défaut).
     question_reranker : voir chercher() ; quand elle diffère de la question, le cache n'est ni lu ni
-    écrit (sa clé ne la contient pas). trace_parent : trace de l'agent qui a lancé cette sous-recherche
+    écrit (sa clé ne la contient pas). graphe=True (étape 17) : documents ponts du graphe de
+    connaissances ajoutés après le cache et après la décision d'abstention, qu'ils ne changent pas
+    (clé « graphe » du dict renvoyé). trace_parent : trace de l'agent qui a lancé cette sous-recherche
     (observabilite la compte alors à part, sans double comptage des requêtes)."""
     if mode not in MODES:
         raise ValueError(f"mode inconnu : {mode!r} (attendu : {', '.join(MODES)})")
@@ -303,6 +317,10 @@ def chercher_avec_garde_fous(question, nombre=5, mode="hybride", par_document=Tr
     resultats = donnees["resultats"]
     confiance = score_confiance(resultats)
     abstention = doit_s_abstenir(resultats, confiance, donnees["similarite_max"])
+    bloc_graphe = None
+    if graphe and not abstention and par_document:
+        resultats, bloc_graphe = enrichir_par_graphe(question, resultats, nombre, collection)
+        trace.update(graphe_ms=bloc_graphe["latence_ms"], graphe_ponts=len(bloc_graphe["ponts"]))
     trace.update(latence_totale_ms=round((time.perf_counter() - t0) * 1000, 2), abstention=abstention,
                  score_confiance=confiance, similarite_max=donnees["similarite_max"],
                  score_rerank_top1=resultats[0].get("score_rerank") if resultats else None,
@@ -313,7 +331,7 @@ def chercher_avec_garde_fous(question, nombre=5, mode="hybride", par_document=Tr
             "message": MESSAGE_ABSTENTION if abstention else None, "score_confiance": confiance,
             "similarite_max": donnees["similarite_max"],
             **{k: trace[k] for k in ("latence_etage1_ms", "latence_reranker_ms", "latence_totale_ms")},
-            "resultats": [] if abstention else resultats}
+            "resultats": [] if abstention else resultats, "graphe": bloc_graphe}
 
 
 def main():

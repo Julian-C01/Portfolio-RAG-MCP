@@ -6,6 +6,8 @@
 # Sécurité, RGPD, contrats : docker compose run --rm --entrypoint python eval test_securite.py
 # Agent Self-RAG (étape 16) : docker compose run --rm --entrypoint python eval test_self_rag.py
 #                             docker compose run --rm eval --strategie agent
+# GraphRAG (étape 17) :      docker compose run --rm --entrypoint python eval test_graph_rag.py
+#                             docker compose run --rm eval --graphe
 # Serveur MCP (stdio) pour Claude : docker compose run --rm -i mcp
 
 x-rag: &rag
@@ -28,6 +30,7 @@ x-rag: &rag
     INJECTION_REQUETE: ${INJECTION_REQUETE:-signaler}
     INJECTION_SEUIL: ${INJECTION_SEUIL:-2}
     STRATEGIE: ${STRATEGIE:-direct}
+    GRAPHE: ${GRAPHE:-0}                     # 1 : documents ponts du graphe de connaissances (étape 17)
     AGENT_VALIDATION_TTL_S: ${AGENT_VALIDATION_TTL_S:-900}
     LANGSMITH_TRACING: "false"
     MASQUER_PII_SORTIE: ${MASQUER_PII_SORTIE:-0}

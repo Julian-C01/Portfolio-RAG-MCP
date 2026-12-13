@@ -22,9 +22,10 @@ COPY embeddings.py reranker.py ./
 RUN python -c "import embeddings, reranker; embeddings.telecharger(); reranker.telecharger()"
 
 COPY extracteur_documents.py indexeur.py recherche_hybride.py cache_semantique.py observabilite.py \
-     securite.py contrats.py agent_self_rag.py serveur_mcp.py api_http.py eval_rag.py eval_dataset.json \
-     eval_agent.json test_garde_fous.py test_securite.py test_self_rag.py ./
+     securite.py contrats.py agent_self_rag.py graphe_connaissances.py lexique_graphe.json serveur_mcp.py api_http.py eval_rag.py eval_dataset.json \
+     eval_agent.json eval_graph.json test_garde_fous.py test_securite.py test_self_rag.py test_graph_rag.py ./
 COPY data_demo/ ./data/
+COPY data_graph/ ./data_graph/
 RUN mkdir -p /app/chroma_db /app/logs && chown -R rag:rag /app /opt/modeles
 USER rag
 

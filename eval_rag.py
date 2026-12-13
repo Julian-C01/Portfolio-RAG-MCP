@@ -4,6 +4,8 @@ Usage : python eval_rag.py                      (mode hybride, reranker selon RE
         python eval_rag.py semantique           (ou : mots ; option --sans-reranker pour l'étage 1 seul)
         python eval_rag.py tous --sans-reranker (compare les 3 modes de l'étage 1, écrit benchmark_resultats.json)
         python eval_rag.py comparatif           (avant / après : chunking et reranker, écrit benchmark_reranker.json)
+        python eval_rag.py --graphe             (v1.5 contre GraphRAG sur eval_graph.json + non-régression,
+                                                 écrit benchmark_graph.json ; --split reglage pour régler)
         python eval_rag.py --strategie agent    (direct v1.4 contre agent Self-RAG de l'étape 16 : jeu de base,
                                                  questions à plusieurs parties, avec données personnelles,
                                                  hors base ; surcoût ; écrit benchmark_agent.json)
@@ -317,15 +319,116 @@ def evaluation_agent(questions, mode="hybride", reranker=True):
     return b["agent"]
 
 
+# --------------------------------------------------------------------------- étape 17 : GraphRAG
+
+DATASET_GRAPHE = Path(os.environ.get("EVAL_DATASET_GRAPHE", RACINE / "eval_graph.json"))
+DOSSIER_GRAPHE = RACINE / "data_graph"
+SORTIE_GRAPHE = RACINE / "benchmark_graph.json"
+COLLECTION_GRAPHE = "eval_graph"
+REPETITIONS_LATENCE = 20
+
+
+def _mesurer_graphe(questions, avec_graphe, collection, strategie="direct"):
+    from contrats import repondre
+    lignes = []
+    for q in questions:
+        r = repondre({"question": q["question"], "nombre": TOP, "graphe": avec_graphe, "strategie": strategie},
+                     origine="eval", collection=collection, utiliser_cache=False)
+        sources = [s.source for s in r.resultats]
+        attendus = q.get("documents_attendus") or [q["document_attendu"]]
+        rangs = [sources.index(d) + 1 if d in sources else None for d in attendus]
+        lignes.append({**q, "rangs": rangs, "sources": sources, "abstention": r.abstention,
+                       "ms": r.latence_totale_ms})
+    return lignes
+
+
+def _resume_graphe(lignes):
+    paires = [x for l in lignes for x in l["rangs"]]
+    premiers = [l["rangs"][0] for l in lignes]
+    return {"n": len(lignes), "complet": sum(all(l["rangs"]) for l in lignes),
+            "recall5": _pct(sum(bool(x) for x in paires), len(paires)),
+            "hit1": _pct(sum(x == 1 for x in premiers), len(premiers)),
+            "hit3": _pct(sum(bool(x) and x <= 3 for x in premiers), len(premiers)),
+            "mrr": round(sum(1 / x for x in premiers if x) / len(premiers), 3)}
+
+
+def evaluation_graphe(base, split=None):
+    """v1.5 (graphe désactivé) contre GraphRAG : questions transversales, non-régression, latence."""
+    from indexeur import indexer
+    from recherche_hybride import enrichir_par_graphe
+    observabilite.ACTIVES = False
+    donnees = json.loads(DATASET_GRAPHE.read_text(encoding="utf-8"))["questions"]
+    indexer(nom_collection=COLLECTION_GRAPHE, verbeux=False, dossier_donnees=DOSSIER_GRAPHE)
+    _mesurer_graphe(donnees[:1], True, COLLECTION_GRAPHE)  # modèles et index chargés hors mesures
+    splits = [split] if split else ["reglage", "test"]
+    sortie = {"transversal": {}}
+    print(f"\n=== Questions transversales (Top {TOP}, couverture = tous les documents attendus) ===\n")
+    print(f"{'Jeu':<10}{'Sauts':>6}{'Config':>18}{'N':>4}{'Complet':>9}{'Recall@5':>10}{'Hit@1':>8}{'Hit@3':>8}{'MRR':>7}")
+    for nom in splits:
+        questions = [q for q in donnees if q["split"] == nom]
+        for etiquette, avec, strategie in (("v1.5", False, "direct"), ("GraphRAG", True, "direct"),
+                                           ("agent v1.5", False, "agent"), ("agent + graphe", True, "agent")):
+            lignes = _mesurer_graphe(questions, avec, COLLECTION_GRAPHE, strategie)
+            for sauts in (1, 2, None):
+                s = _resume_graphe([l for l in lignes if sauts in (None, l["sauts"])])
+                sortie["transversal"].setdefault(nom, {}).setdefault(etiquette, {})[sauts or "tous"] = s
+                print(f"{nom:<10}{sauts or 'tous':>6}{etiquette:>18}{s['n']:>4}{s['complet']:>6}/{s['n']:<2}"
+                      f"{s['recall5']:>9.1f}%{s['hit1']:>7.1f}%{s['hit3']:>7.1f}%{s['mrr']:>7.3f}")
+            manques = [l["id"] for l in lignes if not all(l["rangs"])]
+            sortie["transversal"][nom][etiquette]["incompletes"] = manques
+            if nom == "reglage" or etiquette == "GraphRAG":
+                print(f"{'':<16}incomplètes : {', '.join(manques) or 'aucune'}")
+
+    print("\n=== Non-régression : jeu de base eval_dataset.json (data_demo) ===\n")
+    avant = _mesurer_graphe(base, False, None)
+    apres = _mesurer_graphe(base, True, None)
+    memes = sum(a["sources"] == b["sources"] for a, b in zip(avant, apres))
+    sortie["non_regression"] = {"v1.5": _resume_graphe(avant), "graphe": _resume_graphe(apres),
+                                "top5_identiques": f"{memes}/{len(base)}",
+                                "abstentions": [sum(l["abstention"] for l in avant), sum(l["abstention"] for l in apres)]}
+    for etiquette in ("v1.5", "graphe"):
+        s = sortie["non_regression"][etiquette]
+        print(f"{etiquette:<10} Hit@1 {s['hit1']} %  Hit@3 {s['hit3']} %  MRR {s['mrr']}")
+    print(f"Top 5 identiques : {memes}/{len(base)} ; refus à tort : {sortie['non_regression']['abstentions']}")
+
+    print("\n=== Latence ajoutée par le graphe (enrichissement complet et traversée seule) ===\n")
+    from graphe_connaissances import charger, traverser
+    complet, seule = [], []
+    graphe = charger(COLLECTION_GRAPHE)
+    for q in donnees:
+        resultats = chercher(q["question"], TOP, collection=COLLECTION_GRAPHE, utiliser_reranker=False)
+        for _ in range(REPETITIONS_LATENCE):
+            t0 = time.perf_counter()
+            enrichir_par_graphe(q["question"], resultats, TOP, COLLECTION_GRAPHE)
+            t1 = time.perf_counter()
+            traverser(graphe, q["question"])
+            complet.append((t1 - t0) * 1000)
+            seule.append((time.perf_counter() - t1) * 1000)
+    sortie["latence"] = {nom: {"p50_ms": round(observabilite.centile(v, 50), 2),
+                               "p95_ms": round(observabilite.centile(v, 95), 2), "mesures": len(v)}
+                         for nom, v in (("enrichissement", complet), ("traversee", seule))}
+    for nom, s in sortie["latence"].items():
+        print(f"{nom:<16} P50 {s['p50_ms']} ms  P95 {s['p95_ms']} ms  ({s['mesures']} mesures)")
+    if not split:
+        SORTIE_GRAPHE.write_text(json.dumps(sortie, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"\nRésultats écrits dans {SORTIE_GRAPHE.name}")
+    return sortie["non_regression"]["graphe"]
+
+
 def main():
     parser = argparse.ArgumentParser(description="Benchmark du retrieval.")
     parser.add_argument("choix", nargs="?", default="hybride", choices=(*MODES, "tous", "comparatif"))
     parser.add_argument("--sans-reranker", action="store_true")
     parser.add_argument("--strategie", choices=("direct", "agent"), default="direct",
                         help="agent : compare direct et agent Self-RAG (étape 16), écrit benchmark_agent.json")
+    parser.add_argument("--graphe", action="store_true",
+                        help="v1.5 contre GraphRAG (étape 17), écrit benchmark_graph.json")
+    parser.add_argument("--split", choices=("reglage", "test"), help="avec --graphe : un seul jeu, sans écrire")
     args = parser.parse_args()
     questions = json.loads(DATASET.read_text(encoding="utf-8"))
-    if args.strategie == "agent":
+    if args.graphe:
+        principal = evaluation_graphe(questions, args.split)
+    elif args.strategie == "agent":
         principal = evaluation_agent(questions, args.choix if args.choix in MODES else "hybride",
                                      RERANKER_PAR_DEFAUT and not args.sans_reranker)
     elif args.choix == "comparatif":

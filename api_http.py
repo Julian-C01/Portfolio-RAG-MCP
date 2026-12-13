@@ -17,6 +17,8 @@ Routes :
                                   "direct") ; réponse avec le bloc "agent" (sous-questions, verdicts, itérations).
                                   "validation_humaine": true : en zone grise, "agent.statut" vaut
                                   "en_attente_validation" et "agent.thread_id" est à renvoyer à /agent/reprendre
+                                  GraphRAG (étape 17) : "graphe": true (défaut : variable GRAPHE, désactivé) ; réponse
+                                  avec le bloc "graphe" (entités de la question, documents ponts et leur chemin)
   POST /agent/reprendre  {"thread_id": "...", "decision": "valider" | "rejeter"}
                                   -> ReponseRAG finale (agent.statut "validee" ou "rejetee") ; 404 si la
                                      validation est inconnue, déjà traitée ou expirée (AGENT_VALIDATION_TTL_S)

@@ -53,7 +53,8 @@ import observabilite  # noqa: E402
 import securite  # noqa: E402
 from contrats import ITERATIONS_MAX, SOUS_QUESTIONS_MAX, DeroulementAgent, SousQuestionAgent  # noqa: E402
 from recherche_hybride import (MESSAGE_ABSTENTION, RERANKER_PAR_DEFAUT, SEUIL_ABSTENTION_CONFIANCE,  # noqa: E402
-                               chercher, chercher_avec_garde_fous, index_bm25, mots, ouvrir_collection)
+                               chercher, chercher_avec_garde_fous, enrichir_par_graphe, index_bm25, mots,
+                               ouvrir_collection)
 
 SEUIL_PERTINENCE = SEUIL_ABSTENTION_CONFIANCE  # même seuil que l'abstention (0,5) : aucun nouveau réglage
 TERMES_EXPANSION = 3       # termes ajoutés au plus par l'expansion
@@ -481,6 +482,10 @@ def _repondre(requete, etat, controle, origine, trace_id, statut, thread_id, lat
         resultats = etat.get("resultats") or []
     decision = etat.get("decision")
     abstention = statut != "en_attente_validation" and decision in ("abstention", "rejetee")
+    bloc_graphe = None
+    if contrats.graphe_demande(requete) and resultats:  # une fois, après la fusion des parties
+        resultats, bloc_graphe = enrichir_par_graphe(" ".join(s["nettoyee"] for s in sous), resultats,
+                                                     requete.nombre, etat["options"].get("collection"))
     non_couvertes = [f"« {_texte(s)} »" for s, v in zip(sous, verdicts) if v == "non_couverte"]
     partiel = MESSAGE_PARTIEL.format(" ; ".join(non_couvertes)) if non_couvertes else None
     if statut == "en_attente_validation":
@@ -517,7 +522,7 @@ def _repondre(requete, etat, controle, origine, trace_id, statut, thread_id, lat
             "similarite_max": min(similarites) if similarites else None,
             "latence_etage1_ms": round(sum(etage1), 1) if etage1 and not reprise else None,
             "latence_reranker_ms": round(sum(rerank), 1) if rerank and not reprise else None,
-            "latence_totale_ms": round(latence_ms, 2), "resultats": resultats}
+            "latence_totale_ms": round(latence_ms, 2), "resultats": resultats, "graphe": bloc_graphe}
     trace = {"type": "agent_reprise" if reprise else "agent", "trace_id": trace_id, "origine": origine,
              "strategie": "agent", "mode": requete.mode, "nombre": requete.nombre, "cache_hit": brut["cache_hit"],
              "abstention": abstention, "statut": statut, "iterations": tours,

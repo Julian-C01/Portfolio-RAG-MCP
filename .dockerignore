@@ -6,5 +6,6 @@ __pycache__
 .venv
 *.md
 !data_demo/*.md
+!data_graph/*.md
 n8n
 benchmark_*.json

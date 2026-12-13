@@ -24,7 +24,8 @@ serveur = MCPServer("rag-documentaire")
 
 @serveur.tool()
 def chercher_documents(question: str, nombre: int = 5, mode: str = "hybride",
-                       masquer_pii: bool | None = None, strategie: str | None = None) -> ReponseRAG:
+                       masquer_pii: bool | None = None, strategie: str | None = None,
+                       graphe: bool | None = None) -> ReponseRAG:
     """Recherche en deux étages dans la documentation interne : le sens (plongements
     ChromaDB) et les mots exacts (BM25) sont fusionnés par les rangs (RRF), puis un
     Cross-Encoder reclasse les 15 meilleurs candidats. Renvoie `resultats` : les passages
@@ -42,14 +43,18 @@ def chercher_documents(question: str, nombre: int = 5, mode: str = "hybride",
     strategie : "direct" (recherche unique) ou "agent" (agent Self-RAG : découpe une question à
     plusieurs volets, retire les données personnelles de la recherche, reformule une partie sans
     source fiable ; `agent` détaille les sous-questions et leurs verdicts, et `message` nomme les
-    parties restées sans source). Défaut : variable STRATEGIE du serveur."""
+    parties restées sans source). Défaut : variable STRATEGIE du serveur.
+    graphe=true : ajoute au plus 2 documents liés par le graphe de connaissances aux systèmes ou codes
+    cités dans la question (dépendances, classes de service), après les 3 premiers résultats ;
+    `provenance` vaut alors "graphe" et `chemin_graphe` explique le lien. Utile quand la réponse est
+    répartie sur plusieurs documents. Défaut : variable GRAPHE du serveur."""
     if mode not in MODES:
         mode = "hybride"
     if strategie not in STRATEGIES:
         strategie = None
     try:
         requete = RequeteRecherche(question=question, nombre=nombre, mode=mode, masquer_pii=masquer_pii,
-                                   strategie=strategie)
+                                   strategie=strategie, graphe=graphe)
     except ValidationError as erreur:
         champs = ", ".join(sorted({".".join(map(str, e["loc"])) for e in erreur.errors()}))
         raise ToolError(f"Requête invalide (champ : {champs}). Question de 1 à 2 000 caractères attendue.") from None
