@@ -31,9 +31,11 @@ COPY data_demo/ ./data/
 RUN mkdir -p /app/chroma_db /app/logs && chown rag:rag /app/chroma_db /app/logs
 
 FROM base AS test
-COPY eval_rag.py seuils_ci.json eval_dataset.json eval_agent.json eval_graph.json \
-     test_garde_fous.py test_securite.py test_self_rag.py test_graph_rag.py test_durcissement.py ./
+COPY eval_rag.py seuils_ci.json eval_dataset.json eval_agent.json eval_graph.json eval_temporal.json eval_temporal_generalisation.json \
+     test_garde_fous.py test_securite.py test_self_rag.py test_graph_rag.py test_durcissement.py test_graph_temporel.py ./
 COPY data_graph/ ./data_graph/
+COPY data_temporal/ ./data_temporal/
+COPY data_temporal_generalisation/ ./data_temporal_generalisation/
 # Les évaluations écrivent leurs benchmark_*.json dans /app.
 RUN chown rag:rag /app
 USER rag

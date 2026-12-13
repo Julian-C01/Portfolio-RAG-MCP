@@ -468,18 +468,95 @@ def evaluation_graphe(base, split=None):
     return controles
 
 
+JEUX_TEMPORELS = (("eval_temporal", "eval_temporal.json", "data_temporal"),
+                  ("généralisation", "eval_temporal_generalisation.json", "data_temporal_generalisation"))
+
+
+def _ecarts_temporels(q, reponse, jour):
+    """Liste des écarts entre la réponse et la question attendue (vide : réussie). Les sources attendues
+    doivent figurer parmi celles renvoyées (des confirmations peuvent s'y ajouter)."""
+    historique, alertes = reponse.historique_temporel, reponse.alertes_contradiction
+    attendues, statut = set(q["valeurs"]), q["statut"]
+    if statut == "SOURCE_PERIMEE":
+        retenus = [a for a in alertes if a.type == "source_perimee"]
+    elif statut == "HISTORIQUE":
+        retenus = [h for h in historique if not (h.valide_depuis and h.valide_depuis.isoformat() > jour)]
+    elif statut == "REMPLACE" and "date" not in q:
+        retenus = [h for h in historique if h.valeur in attendues]
+    else:
+        retenus = [h for h in historique if h.en_vigueur]
+    valeurs = ({v for a in retenus for v in a.valeurs} if statut == "SOURCE_PERIMEE"
+               else {h.valeur for h in retenus})
+    sources = {s for h in retenus for s in h.sources}
+    ecarts = []
+    if valeurs != attendues:
+        ecarts.append(f"valeurs {sorted(valeurs)} au lieu de {sorted(attendues)}")
+    if statut in ("ACTIF", "REMPLACE", "CONTESTE") and {h.statut for h in retenus} != {statut}:
+        ecarts.append(f"statuts {sorted({h.statut for h in retenus})} au lieu de {statut}")
+    if statut == "A_VENIR" and not all(h.valide_depuis and h.valide_depuis.isoformat() > jour for h in retenus):
+        ecarts.append("valeur attendue à venir")
+    manquantes = [s for s in q["sources"] if not any(x.startswith(s) for x in sources)]
+    if manquantes:
+        ecarts.append(f"sources manquantes {manquantes} (renvoyées : {sorted(sources)})")
+    if q["alerte"] != bool(alertes):
+        ecarts.append(f"alerte {'manquante' if q['alerte'] else 'en trop : ' + str([a.type for a in alertes])}")
+    if statut == "CONTESTE" and not any(a.type == "conflit" for a in alertes):
+        ecarts.append("alerte de conflit absente")
+    if reponse.abstention:
+        ecarts.append("abstention")
+    return ecarts
+
+
+def evaluation_temporelle():
+    """État actuel, historique et contradictions : eval_temporal.json et le jeu de généralisation."""
+    import graphe_connaissances
+    from contrats import repondre
+    from indexeur import indexer
+
+    sortie, reussi = {}, True
+    for nom, fichier, dossier in JEUX_TEMPORELS:
+        donnees = json.loads((RACINE / fichier).read_text(encoding="utf-8"))
+        collection = "eval_" + dossier
+        indexer(nom_collection=collection, verbeux=False, dossier_donnees=RACINE / dossier)
+        jour_avant, graphe_connaissances.DATE_JOUR = graphe_connaissances.DATE_JOUR, donnees["date_reference"]
+        try:
+            lignes = []
+            for q in donnees["questions"]:
+                reponse = repondre({"question": q["question"], "temporel": True,
+                                    "date_reference": q.get("date", donnees["date_reference"])},
+                                   collection=collection, utiliser_cache=False)
+                lignes.append({"id": q["id"], "ecarts": _ecarts_temporels(q, reponse, donnees["date_reference"]),
+                               "fausse_alerte": bool(reponse.alertes_contradiction) and not q["alerte"]})
+        finally:
+            graphe_connaissances.DATE_JOUR = jour_avant
+        reussies = sum(not l["ecarts"] for l in lignes)
+        fausses = sum(l["fausse_alerte"] for l in lignes)
+        print(f"\n=== {nom} : {reussies}/{len(lignes)}, fausses alertes : {fausses} ===")
+        for l in lignes:
+            if l["ecarts"]:
+                print(f"  {l['id']} : {' ; '.join(l['ecarts'])}")
+        sortie[nom] = {"reussies": reussies, "total": len(lignes), "fausses_alertes": fausses, "lignes": lignes}
+        reussi = reussi and reussies == len(lignes) and not fausses
+    (RACINE / "benchmark_temporal.json").write_text(json.dumps(sortie, ensure_ascii=False, indent=2),
+                                                    encoding="utf-8")
+    return 0 if reussi else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description="Benchmark du retrieval.")
     parser.add_argument("choix", nargs="?", default="hybride", choices=(*MODES, "tous", "comparatif"))
     parser.add_argument("--sans-reranker", action="store_true")
     parser.add_argument("--strategie", choices=("direct", "agent"), default="direct",
                         help="agent : compare direct et agent Self-RAG (étape 16), écrit benchmark_agent.json")
+    parser.add_argument("--temporel", action="store_true", help="étape 20 : eval_temporal.json et généralisation")
     parser.add_argument("--graphe", action="store_true",
                         help="v1.5 contre GraphRAG (étape 17), écrit benchmark_graph.json")
     parser.add_argument("--split", choices=("reglage", "test"), help="avec --graphe : un seul jeu, sans écrire")
     args = parser.parse_args()
     questions = json.loads(DATASET.read_text(encoding="utf-8"))
     reranker = RERANKER_PAR_DEFAUT and not args.sans_reranker
+    if args.temporel:
+        raise SystemExit(evaluation_temporelle())
     if args.graphe:
         controles = evaluation_graphe(questions, args.split)
     elif args.strategie == "agent":

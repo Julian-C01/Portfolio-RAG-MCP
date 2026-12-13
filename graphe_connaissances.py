@@ -14,12 +14,19 @@ Recherche : depuis les systèmes et codes cités dans la question, parcours d'au
 relations ; le document qui DÉFINIT une entité atteinte est un « document pont ». Au plus PONTS_MAX
 ponts, placés après les VERROUILLES premiers résultats, qui ne bougent jamais.
 
+Mémoire temporelle (étape 20) : DEPEND_DE, SOUMIS_A, ESCALADE_VERS et A_VALEUR (système -> durée d'un
+attribut du lexique) portent valide_depuis, valide_jusqua (exclu), statut ACTIF | REMPLACE | CONTESTE,
+date_document, remplace_par et conflit_avec. Une arête par (relation, document, section) ; détection
+déterministe à l'indexation (_resoudre), lecture à une date par etat_temporel. La traversée ne suit que
+les arêtes en vigueur à date_reference (défaut : aujourd'hui).
+
 Activation : "graphe": true dans la requête, ou variable GRAPHE=1 (désactivé par défaut)."""
 import json
 import os
 import re
 import time
 import unicodedata
+from datetime import date
 from pathlib import Path
 
 import networkx as nx
@@ -33,7 +40,11 @@ ACTIF = os.environ.get("GRAPHE", "0").strip().lower() in ("1", "true", "oui", "o
 SAUTS_MAX = 2     # relations parcourues au plus depuis une entité de la question
 PONTS_MAX = 2     # documents ponts ajoutés au plus
 VERROUILLES = 3   # premiers résultats de la recherche jamais déplacés
-VERSION_GRAPHE = 1
+VERSION_GRAPHE = 2
+DATE_JOUR = os.environ.get("DATE_JOUR", "")  # fige « aujourd'hui » (évaluations)
+TEMPOREL = os.environ.get("TEMPOREL", "0").strip().lower() in ("1", "true", "oui", "on")
+SEUIL_RATTACHEMENT = float(os.environ.get("SEUIL_RATTACHEMENT", "2.0"))  # logit du Cross-Encoder
+MARGE_RATTACHEMENT = float(os.environ.get("MARGE_RATTACHEMENT", "1.0"))
 RELATIONS_PARCOURUES = ("DEPEND_DE", "SOUMIS_A")  # les rôles et les délais ne servent jamais de relais
 
 _lexiques = {}  # {chemin: (mtime, Lexique)}
@@ -63,6 +74,11 @@ class Lexique:
         self.relations = {r: re.compile("|".join(motifs)) for r, motifs in donnees["relations"].items()}
         self.negation = re.compile(donnees["negation"])
         self.generiques = set(donnees.get("mots_generiques_titre", []))
+
+        def motifs(cle):  # sections temporelles, absentes d'un lexique v1.6 : rien n'est alors daté
+            return {n: re.compile("|".join(m)) for n, m in donnees.get(cle, {}).items()}
+        self.attributs, self.usages, self.questions = motifs("attributs"), motifs("usages"), motifs("questions")
+        self.descriptions = donnees.get("descriptions_attributs", {})
 
     def reperer(self, texte):
         """[(position dans le texte normalisé, type, nom)] triées par position."""
@@ -104,10 +120,10 @@ def _tableaux(texte):
     return blocs
 
 
-def _relations_phrase(phrase, principale, lex):
+def _relations_phrase(phrase, principale, lex, negation_admise=False):
     """(sujet, relation, objet) d'une phrase. principale : (type, nom) de l'entité du titre, ou None."""
     norme = normaliser(phrase).rstrip(" .!?")
-    if lex.negation.search(norme):
+    if not negation_admise and lex.negation.search(norme):
         return []
     entites = lex.reperer(phrase)
     sortie = []
@@ -152,12 +168,14 @@ def _identifiant(entite):
     return f"{entite[0]}:{entite[1]}"
 
 
-def construire(sections, chemin_lexique=None):
+def construire(sections, chemin_lexique=None, dates=None, rattacheur=None):
     """Graphe d'une base. sections : itérable de (source, numéro de section, texte, suspecte).
-    La première section d'un document porte son titre « # »."""
+    La première section d'un document porte son titre « # ». dates : {source: date_document ISO} (jamais
+    le mtime) ; rattacheur(phrase, lexique) -> attribut ou None (défaut : Cross-Encoder)."""
     lex = lexique(chemin_lexique)
     graphe = nx.MultiDiGraph()
-    principales = {}
+    principales, textes = {}, {}
+    dates, rattacheur = dates or {}, rattacheur or rattacher_par_reranker
 
     def noeud(entite, **attributs):
         identifiant = _identifiant(entite)
@@ -167,8 +185,8 @@ def construire(sections, chemin_lexique=None):
         return identifiant
 
     def arete(de, vers, relation, source, section):
-        if not graphe.has_edge(de, vers, key=relation):
-            graphe.add_edge(de, vers, key=relation, source=source, section=section)
+        if not graphe.has_edge(de, vers, key=(relation,)):
+            graphe.add_edge(de, vers, key=(relation,), source=source, section=section)
 
     for source, section, texte, suspecte in sections:
         if suspecte:
@@ -189,15 +207,22 @@ def construire(sections, chemin_lexique=None):
             arete(noeud((t, nom)), document, "MENTIONNE_DANS", source, section)
         for delai in lex.delai.findall(texte):
             arete(noeud(("delai", delai.lower())), document, "MENTIONNE_DANS", source, section)
-        relations = [r for phrase in _phrases(texte) for r in _relations_phrase(phrase, principale, lex)]
-        relations += [r for tableau in _tableaux(texte) for r in _relations_tableau(*tableau, principale, lex)]
+        textes.setdefault(source, []).append((section, texte))
         for phrase in _phrases(texte):
             if lex.relations["DEFINIT"].search(normaliser(phrase)):
                 for _, t, nom in lex.reperer(phrase):
                     if t == "code":
                         arete(document, noeud((t, nom)), "DEFINIT", source, section)
-        for sujet, relation, objet in relations:
-            arete(noeud(sujet), noeud(objet), relation, source, section)
+    documents = [(s, dates.get(s), *_faits_document(sorted(t, key=lambda x: x[0]), principales[s], dates.get(s),
+                                                     lex, rattacheur)) for s, t in textes.items()]
+    for (sujet, relation, qualificatif), liste in _resoudre(documents).items():
+        for i in liste:
+            de, vers = noeud(sujet), noeud(i["objet"])
+            for source, section, date_source in i["sources"]:
+                graphe.add_edge(de, vers, key=(relation, source, section, qualificatif), source=source,
+                                section=section, date_source=date_source, qualificatif=qualificatif,
+                                **{k: i[k] for k in ("valide_depuis", "valide_jusqua", "statut", "date_document",
+                                                     "remplace_par", "conflit_avec", "perimee")})
     return graphe
 
 
@@ -208,8 +233,10 @@ def chemin_graphe(collection):
 def enregistrer(graphe, collection):
     donnees = {"version": VERSION_GRAPHE, "collection": collection,
                "noeuds": [{"id": n, **graphe.nodes[n]} for n in sorted(graphe.nodes)],
-               "aretes": sorted(({"de": u, "vers": v, "type": k, **d} for u, v, k, d in
-                                 graphe.edges(keys=True, data=True)), key=lambda a: (a["de"], a["vers"], a["type"]))}
+               "aretes": sorted(({"de": u, "vers": v, "type": k[0], **d} for u, v, k, d in
+                                 graphe.edges(keys=True, data=True)),
+                                key=lambda a: (a["de"], a["vers"], a["type"], a["source"], a["section"],
+                                               a.get("qualificatif") or "", a.get("valide_depuis") or ""))}
     chemin = chemin_graphe(collection)
     chemin.parent.mkdir(parents=True, exist_ok=True)
     temporaire = chemin.with_suffix(".tmp")
@@ -238,30 +265,369 @@ def charger(collection):
         for n in donnees["noeuds"]:
             graphe.add_node(n["id"], **{k: v for k, v in n.items() if k != "id"})
         for a in donnees["aretes"]:
-            graphe.add_edge(a["de"], a["vers"], key=a["type"], source=a["source"], section=a["section"])
+            cle = ((a["type"], a["source"], a["section"], a["qualificatif"]) if "statut" in a else (a["type"],))
+            graphe.add_edge(a["de"], a["vers"], key=cle,
+                            **{k: v for k, v in a.items() if k not in ("de", "vers", "type")})
         cache = _graphes[chemin] = (mtime, graphe)
     return cache[1]
 
 
+# --------------------------------------------------------------------------- mémoire temporelle (étape 20)
+
+_MOIS = {m: i for i, m in enumerate(("janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout",
+                                     "septembre", "octobre", "novembre", "decembre"), 1)}
+_DATE = rf"(?:(1er|\d{{1,2}}) ({'|'.join(_MOIS)}) (\d{{4}})|(\d{{1,2}})/(\d{{1,2}})/(\d{{4}}))"
+_EFFET = re.compile(rf"(?:\ba compter d[u']|\ba partir d[u']|\bdes le|\bdepuis le|\bprend effet le|"
+                    rf"\ben vigueur le|\beffet au) ?{_DATE}")
+_EFFET_DOCUMENT = re.compile(rf"(?:\ba compter d[u']|\ba partir d[u']|\bprend effet le|\ben vigueur le|"
+                             rf"\beffet au) ?{_DATE}")
+# Ce qui suit un de ces marqueurs (jusqu'à la prochaine coupure) est l'ANCIENNE valeur.
+_ANCIEN_APRES = re.compile(r"\bau lieu d[eu']s?\b|\ben remplacement d\w*|\ba la place d\w*|\ben lieu et place d\w*|"
+                           r"\bsuccede\w* (?:a|au|aux)\b|\bnon plus\b|\bcontre\b(?=[^;]*\bauparavant\b)|"
+                           r"\bremplace(?:nt)?\b(?! par\b)")
+_ANCIEN_AVANT = re.compile(r"\bremplacee?s? par\b")                 # « X est remplacé par Y »
+_PASSE_DE = re.compile(r"\bpass\w+ d(?:e |')(.+?) (?:a|au) ")          # « passe de X à Y »
+_NE_PLUS = re.compile(r"(?:\bne\b|\bn').{0,40}?\bplus\b")
+_COUPURE = re.compile(r"[,:;]|\bmais\b|\bpour\b|\bpar\b")
+_REMPLACEMENT = re.compile(r"\bdesormais\b|\bremplac\w+|\bsuccede\w*")
+_REMPLACE_DOCUMENT = re.compile(r"\bremplace(?:nt)? (?:les |la |le |l')(?:\w+ )?(?:dispositions|regles|procedures?|"
+                                r"consignes|version)\b")
+
+
+def aujourd_hui():
+    """Date du jour, ou DATE_JOUR (AAAA-MM-JJ) pour rejouer une évaluation à date fixe."""
+    return DATE_JOUR or date.today().isoformat()
+
+
+def _date_effet(norme, motif=_EFFET):
+    m = motif.search(norme)
+    if not m:
+        return None
+    jour, mois, annee, j2, m2, a2 = m.groups()
+    try:
+        if jour:
+            return date(int(annee), _MOIS[mois], int(jour.replace("er", ""))).isoformat()
+        return date(int(a2), int(m2), int(j2)).isoformat()
+    except ValueError:
+        return None
+
+
+def _anciens(norme):
+    """(intervalles [début, fin) des anciennes valeurs, la phrase annonce-t-elle un remplacement ?)."""
+    def fin(depart):
+        coupure = _COUPURE.search(norme, depart)
+        return coupure.start() if coupure else len(norme)
+
+    zones = [(m.end(), fin(m.end())) for m in _ANCIEN_APRES.finditer(norme)]
+    zones += [(0, m.start()) for m in _ANCIEN_AVANT.finditer(norme)]
+    zones += [m.span(1) for m in _PASSE_DE.finditer(norme)]
+    ne_plus = _NE_PLUS.search(norme)
+    if ne_plus:
+        mais = norme.find(" mais ", ne_plus.start())
+        zones.append((ne_plus.start(), mais if mais >= 0 else len(norme)))
+    return zones, bool(zones) or bool(_REMPLACEMENT.search(norme))
+
+
+def rattacher_par_reranker(phrase, lex):
+    """Attribut d'une phrase à durée sans mot-clé, jugé par le Cross-Encoder ; None sous le seuil, sans
+    marge sur le deuxième, ou sans modèle. Il mesure la pertinence, jamais la contradiction."""
+    try:
+        import reranker
+        scores = sorted(((reranker.scorer(q, [phrase])[0], a) for a, q in lex.descriptions.items()), reverse=True)
+    except Exception as erreur:
+        print(f"Rattachement ignoré ({type(erreur).__name__} : {erreur})", flush=True)
+        return None
+    if not scores or scores[0][0] < SEUIL_RATTACHEMENT:
+        return None
+    if len(scores) > 1 and scores[0][0] - scores[1][0] < MARGE_RATTACHEMENT:
+        return None
+    return scores[0][1]
+
+
+def _attribut(norme, position, lex):
+    """Attribut dont le mot-clé précède la durée au plus près, sinon le suit au plus près."""
+    trouves = [(0 if m.start() <= position else 1, abs(position - m.start()), a)
+               for a, motif in lex.attributs.items() for m in motif.finditer(norme)]
+    return min(trouves)[2] if trouves else None
+
+
+def _usage(norme, titre, lex):
+    for texte in (norme, titre):
+        trouves = sorted((m.start(), u) for u, motif in lex.usages.items() if (m := motif.search(texte)))
+        if trouves:
+            return trouves[0][1]
+    return None
+
+
+def _faits_phrase(phrase, titre, principale, lex, rattacheur):
+    """(affirmations [(sujet, relation, qualificatif, objet)], abandons [...], remplacement annoncé)."""
+    norme = normaliser(phrase).rstrip(" .!?")
+    if lex.negation.search(norme) and not _NE_PLUS.search(norme):
+        return [], [], False  # « ne … pas / jamais / aucun » : rien à affirmer ni à fermer
+    zones, annonce = _anciens(norme)
+
+    def ancienne(position):
+        return any(a <= position < b for a, b in zones)
+
+    entites = lex.reperer(phrase) + [(m.start(), "delai", m.group(0).lower()) for m in lex.delai.finditer(norme)]
+    anciennes = {(t, n) for pos, t, n in entites if ancienne(pos)}
+    nouvelles = {(t, n) for pos, t, n in entites if not ancienne(pos)}
+    exclues = anciennes - nouvelles
+    affirmations, abandons = [], []
+    for sujet, relation, objet in _relations_phrase(phrase, principale, lex, negation_admise=True):
+        if objet not in exclues:
+            affirmations.append((sujet, relation, _usage(norme, titre, lex) if relation == "DEPEND_DE" else None,
+                                 objet))
+    sujets = [(pos, (t, n)) for pos, t, n in entites if t in ("systeme", "code")]
+
+    def sujet_de(position, objet=None):
+        avant = [s for pos, s in sujets if pos < position and s != objet and s not in exclues]
+        return avant[-1] if avant else principale
+
+    ambigu = None
+    for position, type_entite, nom in sorted(entites):
+        objet = (type_entite, nom)
+        if type_entite == "delai":
+            sujet, attribut = sujet_de(position), _attribut(norme, position, lex)
+            if sujet and not attribut and not ancienne(position):
+                ambigu = ambigu or (rattacheur(f"{titre} : {phrase}" if titre else phrase, lex),)
+                attribut = ambigu[0]
+            if sujet and attribut:
+                liste = abandons if objet in exclues else affirmations
+                if not ancienne(position) or objet in exclues:
+                    liste.append((sujet, "A_VALEUR", attribut, objet))
+        elif objet in exclues:
+            relation = {"code": "SOUMIS_A", "role": "ESCALADE_VERS", "systeme": "DEPEND_DE"}.get(type_entite)
+            sujet = sujet_de(position, objet)
+            if relation and sujet and sujet != objet:
+                abandons.append((sujet, relation, None, objet))
+    return list(dict.fromkeys(affirmations)), list(dict.fromkeys(abandons)), annonce
+
+
+def _faits_document(sections, principale, date_document, lex, rattacheur):
+    """sections : [(numéro, texte)] dans l'ordre. Date d'effet d'une phrase : la sienne, sinon celle de sa
+    section « ## », sinon celle annoncée en préambule, sinon date_document (None si inconnue)."""
+    blocs, titre = [], ""  # [(numéro, titre « ## » normalisé, texte)]
+    for numero, texte in sections:
+        for morceau in re.split(r"(?m)^(?=## )", texte):
+            entete = re.match(r"## +(.+)", morceau)
+            if entete:
+                titre = normaliser(entete.group(1))
+            if morceau.strip():
+                blocs.append((numero, titre, morceau))
+    preambule = normaliser(" ".join(p for _, t, texte in blocs if not t for p in _phrases(texte)))
+    effet_document = _date_effet(preambule, _EFFET_DOCUMENT) or date_document
+    remplace_tout = bool(_REMPLACE_DOCUMENT.search(preambule))
+    affirmations, abandons = [], []
+    for numero, titre, texte in blocs:
+        phrases = _phrases(texte)
+        effet_bloc = next((d for p in phrases if (d := _date_effet(normaliser(p)))), None) or effet_document
+        for phrase in phrases:
+            affirmes, abandonnes, annonce = _faits_phrase(phrase, titre, principale, lex, rattacheur)
+            effet = _date_effet(normaliser(phrase)) or effet_bloc
+            for sujet, relation, qualificatif, objet in affirmes:
+                affirmations.append(((sujet, relation, qualificatif), objet, effet, numero,
+                                     annonce or remplace_tout))
+            abandons += [(sujet, relation, qualificatif, objet, effet) for sujet, relation, qualificatif, objet
+                         in abandonnes]
+        for tableau in _tableaux(texte):
+            for sujet, relation, objet in _relations_tableau(*tableau, principale, lex):
+                qualificatif = _usage("", titre, lex) if relation == "DEPEND_DE" else None
+                affirmations.append(((sujet, relation, qualificatif), objet, effet_bloc, numero, remplace_tout))
+    return affirmations, abandons
+
+
+def _resoudre(documents):
+    """documents : [(source, date_document, affirmations, abandons)]. Rejoue les documents du plus ancien au
+    plus récent et renvoie {(sujet, relation, qualificatif): [intervalles]}.
+    Même valeur : confirmation. Valeur différente annoncée : l'ancienne est REMPLACE à la date d'effet. Non
+    annoncée : les deux sont CONTESTE (une date plus récente ne suffit pas). Retour à une valeur déjà
+    remplacée : source périmée, l'ACTIF reste."""
+    intervalles = {}
+
+    def ouvert(i, effet):
+        if i["perimee"]:
+            return False
+        if i["valide_jusqua"]:
+            return bool(effet) and i["valide_jusqua"] > effet
+        return i["statut"] != "REMPLACE"
+
+    def fermer(i, effet, remplacants):
+        i["statut"], i["valide_jusqua"] = "REMPLACE", effet
+        i["remplace_par"] = sorted({*i["remplace_par"], *remplacants})
+
+    def creer(cle, objet, effet, date_document, source, section, statut="ACTIF", perimee=False, conflits=()):
+        intervalles.setdefault(cle, []).append({
+            "objet": objet, "valide_depuis": effet, "valide_jusqua": None, "statut": statut,
+            "date_document": date_document, "remplace_par": [], "conflit_avec": sorted(conflits),
+            "perimee": perimee, "sources": [(source, section, date_document)]})
+
+    for source, date_document, affirmations, abandons in sorted(documents, key=lambda d: (d[1] or "", d[0])):
+        groupes = {}
+        for cle, objet, effet, section, annonce in affirmations:
+            groupes.setdefault(cle, []).append((objet, effet, section, annonce))
+        fermes = set()  # clés dont ce document abandonne explicitement une valeur
+        for sujet, relation, qualificatif, objet, effet in abandons:
+            for cle, liste in intervalles.items():
+                if cle[:2] != (sujet, relation) or (relation == "A_VALEUR" and cle[2] != qualificatif):
+                    continue
+                for i in liste:
+                    if i["objet"] == objet and ouvert(i, effet):
+                        fermer(i, effet, [g[0][1] for g in groupes.get(cle, [])])
+                        fermes.add(cle)
+        for cle, groupe in groupes.items():
+            liste = intervalles.setdefault(cle, [])
+            effet = min((e for _, e, _, _ in groupe if e), default=date_document)
+            courants = [i for i in liste if ouvert(i, effet)]
+            nouveaux, confirmes = {}, []
+            for objet, e, section, _ in groupe:
+                deja = next((i for i in courants if i["objet"] == objet), None)
+                if deja:
+                    confirmes.append(deja)
+                    if (source, section, date_document) not in deja["sources"]:
+                        deja["sources"].append((source, section, date_document))
+                else:
+                    nouveaux.setdefault(objet, (e, section))
+            if not nouveaux:
+                continue
+            if cle[1] == "DEPEND_DE" and cle[2] is None:  # dépendances sans usage : plusieurs valeurs normales
+                statut = "ACTIF"
+            elif confirmes:  # le même document donne aussi la valeur connue : liste, pas contradiction
+                statut = confirmes[0]["statut"]
+            elif any(a for _, _, _, a in groupe) or cle in fermes:
+                for i in courants:
+                    fermer(i, effet, [o[1] for o in nouveaux])
+                statut = "ACTIF"
+            elif not courants:
+                statut = "ACTIF"
+            elif all(any(i["objet"] == o and i["statut"] == "REMPLACE" for i in liste) for o in nouveaux):
+                for objet, (e, section) in nouveaux.items():
+                    creer(cle, objet, date_document, date_document, source, section, "CONTESTE", True,
+                          [i["objet"][1] for i in courants])
+                continue
+            else:
+                for i in courants:
+                    i["statut"] = "CONTESTE"
+                    i["conflit_avec"] = sorted({*i["conflit_avec"], *(o[1] for o in nouveaux)})
+                for objet, (e, section) in nouveaux.items():
+                    creer(cle, objet, e, date_document, source, section, "CONTESTE",
+                          conflits=[i["objet"][1] for i in courants])
+                continue
+            for objet, (e, section) in nouveaux.items():
+                creer(cle, objet, e, date_document, source, section, statut)
+    return intervalles
+
+
+def _valide(arete, jour):
+    """Arête temporelle en vigueur à la date donnée (borne de fin exclue)."""
+    if arete.get("perimee") or (arete.get("valide_depuis") or "") > jour:
+        return False
+    if arete.get("valide_jusqua"):
+        return jour < arete["valide_jusqua"]
+    return arete.get("statut") != "REMPLACE"
+
+
+_ATTRIBUTS_RELATION = {"SOUMIS_A": "classe_service", "ESCALADE_VERS": "escalade"}
+
+
+def etat_temporel(graphe, question, date_reference=None, chemin_lexique=None):
+    """(historique, alertes) des attributs que la question demande sur les systèmes et codes qu'elle cite.
+    date_reference choisit la valeur « en_vigueur » ; le statut est celui d'aujourd'hui."""
+    lex = lexique(chemin_lexique)
+    jour = str(date_reference) if date_reference else aujourd_hui()
+    norme = normaliser(question)
+    sujets = list(dict.fromkeys((t, n) for _, t, n in lex.reperer(question) if t in ("systeme", "code")))
+    attributs = {a for a, motif in lex.attributs.items() if motif.search(norme)}
+    usages = {u for u, motif in lex.usages.items() if motif.search(norme)}
+    relations = {r for r, motif in lex.questions.items() if motif.search(norme)}
+
+    def demandee(relation, qualificatif):
+        if relation == "A_VALEUR":
+            return qualificatif in attributs
+        if relation == "DEPEND_DE":
+            return qualificatif in usages if usages else relation in relations
+        return relation in relations
+
+    groupes = {}
+    for sujet in sujets:
+        if _identifiant(sujet) not in graphe:
+            continue
+        for _, v, cle, d in graphe.out_edges(_identifiant(sujet), keys=True, data=True):
+            if "statut" not in d or not demandee(cle[0], d["qualificatif"]):
+                continue
+            attribut = (d["qualificatif"] if cle[0] == "A_VALEUR" else
+                        _ATTRIBUTS_RELATION.get(cle[0]) or
+                        ("dependance_" + d["qualificatif"] if d["qualificatif"] else "dependance"))
+            identite = (sujet[1], attribut, graphe.nodes[v]["nom"], d["valide_depuis"] or "", d["perimee"])
+            intervalle = groupes.setdefault(identite, {**d, "sources": {}})
+            intervalle["sources"][d["source"]] = d["date_source"]
+
+    historique, perimes = [], {}
+    for (sujet, attribut, valeur, _, perimee), d in sorted(groupes.items(),
+                                                       key=lambda g: (g[0][0], g[0][1], g[0][3], g[0][2])):
+        if perimee:
+            perimes.setdefault((sujet, attribut), []).append((valeur, d))
+            continue
+        fin = d["valide_jusqua"]
+        if (fin and fin <= aujourd_hui()) or (not fin and d["statut"] == "REMPLACE"):
+            statut = "REMPLACE"
+        else:
+            statut = "CONTESTE" if d["statut"] == "CONTESTE" else "ACTIF"
+        historique.append({"sujet": sujet, "attribut": attribut, "valeur": valeur,
+                           "valide_depuis": d["valide_depuis"], "valide_jusqua": fin, "statut": statut,
+                           "en_vigueur": _valide(d, jour), "date_document": d["date_document"],
+                           "remplace_par": d["remplace_par"], "conflit_avec": d["conflit_avec"],
+                           "sources": sorted(s for s in d["sources"]),
+                           "_connues": {s: dd for s, dd in d["sources"].items() if not dd or dd <= jour},
+                           "_conteste": d["statut"] == "CONTESTE"})
+
+    alertes = []
+
+    def alerte(type_alerte, sujet, attribut, valeurs, sources):
+        alertes.append({"type": type_alerte, "sujet": sujet, "attribut": attribut,
+                        "valeurs": list(dict.fromkeys(valeurs)), "sources": sorted(sources),
+                        "dates": sorted({d for d in sources.values() if d})})
+
+    for sujet, attribut in dict.fromkeys((h["sujet"], h["attribut"]) for h in historique):
+        actifs = [h for h in historique if (h["sujet"], h["attribut"]) == (sujet, attribut)
+                  and h["en_vigueur"] and h["_connues"]]
+        contestes = [h for h in actifs if h["_conteste"]]
+        if len({h["valeur"] for h in contestes}) > 1:
+            alerte("conflit", sujet, attribut, [h["valeur"] for h in contestes],
+                   {s: d for h in contestes for s, d in h["_connues"].items()})
+        for valeur, d in perimes.get((sujet, attribut), []):
+            contredits = [h for h in actifs if h["valeur"] in d["conflit_avec"]]
+            connues = {s: dd for s, dd in d["sources"].items() if not dd or dd <= jour}
+            if contredits and connues:
+                alerte("source_perimee", sujet, attribut, [*(h["valeur"] for h in contredits), valeur],
+                       {**{s: dd for h in contredits for s, dd in h["_connues"].items()}, **connues})
+    for h in historique:
+        del h["_connues"], h["_conteste"]
+    return historique, alertes
+
+
 # --------------------------------------------------------------------------- traversée
 
-def _voisins(graphe, noeud):
+def _voisins(graphe, noeud, jour):
     """(voisin, libellé de l'arête, sens direct) par les relations parcourues, dans les deux sens."""
-    for _, v, k in graphe.out_edges(noeud, keys=True):
-        if k in RELATIONS_PARCOURUES:
+    for _, v, cle, d in graphe.out_edges(noeud, keys=True, data=True):
+        k = cle[0]
+        if k in RELATIONS_PARCOURUES and _valide(d, jour):
             yield v, f"{graphe.nodes[noeud]['nom']} -{k}-> {graphe.nodes[v]['nom']}", True
-    for u, _, k in graphe.in_edges(noeud, keys=True):
-        if k == "DEPEND_DE":  # « qu'est-ce qui dépend de X ? » ; jamais à rebours de SOUMIS_A (nœud commun à tout)
+    for u, _, cle, d in graphe.in_edges(noeud, keys=True, data=True):
+        k = cle[0]
+        if k == "DEPEND_DE" and _valide(d, jour):  # « qu'est-ce qui dépend de X ? » ; jamais à rebours de SOUMIS_A (nœud commun à tout)
             yield u, f"{graphe.nodes[u]['nom']} -{k}-> {graphe.nodes[noeud]['nom']}", False
 
 
-def traverser(graphe, question, chemin_lexique=None, sauts_max=SAUTS_MAX):
+def traverser(graphe, question, chemin_lexique=None, sauts_max=SAUTS_MAX, date_reference=None):
     """(entités de la question, documents candidats du plus au moins utile). Un candidat :
     {source, sauts, chemin, entite}. Ordre : fiche d'une entité citée, puis chemins passant par un
     système dont la catégorie (titre de sa fiche) est citée dans la question, puis sens direct (« X
     dépend de ? ») avant le sens inverse (« qui dépend de X ? »), puis nombre de sauts. Un chemin ne
     change jamais de sens : X -> Y <- Z ne fait pas de Z un voisin utile de X."""
     lex = lexique(chemin_lexique)
+    jour = str(date_reference) if date_reference else aujourd_hui()
     departs = list(dict.fromkeys((t, n) for _, t, n in lex.reperer(question) if t in ("systeme", "code")))
     departs = [d for d in departs if _identifiant(d) in graphe]
     mots_question = _mots(question)
@@ -272,7 +638,7 @@ def traverser(graphe, question, chemin_lexique=None, sauts_max=SAUTS_MAX):
         for saut in range(1, sauts_max + 1):
             suivant = []
             for courant, hors, chemin in front:
-                for voisin, libelle, direct in _voisins(graphe, courant):
+                for voisin, libelle, direct in _voisins(graphe, courant, jour):
                     if direct != sens_direct or voisin in cites:
                         continue
                     categorie = set(graphe.nodes[voisin].get("categorie", []))
@@ -285,7 +651,7 @@ def traverser(graphe, question, chemin_lexique=None, sauts_max=SAUTS_MAX):
     candidats = []
     for noeud, (indirect, hors, rebours, sauts, chemin) in atteints.items():
         for document, _, k in graphe.in_edges(noeud, keys=True):
-            if k == "DEFINIT":
+            if k[0] == "DEFINIT":
                 source = graphe.nodes[document]["nom"]
                 candidats.append(((indirect, hors, rebours, sauts, source), {
                     "source": source, "sauts": sauts, "chemin": chemin, "entite": graphe.nodes[noeud]["nom"]}))
@@ -311,7 +677,7 @@ def _passage(source, question, morceaux):
     return {**resultat, "extrait": texte}
 
 
-def enrichir(question, resultats, nombre, morceaux, collection, chemin_lexique=None):
+def enrichir(question, resultats, nombre, morceaux, collection, chemin_lexique=None, date_reference=None):
     """(résultats, bloc « graphe »). Les VERROUILLES premiers résultats ne bougent pas ; au plus
     PONTS_MAX documents ponts les suivent, avant le reste de la recherche. Aucun pont si
     nombre <= VERROUILLES, sans résultat, sans graphe ou sans entité reconnue dans la question.
@@ -321,7 +687,8 @@ def enrichir(question, resultats, nombre, morceaux, collection, chemin_lexique=N
     places = min(PONTS_MAX, nombre - VERROUILLES)
     graphe = charger(collection) if resultats and places > 0 else None
     if graphe is not None:
-        bloc["entites_question"], candidats = traverser(graphe, question, chemin_lexique)
+        bloc["entites_question"], candidats = traverser(graphe, question, chemin_lexique,
+                                                        date_reference=date_reference)
         tete, reste = resultats[:VERROUILLES], resultats[VERROUILLES:]
         presents = {r["source"] for r in tete}
         ponts = []

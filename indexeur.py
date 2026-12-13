@@ -71,6 +71,13 @@ def sans_yaml(texte):
     return re.sub(r"\A---\n.*?\n---\n", "", texte, flags=re.DOTALL)
 
 
+def lire_date_document(texte):
+    """date_document (AAAA-MM-JJ) de l'en-tête YAML, None sinon."""
+    entete = re.match(r"---\r?\n(.*?)\r?\n---\r?\n", texte, flags=re.DOTALL)
+    trouve = entete and re.search(r"""(?m)^date_document: *["']?(\d{4}-\d{2}-\d{2})""", entete.group(1))
+    return trouve.group(1) if trouve else None
+
+
 def regrouper(paragraphes, taille, minimum=True):
     """Accole des paragraphes. minimum=True : jusqu'à dépasser `taille` ; sinon sans jamais la dépasser."""
     blocs, en_cours = [], ""
@@ -228,10 +235,13 @@ def indexer(strategie=CHUNKING, nom_collection=COLLECTION, verbeux=True, dossier
                                          metadata={**espace_distance(), "chunking": strategie})
     nb_docs = nb_morceaux = nb_suspects = 0
     sections = {}  # (source, section) -> (texte, suspecte) : matière du graphe de connaissances
+    dates = {}     # source -> date_document de l'en-tête (date d'effet par défaut, jamais le mtime)
     for chemin in lister_documents(racine_donnees):
         extrait = extraire(chemin)
         texte = extrait.texte
         relatif = chemin.relative_to(racine_donnees).as_posix()
+        if date_document := lire_date_document(texte):
+            dates[relatif] = date_document
         dossier = chemin.parent.name if chemin.parent != racine_donnees else "racine"
         documents, metas = morceaux_document(texte, f"[Dossier: {dossier} | Document: {chemin.stem}", strategie)
         documents, metas, suspects = securite.marquer_morceaux(documents, metas)
@@ -254,7 +264,8 @@ def indexer(strategie=CHUNKING, nom_collection=COLLECTION, verbeux=True, dossier
             parents = len({m.get("parent", m["morceau"]) for m in metas})
             print(f"{len(documents):4d} morceaux, {parents:3d} parents  [{extrait.format:>4}] {relatif}")
     try:
-        graphe = graphe_connaissances.construire((s, n, t, x) for (s, n), (t, x) in sections.items())
+        graphe = graphe_connaissances.construire(((s, n, t, x) for (s, n), (t, x) in sections.items()),
+                                                 dates=dates)
         graphe_connaissances.enregistrer(graphe, nom_collection)
         resume_graphe = f"{graphe.number_of_nodes()} nœuds, {graphe.number_of_edges()} arêtes"
     except Exception as erreur:  # le graphe est optionnel : pas de graphe périmé, pas d'indexation en échec

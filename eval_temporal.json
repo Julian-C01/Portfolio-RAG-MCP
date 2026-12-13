@@ -1,0 +1,21 @@
+{
+  "_description": "Étape 20 : état actuel, historique, contradictions. Corpus : data_temporal/. valeurs = réponses attendues ; en cas de CONTESTE, toutes les valeurs en conflit. sources = préfixe de date du document.",
+  "date_reference": "2026-12-13",
+  "questions": [
+    {"id": "t01", "categorie": "actuel", "question": "Quelle est aujourd'hui la classe de service d'Alizé ?", "valeurs": ["SLA-OR1"], "statut": "ACTIF", "sources": ["2026-03-20"], "alerte": true},
+    {"id": "t02", "categorie": "actuel", "question": "De quel système Alizé dépend-il actuellement pour l'archivage des factures ?", "valeurs": ["Rigel"], "statut": "ACTIF", "sources": ["2026-03-20"], "alerte": false},
+    {"id": "t03", "categorie": "actuel", "question": "À quelle fréquence Alizé est-il sauvegardé aujourd'hui ?", "valeurs": ["6 heures"], "statut": "ACTIF", "sources": ["2026-11-25"], "alerte": false},
+    {"id": "t04", "categorie": "actuel", "question": "Quel est le délai de rétablissement d'Alizé en vigueur ?", "valeurs": ["2 heures"], "statut": "ACTIF", "sources": ["2026-03-20"], "alerte": true},
+    {"id": "t05", "categorie": "actuel", "question": "Quel système Alizé utilise-t-il pour les paiements ?", "valeurs": ["Antarès"], "statut": "ACTIF", "sources": ["2026-01-12", "2026-03-20", "2026-09-08"], "alerte": false},
+    {"id": "t06", "categorie": "historique", "question": "Quelle était la classe de service d'Alizé en février 2026 ?", "date": "2026-02-15", "valeurs": ["SLA-AR2"], "statut": "REMPLACE", "sources": ["2026-01-12"], "alerte": false},
+    {"id": "t07", "categorie": "historique", "question": "Où les factures d'Alizé étaient-elles archivées avant le 1er avril 2026 ?", "date": "2026-03-31", "valeurs": ["Orion"], "statut": "REMPLACE", "sources": ["2026-01-12"], "alerte": false},
+    {"id": "t08", "categorie": "historique", "question": "Qui recevait l'escalade des incidents Alizé en mai 2026 ?", "date": "2026-05-15", "valeurs": ["responsable d'exploitation"], "statut": "REMPLACE", "sources": ["2026-01-12"], "alerte": false},
+    {"id": "t09", "categorie": "historique", "question": "Comment la fréquence de sauvegarde d'Alizé a-t-elle évolué en 2026 ?", "valeurs": ["24 heures", "12 heures", "6 heures"], "statut": "HISTORIQUE", "sources": ["2026-01-12", "2026-06-15", "2026-11-25"], "alerte": false},
+    {"id": "t10", "categorie": "historique", "question": "Quel délai de rétablissement est prévu pour Alizé à partir de janvier 2027 ?", "date": "2027-01-01", "valeurs": ["1 heure"], "statut": "A_VENIR", "sources": ["2026-11-25"], "alerte": false},
+    {"id": "t11", "categorie": "contradiction", "question": "Combien de temps les factures d'Alizé sont-elles conservées ?", "valeurs": ["10 ans", "5 ans"], "statut": "CONTESTE", "sources": ["2026-01-12", "2026-09-08"], "alerte": true},
+    {"id": "t12", "categorie": "contradiction", "question": "À qui escalader un incident sur Alizé ?", "valeurs": ["directeur des opérations", "RSSI"], "statut": "CONTESTE", "sources": ["2026-06-15", "2026-11-25"], "alerte": true},
+    {"id": "t13", "categorie": "contradiction", "question": "Le guide du support donne-t-il la bonne classe de service pour Alizé ?", "valeurs": ["SLA-OR1", "SLA-AR2"], "statut": "SOURCE_PERIMEE", "sources": ["2026-03-20", "2026-09-08"], "alerte": true},
+    {"id": "t14", "categorie": "contradiction", "question": "Les documents se contredisent-ils sur le système de paiement d'Alizé ?", "valeurs": ["Antarès"], "statut": "ACTIF", "sources": ["2026-01-12", "2026-03-20", "2026-09-08"], "alerte": false},
+    {"id": "t15", "categorie": "contradiction", "question": "Le passage de 24 à 12 heures pour la sauvegarde d'Alizé est-il une contradiction ?", "valeurs": ["24 heures", "12 heures"], "statut": "REMPLACE", "sources": ["2026-01-12", "2026-06-15"], "alerte": false}
+  ]
+}

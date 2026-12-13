@@ -19,6 +19,8 @@ Routes :
                                   "en_attente_validation" et "agent.thread_id" est à renvoyer à /agent/reprendre
                                   GraphRAG (étape 17) : "graphe": true (défaut : variable GRAPHE, désactivé) ; réponse
                                   avec le bloc "graphe" (entités de la question, documents ponts et leur chemin)
+                                  Mémoire temporelle (étape 20) : "temporel": true ou "date_reference":
+                                  "AAAA-MM-JJ" ; contrat 1.3 avec "alertes_contradiction" et "historique_temporel"
   POST /agent/reprendre  {"thread_id": "...", "decision": "valider" | "rejeter"}
                                   -> ReponseRAG finale (agent.statut "validee" ou "rejetee") ; 404 si la
                                      validation est inconnue, déjà traitée ou expirée (AGENT_VALIDATION_TTL_S)

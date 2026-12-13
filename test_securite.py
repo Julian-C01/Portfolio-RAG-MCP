@@ -312,7 +312,8 @@ def test_requete_recherche():
     assert RequeteRecherche(question="  q  ", nombre=99).model_dump() == {"question": "q", "nombre": 20,
                                                                          "mode": "hybride", "masquer_pii": None,
                                                                          "strategie": None, "validation_humaine": False,
-                                                                         "graphe": None}
+                                                                         "graphe": None,
+                                                                           "temporel": None, "date_reference": None}
     assert RequeteRecherche(question="q", nombre="0").nombre == 1
     for invalide in ({"question": ""}, {"question": "   "}, {"question": "q" * 2001}, {"question": "q", "mode": "x"},
                      {"question": "q", "nombre": "beaucoup"}, {"question": "q", "nombre": None}, {}):

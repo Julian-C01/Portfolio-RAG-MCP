@@ -26,11 +26,70 @@
     "delai": "\\b\\d+ ?(?:minutes?|heures?|jours?|semaines?|mois|ans)(?: ouvr[ée]e?s?)?\\b"
   },
   "relations": {
-    "DEPEND_DE": ["\\bdepend(?:ent)?\\b", "\\brepose(?:nt)? (?:sur|egalement)\\b", "\\brepose(?:nt)?$", "\\bs'appuie(?:nt)? sur\\b", "\\butilise(?:nt)?\\b(?! par\\b)", "\\bnecessite(?:nt)?\\b(?! par\\b)", "\\brequiert\\b|\\brequierent\\b", "\\btraitee?s? par\\b", "\\bpasse(?:nt)? par\\b", "\\bparvien(?:t|nent) .{0,20}par\\b"],
+    "DEPEND_DE": ["\\bdepend(?:ent)?\\b", "\\brepose(?:nt)? (?:sur|egalement)\\b", "\\brepose(?:nt)?$", "\\bs'appuie(?:nt)? sur\\b", "\\butilise(?:nt)?\\b(?! par\\b)", "\\bnecessite(?:nt)?\\b(?! par\\b)", "\\brequiert\\b|\\brequierent\\b", "\\btraitee?s? par\\b", "\\bpasse(?:nt)? (?:(?:toujours|encore|desormais|aussi) )?par\\b", "\\btransite(?:nt)? par\\b", "\\bparvien(?:t|nent) .{0,20}par\\b"],
     "SOUMIS_A": ["\\bsoumise?s? a\\b", "\\breleve(?:nt)? de\\b", "\\bclassee?s? (?:en|dans)\\b", "\\bcouverte?s? par\\b", "\\brattachee?s? a\\b"],
     "ESCALADE_VERS": ["\\bescalade\\w*", "\\bremonte(?:nt)? (?:au|a|vers)\\b"],
     "DEFINIT": ["\\bdesigne\\b"]
   },
   "negation": "\\b(?:ne|n')\\b.{0,40}\\b(?:pas|plus|jamais|aucun)\\b",
-  "mots_generiques_titre": ["fiche", "technique", "applicative", "classe", "service", "de", "des", "du", "la", "le", "les", "et", "d", "l"]
+  "mots_generiques_titre": ["fiche", "technique", "applicative", "classe", "service", "de", "des", "du", "la", "le", "les", "et", "d", "l"],
+  "attributs": {
+      "delai_retablissement": [
+          "\\bretablissement\\b",
+          "\\bretabli\\w*",
+          "\\bremise en service\\b",
+          "\\bremis\\w* en service\\b"
+      ],
+      "sauvegarde": [
+          "\\bsauvegard\\w*",
+          "\\bcopie de secours\\b"
+      ],
+      "conservation": [
+          "\\bconserv\\w*",
+          "\\bgarde(?:e|es|s)?\\b",
+          "\\bgarde-t-on\\b",
+          "\\barchiv\\w* (?:pendant|durant)\\b",
+          "\\bcombien de temps\\b.{0,60}\\barchiv\\w*"
+      ]
+  },
+  "descriptions_attributs": {
+      "delai_retablissement": "En combien de temps le service doit-il être rétabli après une panne ?",
+      "sauvegarde": "À quelle fréquence les données sont-elles sauvegardées ?",
+      "conservation": "Pendant combien de temps les données sont-elles conservées ?"
+  },
+  "usages": {
+      "paiement": [
+          "\\bpaiements?\\b",
+          "\\breglements?\\b",
+          "\\bvirements?\\b"
+      ],
+      "archivage": [
+          "\\barchiv\\w*"
+      ],
+      "authentification": [
+          "\\bauthentifi\\w*",
+          "\\bconnexion\\b"
+      ]
+  },
+  "questions": {
+      "DEPEND_DE": [
+          "\\bdepend\\w*",
+          "\\brepose\\w*",
+          "\\bs'appuie\\w*",
+          "\\butilise\\w*",
+          "\\bquel systeme\\b"
+      ],
+      "SOUMIS_A": [
+          "\\bclasse de service\\b",
+          "\\bniveau de service\\b",
+          "\\bquelle classe\\b",
+          "\\b(?:la|sa) (?:bonne )?classe\\b"
+      ],
+      "ESCALADE_VERS": [
+          "\\bescalad\\w*",
+          "\\bprevenir\\b",
+          "\\balerter\\b",
+          "\\bcontacter\\b"
+      ]
+  }
 }

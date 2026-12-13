@@ -271,15 +271,28 @@ def _cache(action, *args):
         return None
 
 
-def enrichir_par_graphe(question, resultats, nombre, collection=None):
+def enrichir_par_graphe(question, resultats, nombre, collection=None, date_reference=None):
     """(résultats, bloc graphe). Le graphe ne doit jamais faire échouer une recherche."""
     try:
         col = ouvrir_collection(collection)
         _, morceaux = index_bm25(col)
-        return graphe_connaissances.enrichir(question, resultats, nombre, morceaux, col.name)
+        return graphe_connaissances.enrichir(question, resultats, nombre, morceaux, col.name,
+                                             date_reference=date_reference)
     except Exception as erreur:
         print(f"Graphe ignoré ({type(erreur).__name__} : {erreur})", flush=True)
         return resultats, {"entites_question": [], "ponts": [], "latence_ms": 0.0}
+
+
+def etat_temporel(question, collection=None, date_reference=None):
+    """(historique, alertes) du graphe de la collection. Comme le graphe, ne fait jamais échouer la recherche."""
+    try:
+        graphe = graphe_connaissances.charger(ouvrir_collection(collection).name)
+        if graphe is None:
+            return [], []
+        return graphe_connaissances.etat_temporel(graphe, question, date_reference)
+    except Exception as erreur:
+        print(f"Mémoire temporelle ignorée ({type(erreur).__name__} : {erreur})", flush=True)
+        return [], []
 
 
 def _signature_reranking():
@@ -289,7 +302,7 @@ def _signature_reranking():
 
 def chercher_avec_garde_fous(question, nombre=5, mode="hybride", par_document=True, utiliser_reranker=None,
                              collection=None, utiliser_cache=None, origine="python", question_reranker=None,
-                             trace_parent=None, graphe=False):
+                             trace_parent=None, graphe=False, date_reference=None):
     """Recherche de production : chercher() + cache sémantique + abstention contrôlée + trace.
     Renvoie un dict : trace_id, cache_hit, abstention, message, score_confiance, similarite_max,
     latence_etage1_ms, latence_reranker_ms, latence_totale_ms, resultats (vide si abstention).
@@ -341,7 +354,7 @@ def chercher_avec_garde_fous(question, nombre=5, mode="hybride", par_document=Tr
     abstention = doit_s_abstenir(resultats, confiance, donnees["similarite_max"])
     bloc_graphe = None
     if graphe and not abstention and par_document:
-        resultats, bloc_graphe = enrichir_par_graphe(question, resultats, nombre, collection)
+        resultats, bloc_graphe = enrichir_par_graphe(question, resultats, nombre, collection, date_reference)
         trace.update(graphe_ms=bloc_graphe["latence_ms"], graphe_ponts=len(bloc_graphe["ponts"]))
     trace.update(latence_totale_ms=round((time.perf_counter() - t0) * 1000, 2), abstention=abstention,
                  score_confiance=confiance, similarite_max=donnees["similarite_max"],

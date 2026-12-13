@@ -274,6 +274,7 @@ class EtatSelfRAG(TypedDict, total=False):
     nombre: int
     mode: str
     validation_humaine: bool
+    conflits: list             # contradictions CONTESTE du graphe temporel (étape 20)
     options: dict              # transmis au moteur : collection, utiliser_cache, utiliser_reranker…
     origine: str
     trace_id: str
@@ -315,7 +316,7 @@ def aiguiller(etat):
     verdicts = etat["verdicts"]
     if all(v == "non_couverte" for v in verdicts):
         return "abstention"
-    if etat["validation_humaine"] and any(v != "pertinente" for v in verdicts):
+    if etat["validation_humaine"] and (etat.get("conflits") or any(v != "pertinente" for v in verdicts)):
         return "validation_humaine"
     return "finaliser"
 
@@ -396,7 +397,7 @@ def construire_graphe(moteur=None, etage1=None, checkpointer=None):
     def validation_humaine(etat):
         decision = interrupt({
             "sous_questions": [securite.masquer_pii(s["nettoyee"])[0] for s in etat["sous_questions"]],
-            "verdicts": etat["verdicts"],
+            "verdicts": etat["verdicts"], "contradictions": etat.get("conflits") or [],
             "sources": [[r["source"] for r in t["resultats"]] if t else [] for t in etat["retenues"]]})
         return {"decision": "validee" if decision == "valider" else "rejetee"}
 
@@ -485,7 +486,8 @@ def _repondre(requete, etat, controle, origine, trace_id, statut, thread_id, lat
     bloc_graphe = None
     if contrats.graphe_demande(requete) and resultats:  # une fois, après la fusion des parties
         resultats, bloc_graphe = enrichir_par_graphe(" ".join(s["nettoyee"] for s in sous), resultats,
-                                                     requete.nombre, etat["options"].get("collection"))
+                                                     requete.nombre, etat["options"].get("collection"),
+                                                     requete.date_reference)
     non_couvertes = [f"« {_texte(s)} »" for s, v in zip(sous, verdicts) if v == "non_couverte"]
     partiel = MESSAGE_PARTIEL.format(" ; ".join(non_couvertes)) if non_couvertes else None
     if statut == "en_attente_validation":
@@ -535,7 +537,8 @@ def _repondre(requete, etat, controle, origine, trace_id, statut, thread_id, lat
     if reprise:
         trace["trace_parent"] = trace_parent
     observabilite.enregistrer(trace, requete.question)
-    return contrats._assembler_reponse(requete, "agent", brut, controle, origine, agent)
+    return contrats._assembler_reponse(requete, "agent", brut, controle, origine, agent,
+                                       etat["options"].get("collection"))
 
 
 def repondre_agent(requete, origine="python", moteur=None, etage1=None, **options):
@@ -561,6 +564,9 @@ def repondre_agent(requete, origine="python", moteur=None, etage1=None, **option
     etat_initial = {"question_brute": requete.question, "nombre": requete.nombre, "mode": requete.mode,
                     "validation_humaine": requete.validation_humaine, "options": options, "origine": origine,
                     "trace_id": trace_id, "tentatives": [], "latence_moteur_ms": 0.0, "decision": ""}
+    if requete.validation_humaine and contrats.temporel_demande(requete):
+        _, alertes = contrats.etat_temporel(requete.question, options.get("collection"), requete.date_reference)
+        etat_initial["conflits"] = [a for a in alertes if a["type"] == "conflit"]
     try:
         etat = graphe.invoke(etat_initial, config)
     except Exception as erreur:

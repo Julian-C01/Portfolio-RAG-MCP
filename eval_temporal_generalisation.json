@@ -1,0 +1,12 @@
+{
+  "_description": "Étape 20 : généralisation. Corpus data_temporal_generalisation/ (autre application, autres tournures), écrit avant les règles d'extraction. Même format que eval_temporal.json.",
+  "date_reference": "2026-12-13",
+  "questions": [
+    {"id": "g01", "categorie": "actuel", "question": "Sous combien de temps Grégal doit-il être remis en service aujourd'hui ?", "valeurs": ["4 heures"], "statut": "ACTIF", "sources": ["2026-05-10"], "alerte": true},
+    {"id": "g02", "categorie": "historique", "question": "En mars 2026, par quel système transitaient les virements de Grégal ?", "date": "2026-03-15", "valeurs": ["Véga"], "statut": "REMPLACE", "sources": ["2026-02-03"], "alerte": false},
+    {"id": "g03", "categorie": "contradiction", "question": "Qui faut-il prévenir quand Grégal tombe en panne ?", "valeurs": ["responsable applicatif", "RSSI"], "statut": "CONTESTE", "sources": ["2026-02-03", "2026-08-20"], "alerte": true},
+    {"id": "g04", "categorie": "actuel", "question": "Quelle est la périodicité des sauvegardes de Grégal ?", "valeurs": ["24 heures"], "statut": "ACTIF", "sources": ["2026-10-05"], "alerte": false},
+    {"id": "g05", "categorie": "actuel", "question": "Quel est le niveau de service de Grégal à ce jour ?", "valeurs": ["SLA-CU4"], "statut": "ACTIF", "sources": ["2026-05-10"], "alerte": false},
+    {"id": "g06", "categorie": "confirmation", "question": "Grégal s'authentifie-t-il encore via Altaïr ?", "valeurs": ["Altaïr"], "statut": "ACTIF", "sources": ["2026-02-03", "2026-08-20"], "alerte": false}
+  ]
+}

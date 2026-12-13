@@ -27,6 +27,7 @@ Chaque version ajoute une étape du projet. Les chiffres ne se comparent qu'à *
 | **v1.6** GraphRAG & mémoire relationnelle, 100 % local | Graphe de connaissances NetworkX construit à l'indexation (extraction déterministe, sans PII, relations typées `DEPEND_DE`, `SOUMIS_A`, `ESCALADE_VERS`, `DEFINIT`, `MENTIONNE_DANS`) ; traversée 1 à 2 sauts en 0,3 ms (P95) ; 2 documents ponts aux places 4 et 5, option `"graphe": true` désactivée par défaut ; contrat 1.2 | 22 (+ 24 transversales) | 86,4 % | 100 % | 0,932 | + 1,5 ms (P95) avec le graphe ; Recall@5 transversal 67,7 % → 96,8 % (+29 pts) |
 | **v1.7** CI/CD IA et production durcie | GitHub Actions (tests, planchers d'évaluation, fumée de la pile), dépendances et modèles verrouillés par empreinte, Caddy HTTPS devant une API sans port publié ni accès sortant ; moteur inchangé | 22 | 86,4 % | 100 % | 0,932 | inchangée |
 | **v1.8** distillation, LoRA et reranking adaptatif | Jeu de test neuf de 63 questions ; élève et LoRA non adoptés ; profil accéléré facultatif (P50 891 → 121 ms, mais Hit@1 68,3 → 66,7 % sur le jeu neuf), désactivé par défaut ; reranker local vérifié par SHA-256 ([détails](entrainement/RESULTATS_DISTILLATION.md)) | 22 | 86,4 % | 100 % | 0,932 | inchangée par défaut |
+| **v1.9** mémoire temporelle et contradictions | Arêtes datées (`valide_depuis`, `valide_jusqua`, `ACTIF` / `REMPLACE` / `CONTESTE`) ; remplacements annoncés, conflits silencieux, sources périmées ; `date_reference` (voyage dans le temps) ; validation humaine LangGraph sur contradiction | 22 (+ 21 questions temporelles, jeux séparés) | 86,4 % | 100 % | 0,932 | inchangée |
 
 Ce que v1.3 change, et ce qu'elle ne change pas :
 - **Recherche inchangée** : les scores de la v1.3 sont ceux de la v1.2. Le cache et l'abstention ne touchent pas au classement.
@@ -641,6 +642,27 @@ Les deux modèles ONNX sont pris à une révision Hugging Face figée et vérifi
 HTTPS, en-têtes de sécurité, liste blanche de routes (`/metrics` en 404), corps limité à 16 Ko ; conteneurs en
 lecture seule, sans capacités, avec limites de mémoire, CPU et processus ; API sans port publié ni accès à
 Internet. Procédure complète et limites : [DEPLOIEMENT.md](DEPLOIEMENT.md). Validée sur un poste, pas encore sur un VPS.
+
+## Étape 20 : mémoire épisodique temporelle et contradictions
+
+Le graphe sait désormais **quand** un fait est valable. Chaque arête porte `valide_depuis`, `valide_jusqua` (exclu) et un statut :
+
+- **ACTIF** : la valeur en vigueur, sans contradiction ;
+- **REMPLACE** : une valeur remplacée par un document qui l'annonce (« à compter du… », « en remplacement de… ») ;
+- **CONTESTE** : deux documents donnent des valeurs différentes sans l'annoncer. Une date plus récente ne tranche pas : le système signale le conflit.
+
+Une source périmée (retour à une valeur déjà remplacée) déclenche une alerte `source_perimee`, l'ACTIF reste.
+Les dates viennent de `date_document` ou de la phrase « à compter du… », jamais de la date du fichier.
+
+Options (contrat 1.3, rétrocompatible) : `date_reference` (défaut : aujourd'hui) rejoue la réponse à une date passée ou future ;
+`temporel: true` ajoute `historique_temporel` et `alertes_contradiction`. En mode `agent` avec `validation_humaine`, un conflit
+interrompt l'agent (`interrupt()`) jusqu'à la décision humaine, comme pour une zone grise.
+
+Mesures : `python eval_rag.py --temporel` (`eval_temporal.json` 15/15, jeu de généralisation 6/6, 0 fausse alerte),
+`python test_graph_temporel.py`. Limites : détection par mots-clés du lexique, Cross-Encoder seulement pour rattacher
+une phrase ambiguë, valeurs des tableaux non suivies, jeu de test écrit par l'auteur du moteur.
+
+---
 
 ---
 

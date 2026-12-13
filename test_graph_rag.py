@@ -90,7 +90,7 @@ def graphe_de(*documents):
 
 def relations(graphe, type_relation):
     return {(graphe.nodes[u]["nom"], graphe.nodes[v]["nom"])
-            for u, v, k in graphe.edges(keys=True) if k == type_relation}
+            for u, v, k in graphe.edges(keys=True) if k[0] == type_relation}
 
 
 def chaine():

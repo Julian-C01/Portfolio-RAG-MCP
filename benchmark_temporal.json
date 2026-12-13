@@ -1,0 +1,121 @@
+{
+  "eval_temporal": {
+    "reussies": 15,
+    "total": 15,
+    "fausses_alertes": 0,
+    "lignes": [
+      {
+        "id": "t01",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "t02",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "t03",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "t04",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "t05",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "t06",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "t07",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "t08",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "t09",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "t10",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "t11",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "t12",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "t13",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "t14",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "t15",
+        "ecarts": [],
+        "fausse_alerte": false
+      }
+    ]
+  },
+  "généralisation": {
+    "reussies": 6,
+    "total": 6,
+    "fausses_alertes": 0,
+    "lignes": [
+      {
+        "id": "g01",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "g02",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "g03",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "g04",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "g05",
+        "ecarts": [],
+        "fausse_alerte": false
+      },
+      {
+        "id": "g06",
+        "ecarts": [],
+        "fausse_alerte": false
+      }
+    ]
+  }
+}
