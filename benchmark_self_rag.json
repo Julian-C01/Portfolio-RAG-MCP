@@ -1,0 +1,66 @@
+{
+  "surcout": {
+    "repetitions": 400,
+    "mur_p50_ms": 2.77,
+    "mur_p95_ms": 3.86,
+    "champ_surcout_p50_ms": 1.94,
+    "champ_surcout_p95_ms": 3.06,
+    "scenarios": {
+      "une_recherche": {
+        "recherches": 1,
+        "p50_ms": 1.98,
+        "p95_ms": 2.09
+      },
+      "deux_parties": {
+        "recherches": 2,
+        "p50_ms": 2.07,
+        "p95_ms": 2.52
+      },
+      "partielle_boucle": {
+        "recherches": 4,
+        "p50_ms": 3.38,
+        "p95_ms": 4.06
+      },
+      "pii_bascule": {
+        "recherches": 3,
+        "p50_ms": 3.29,
+        "p95_ms": 4.1
+      }
+    }
+  },
+  "hors_ligne": {
+    "tentatives_reseau": 0,
+    "recherches": 4,
+    "latence_ms": 2860.17,
+    "surcout_ms": 7.01
+  },
+  "question_rgpd_pii": {
+    "rang_direct": 2,
+    "rang_agent": 1,
+    "tentatives": [
+      "initiale",
+      "bascule_brute"
+    ],
+    "retenue": "initiale"
+  },
+  "question_deux_volets": {
+    "direct": [
+      "grille_tarifaire_b2b_2027.md",
+      "procedure_achats_fournisseurs.md",
+      "catalogue_tarifs_et_sla_2026.pdf",
+      "politique_frais_et_deplacements_2026.docx",
+      "conformite_rgpd.md"
+    ],
+    "agent": [
+      "grille_tarifaire_b2b_2027.md",
+      "procedure_achats_fournisseurs.md",
+      "politique_frais_et_deplacements_2026.docx",
+      "sla_support_technique.md",
+      "catalogue_tarifs_et_sla_2026.pdf"
+    ],
+    "verdicts": [
+      "pertinente",
+      "ambigue"
+    ]
+  }
+}

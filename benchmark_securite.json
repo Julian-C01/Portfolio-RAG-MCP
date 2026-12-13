@@ -22,8 +22,8 @@
     "extraits": 5,
     "caracteres": 4127,
     "injection_p50_ms": 1.001,
-    "injection_max_ms": 1.345,
-    "pii_p50_ms": 0.713
+    "injection_max_ms": 1.386,
+    "pii_p50_ms": 0.708
   },
   "politiques": {
     "indexation": "signaler",

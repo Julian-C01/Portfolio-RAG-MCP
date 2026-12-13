@@ -179,7 +179,7 @@ def un_par_document(resultats, nombre):
 
 
 def chercher(question, nombre=5, mode="hybride", par_document=True, utiliser_reranker=None, collection=None,
-             vecteur=None, mesures=None):
+             vecteur=None, mesures=None, question_reranker=None):
     """Les `nombre` passages les plus pertinents, du meilleur au moins bon.
     mode : étage 1, "hybride" (défaut), "semantique" ou "mots".
     utiliser_reranker : étage 2 Cross-Encoder sur les CANDIDATS_RERANK premiers passages
@@ -188,7 +188,10 @@ def chercher(question, nombre=5, mode="hybride", par_document=True, utiliser_rer
     collection : nom de la collection ChromaDB (défaut : variable COLLECTION).
     vecteur : plongement de la question déjà calculé (sinon ChromaDB le calcule).
     mesures : dict facultatif, rempli avec latence_etage1_ms, latence_reranker_ms et similarite_max
-    (similarité cosinus entre la question et l'enfant le plus proche)."""
+    (similarité cosinus entre la question et l'enfant le plus proche).
+    question_reranker : question jugée par le Cross-Encoder si elle diffère de la requête de l'étage 1
+    (agent, étape 16 : une requête reformulée sert à trouver des candidats, le jugement reste porté sur
+    la question d'origine, ce qui garde les scores comparables d'une tentative à l'autre)."""
     if mode not in MODES:
         raise ValueError(f"mode inconnu : {mode!r} (attendu : {', '.join(MODES)})")
     if utiliser_reranker is None:
@@ -216,7 +219,7 @@ def chercher(question, nombre=5, mode="hybride", par_document=True, utiliser_rer
         resultats = resultats[:CANDIDATS_RERANK]
         for rang, r in enumerate(resultats, 1):
             r["rang_etage1"] = rang
-        resultats = reclasser(question, resultats, nombre=len(resultats))
+        resultats = reclasser(question_reranker or question, resultats, nombre=len(resultats))
     if mesures is not None:
         mesures["latence_etage1_ms"] = round((t1 - t0) * 1000, 1)
         mesures["latence_reranker_ms"] = round((time.perf_counter() - t1) * 1000, 1) if utiliser_reranker else None
@@ -253,21 +256,29 @@ def _cache(action, *args):
 
 
 def chercher_avec_garde_fous(question, nombre=5, mode="hybride", par_document=True, utiliser_reranker=None,
-                             collection=None, utiliser_cache=None, origine="python"):
+                             collection=None, utiliser_cache=None, origine="python", question_reranker=None,
+                             trace_parent=None):
     """Recherche de production : chercher() + cache sémantique + abstention contrôlée + trace.
     Renvoie un dict : trace_id, cache_hit, abstention, message, score_confiance, similarite_max,
     latence_etage1_ms, latence_reranker_ms, latence_totale_ms, resultats (vide si abstention).
     Sur un cache hit, les latences des étages valent None : rien n'a été recalculé.
-    utiliser_cache : None = variable CACHE_SEMANTIQUE (activé par défaut)."""
+    utiliser_cache : None = variable CACHE_SEMANTIQUE (activé par défaut).
+    question_reranker : voir chercher() ; quand elle diffère de la question, le cache n'est ni lu ni
+    écrit (sa clé ne la contient pas). trace_parent : trace de l'agent qui a lancé cette sous-recherche
+    (observabilite la compte alors à part, sans double comptage des requêtes)."""
     if mode not in MODES:
         raise ValueError(f"mode inconnu : {mode!r} (attendu : {', '.join(MODES)})")
+    if question_reranker == question:
+        question_reranker = None
     reranker = RERANKER_PAR_DEFAUT if utiliser_reranker is None else bool(utiliser_reranker)
-    avec_cache = cache_semantique.ACTIF if utiliser_cache is None else bool(utiliser_cache)
+    avec_cache = (cache_semantique.ACTIF if utiliser_cache is None else bool(utiliser_cache)) and not question_reranker
     filtres = {"collection": collection or COLLECTION, "mode": mode, "nombre": nombre, "reranker": reranker,
                "par_document": par_document, "embedding": os.environ.get("EMBEDDING_MODEL", "multilingue")}
     trace = {"trace_id": observabilite.nouveau_trace_id(), "origine": origine, "mode": mode, "nombre": nombre,
              "reranker": reranker, "cache_hit": False, "similarite_cache": None,
              "latence_etage1_ms": None, "latence_reranker_ms": None}
+    if trace_parent:
+        trace["trace_parent"] = trace_parent
     t0 = time.perf_counter()
     try:
         vecteur = plongement(question)
@@ -277,7 +288,8 @@ def chercher_avec_garde_fous(question, nombre=5, mode="hybride", par_document=Tr
             trace.update(cache_hit=True, similarite_cache=round(similarite, 4))
         else:
             mesures = {}
-            resultats = chercher(question, nombre, mode, par_document, reranker, collection, vecteur, mesures)
+            resultats = chercher(question, nombre, mode, par_document, reranker, collection, vecteur, mesures,
+                                 question_reranker=question_reranker)
             donnees = {"resultats": resultats, "similarite_max": mesures["similarite_max"]}
             trace.update(latence_etage1_ms=mesures["latence_etage1_ms"],
                          latence_reranker_ms=mesures["latence_reranker_ms"])

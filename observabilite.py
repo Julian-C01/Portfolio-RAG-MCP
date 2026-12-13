@@ -14,6 +14,10 @@
   et le nombre de données personnelles masquées dans la réponse.
 - Statistiques (GET /metrics de api_http.py) : depuis le démarrage du processus, percentiles de
   latence sur les FENETRE dernières requêtes.
+- Agent (étape 16) : une ligne {"type": "agent"} par question (itérations, verdicts, tentatives,
+  temps moteur, surcoût) ; ses recherches internes portent son trace_id dans trace_parent et sont
+  écrites en {"type": "sous_recherche"} : elles ne comptent pas comme des requêtes. Une décision de
+  validation humaine donne une ligne {"type": "agent_reprise"}.
 
 TRACES=0 désactive l'écriture du fichier ; les statistiques restent calculées."""
 import hashlib
@@ -39,6 +43,7 @@ FENETRE = 10_000
 _verrou = threading.Lock()
 _compteurs = {}
 _latences = deque(maxlen=FENETRE)  # (latence_totale_ms, cache_hit)
+_surcouts = deque(maxlen=FENETRE)  # surcoût de l'agent hors moteur (ms)
 _depuis = 0.0
 
 
@@ -46,8 +51,10 @@ def reinitialiser():
     global _depuis
     with _verrou:
         _compteurs.update(requetes=0, cache_hits=0, abstentions=0, erreurs=0, alertes_injection=0,
-                          requetes_avec_alerte=0, pii_masquees=0)
+                          requetes_avec_alerte=0, pii_masquees=0, sous_recherches=0, erreurs_sous_recherches=0,
+                          requetes_agent=0, reformulations=0, validations_demandees=0, validations_humaines=0)
         _latences.clear()
+        _surcouts.clear()
         _depuis = time.time()
 
 
@@ -70,8 +77,10 @@ def empreinte(question):
 
 def enregistrer(trace, question=None):
     """Ajoute la trace au fichier JSONL et aux statistiques. Ne lève jamais d'exception :
-    un disque plein ne doit pas faire échouer une recherche."""
-    trace = {"type": "requete", "horodatage": datetime.now(timezone.utc).isoformat(timespec="milliseconds"), **trace}
+    un disque plein ne doit pas faire échouer une recherche. Une trace avec trace_parent (recherche
+    interne de l'agent) est une « sous_recherche » : écrite, mais pas comptée comme une requête."""
+    defaut = "sous_recherche" if trace.get("trace_parent") and "type" not in trace else "requete"
+    trace = {"type": defaut, "horodatage": datetime.now(timezone.utc).isoformat(timespec="milliseconds"), **trace}
     if trace.get("erreur"):
         trace["erreur"] = securite.masquer_pii(str(trace["erreur"]))[0]
     if question is not None:
@@ -82,13 +91,24 @@ def enregistrer(trace, question=None):
         if QUESTIONS_EN_CLAIR:
             trace["question"] = masquee
     with _verrou:
+        sous_recherche = trace["type"] == "sous_recherche"
         if trace.get("erreur"):
-            _compteurs["erreurs"] += 1
+            _compteurs["erreurs_sous_recherches" if sous_recherche else "erreurs"] += 1
+        elif sous_recherche:
+            _compteurs["sous_recherches"] += 1
         else:
             _compteurs["requetes"] += 1
             _compteurs["cache_hits"] += bool(trace.get("cache_hit"))
             _compteurs["abstentions"] += bool(trace.get("abstention"))
             _latences.append((trace["latence_totale_ms"], bool(trace.get("cache_hit"))))
+            if trace["type"] == "agent":
+                _compteurs["requetes_agent"] += 1
+                _compteurs["reformulations"] += sum(t != "initiale" for t in trace.get("tentatives") or ())
+                _compteurs["validations_demandees"] += trace.get("statut") == "en_attente_validation"
+                if trace.get("surcout_ms") is not None:
+                    _surcouts.append(trace["surcout_ms"])
+            elif trace["type"] == "agent_reprise":
+                _compteurs["validations_humaines"] += 1
         _ecrire(trace)
     return trace
 
@@ -132,7 +152,7 @@ def centile(valeurs, p):
 
 def statistiques():
     with _verrou:
-        compteurs, latences, depuis = dict(_compteurs), list(_latences), _depuis
+        compteurs, latences, surcouts, depuis = dict(_compteurs), list(_latences), list(_surcouts), _depuis
     n = compteurs["requetes"]
     toutes = [l for l, _ in latences]
     return {
@@ -153,4 +173,14 @@ def statistiques():
         "latence_p50_cache_hit_ms": centile([l for l, hit in latences if hit], 50),
         "latence_p50_cache_miss_ms": centile([l for l, hit in latences if not hit], 50),
         "fenetre_latences": len(latences),
+        "agent": {
+            "requetes": compteurs["requetes_agent"],
+            "sous_recherches": compteurs["sous_recherches"],
+            "erreurs_sous_recherches": compteurs["erreurs_sous_recherches"],
+            "recherches_reformulees": compteurs["reformulations"],
+            "validations_demandees": compteurs["validations_demandees"],
+            "validations_humaines": compteurs["validations_humaines"],
+            "surcout_p50_ms": centile(surcouts, 50),
+            "surcout_p95_ms": centile(surcouts, 95),
+        },
     }

@@ -4,6 +4,8 @@
 # Évaluation : docker compose run --rm eval comparatif   (ou : tous --sans-reranker)
 # Garde-fous (cache, abstention) : docker compose run --rm --entrypoint python eval test_garde_fous.py
 # Sécurité, RGPD, contrats : docker compose run --rm --entrypoint python eval test_securite.py
+# Agent Self-RAG (étape 16) : docker compose run --rm --entrypoint python eval test_self_rag.py
+#                             docker compose run --rm eval --strategie agent
 # Serveur MCP (stdio) pour Claude : docker compose run --rm -i mcp
 
 x-rag: &rag
@@ -25,6 +27,9 @@ x-rag: &rag
     INJECTION_SORTIE: ${INJECTION_SORTIE:-neutraliser}
     INJECTION_REQUETE: ${INJECTION_REQUETE:-signaler}
     INJECTION_SEUIL: ${INJECTION_SEUIL:-2}
+    STRATEGIE: ${STRATEGIE:-direct}
+    AGENT_VALIDATION_TTL_S: ${AGENT_VALIDATION_TTL_S:-900}
+    LANGSMITH_TRACING: "false"
     MASQUER_PII_SORTIE: ${MASQUER_PII_SORTIE:-0}
   volumes:
     - ${DATA_DIR:-./data_demo}:/app/data:ro   # vos documents, en lecture seule

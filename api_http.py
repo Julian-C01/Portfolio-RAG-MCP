@@ -13,9 +13,16 @@ Routes :
                                       "alertes": [AlerteSecurite...], "pii_masquees": {"email": 1, ...}}
                                   400 si la requête ne respecte pas RequeteRecherche (champ et motif, sans
                                   renvoyer la valeur reçue)
+                                  Agent Self-RAG (étape 16) : "strategie": "agent" (défaut : variable STRATEGIE,
+                                  "direct") ; réponse avec le bloc "agent" (sous-questions, verdicts, itérations).
+                                  "validation_humaine": true : en zone grise, "agent.statut" vaut
+                                  "en_attente_validation" et "agent.thread_id" est à renvoyer à /agent/reprendre
+  POST /agent/reprendre  {"thread_id": "...", "decision": "valider" | "rejeter"}
+                                  -> ReponseRAG finale (agent.statut "validee" ou "rejetee") ; 404 si la
+                                     validation est inconnue, déjà traitée ou expirée (AGENT_VALIDATION_TTL_S)
   GET  /metrics                   -> statistiques depuis le démarrage : total de requêtes, taux de cache
                                      hit, d'abstention et d'alerte d'injection, données personnelles
-                                     masquées, latences moyenne, P50 et P95, état du cache
+                                     masquées, latences moyenne, P50 et P95, état du cache, agent
 
 Chaque réponse de recherche porte aussi l'en-tête X-Trace-Id (trace dans logs/traces_rag.jsonl).
 Si API_TOKEN est défini, chaque requête doit porter l'en-tête « Authorization: Bearer <API_TOKEN> »."""
@@ -28,7 +35,7 @@ from pydantic import ValidationError
 
 import cache_semantique
 import securite
-from contrats import RequeteRecherche, repondre
+from contrats import STRATEGIE_PAR_DEFAUT, RequeteRecherche, RequeteReprise, repondre
 from observabilite import statistiques
 from recherche_hybride import SEUIL_ABSTENTION_CONFIANCE, SEUIL_ABSTENTION_SIMILARITE, ouvrir_collection
 
@@ -76,8 +83,10 @@ class Gestionnaire(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._autorise():
             return self._repondre(401, {"erreur": "jeton manquant ou invalide"})
-        if self.path.split("?", 1)[0] not in ("/chercher", "/search"):
+        chemin = self.path.split("?", 1)[0]
+        if chemin not in ("/chercher", "/search", "/agent/reprendre"):
             return self._repondre(404, {"erreur": "route inconnue"})
+        reprise = chemin == "/agent/reprendre"
         longueur = int(self.headers.get("Content-Length") or 0)
         if not 0 < longueur <= TAILLE_MAX:
             return self._repondre(413 if longueur else 400, {"erreur": "corps JSON attendu (16 Ko max)"})
@@ -87,15 +96,23 @@ class Gestionnaire(BaseHTTPRequestHandler):
                 texte = brut.decode("utf-8")
             except UnicodeDecodeError:  # curl depuis un terminal Windows envoie les accents en cp1252
                 texte = brut.decode("cp1252", errors="replace")
-            requete = RequeteRecherche.model_validate_json(texte)
+            requete = (RequeteReprise if reprise else RequeteRecherche).model_validate_json(texte)
         except ValidationError as erreur:
             # Champ et motif seulement : la valeur reçue peut contenir des données personnelles.
             details = [{"champ": ".".join(str(p) for p in e["loc"]) or "corps", "motif": e["msg"]}
                        for e in erreur.errors(include_input=False, include_url=False)]
-            return self._repondre(400, {"erreur": 'attendu : {"question": "...", "nombre": 5, "mode": "hybride"}',
-                                        "details": details})
+            attendu = ('attendu : {"thread_id": "...", "decision": "valider" | "rejeter"}' if reprise
+                       else 'attendu : {"question": "...", "nombre": 5, "mode": "hybride"}')
+            return self._repondre(400, {"erreur": attendu, "details": details})
         try:
-            reponse = repondre(requete, origine="api")
+            if reprise:
+                from agent_self_rag import reprendre  # LangGraph chargé seulement si l'agent sert
+                try:
+                    reponse = reprendre(requete.thread_id, requete.decision, origine="api")
+                except KeyError:
+                    return self._repondre(404, {"erreur": "validation inconnue, déjà traitée ou expirée"})
+            else:
+                reponse = repondre(requete, origine="api")
         except Exception as erreur:
             return self._repondre(503, {"erreur": f"recherche impossible : {securite.masquer_pii(str(erreur))[0]}"})
         self._repondre(200, reponse.model_dump(mode="json"), {"X-Trace-Id": reponse.trace_id})
@@ -105,5 +122,9 @@ class Gestionnaire(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"API RAG sur http://0.0.0.0:{PORT} (jeton {'exigé' if API_TOKEN else 'désactivé'})")
+    if STRATEGIE_PAR_DEFAUT == "agent":
+        import agent_self_rag  # LangGraph chargé et graphes compilés avant la première requête
+        agent_self_rag.prechauffer()
+    print(f"API RAG sur http://0.0.0.0:{PORT} (jeton {'exigé' if API_TOKEN else 'désactivé'}, "
+          f"stratégie par défaut : {STRATEGIE_PAR_DEFAUT})")
     ThreadingHTTPServer(("0.0.0.0", PORT), Gestionnaire).serve_forever()

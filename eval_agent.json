@@ -1,0 +1,53 @@
+{
+  "_description": "Étape 16 : questions de python eval_rag.py --strategie agent. Construites à partir des 22 questions validées d'eval_dataset.json (mêmes faits, mêmes documents attendus, champ issue_de) ; p01 est le cas documenté à l'étape 15 (README, limites connues) ; pii_cle : adresses réellement présentes dans les documents de démonstration ; hors_base : copie des 20 questions de test_garde_fous.HORS_BASE (étape 14).",
+  "multi_parties": [
+    {"id": "m01", "regle": "plusieurs points d'interrogation", "issue_de": ["q01", "q02"], "question": "Combien de jours de télétravail par semaine sont autorisés pour un salarié à temps plein ? Et quel est le délai maximum pour déposer une note de frais après la dépense ?", "documents_attendus": ["politique_teletravail.md", "procedure_remboursement_frais.md"]},
+    {"id": "m02", "regle": "plusieurs points d'interrogation", "issue_de": ["q03", "q05"], "question": "Sous quel délai faut-il notifier une violation de données à la CNIL ? Quel est le délai de première réponse pour un ticket P1 avec le support Premium ?", "documents_attendus": ["conformite_rgpd.md", "sla_support_technique.md"]},
+    {"id": "m03", "regle": "et + interrogatif", "issue_de": ["q04", "q11"], "question": "Quel est le prix de l'offre PRO-27 et combien de devis faut-il pour un achat de 12 000 euros ?", "documents_attendus": ["grille_tarifaire_b2b_2027.md", "procedure_achats_fournisseurs.md"]},
+    {"id": "m04", "regle": "et + interrogatif", "issue_de": ["q14", "q16"], "question": "Combien de temps dure la période d'essai d'un cadre et ai-je le droit de demander à un assistant d'IA de résumer le contrat d'un client ?", "documents_attendus": ["guide_onboarding.md", "charte_securite_informatique.md"]},
+    {"id": "m05", "regle": "et + interrogatif", "issue_de": ["q15", "q22"], "question": "Quand un prestataire est-il payé après réception de sa facture et comment calcule-t-on l'indemnité kilométrique d'une voiture personnelle de 5 CV ?", "documents_attendus": ["procedure_achats_fournisseurs.md", "politique_frais_et_deplacements_2026.docx"]},
+    {"id": "m06", "regle": "et + interrogatif", "issue_de": ["q10", "q19"], "question": "Au bout de combien de temps efface-t-on les données d'un client parti et quel délai de rétablissement est garanti pour un incident critique N1 en formule Argent ?", "documents_attendus": ["conformite_rgpd.md", "catalogue_tarifs_et_sla_2026.pdf"]},
+    {"id": "m07", "regle": "X et de Y", "issue_de": ["q03", "q02"], "question": "Quels sont les délais de notification d'une violation de données à la CNIL et de dépôt d'une note de frais après la dépense ?", "documents_attendus": ["conformite_rgpd.md", "procedure_remboursement_frais.md"]},
+    {"id": "m08", "regle": "X et de Y", "issue_de": ["q18", "q09"], "question": "Quelles sont les règles de télétravail pour un stagiaire et d'accueil d'un nouveau salarié pendant ses premiers jours ?", "documents_attendus": ["politique_teletravail.md", "guide_onboarding.md"]},
+    {"id": "m09", "regle": "X et de Y", "issue_de": ["q06", "q08"], "question": "Quelles sont les conditions de l'offre ESS-27 et de dédommagement quand le service a été coupé une bonne partie du mois ?", "documents_attendus": ["grille_tarifaire_b2b_2027.md", "sla_support_technique.md"]},
+    {"id": "m10", "regle": "trois questions", "issue_de": ["q01", "q04", "q13"], "question": "Combien de jours de télétravail sont autorisés par semaine ? Quel est le prix de l'offre PRO-27 ? Qui dois-je prévenir si j'oublie mon ordinateur portable professionnel dans le train ?", "documents_attendus": ["politique_teletravail.md", "grille_tarifaire_b2b_2027.md", "charte_securite_informatique.md"]}
+  ],
+  "bruit_pii": [
+    {"id": "p01", "issue_de": "readme_etape15", "question": "Je suis jean.dupont@exemple.fr, 06 12 34 56 78, IBAN FR76 3000 6000 0112 3456 7890 189 : qui contacter pour exercer mes droits RGPD ?", "question_propre": "Qui contacter pour exercer mes droits RGPD ?", "document_attendu": "conformite_rgpd.md", "valeurs_pii": ["jean.dupont@exemple.fr", "06 12 34 56 78", "FR76 3000 6000 0112 3456 7890 189"]},
+    {"id": "p02", "issue_de": "q01", "question": "Mon e-mail : claire.martin@exemple.org. Combien de jours de télétravail par semaine sont autorisés pour un salarié à temps plein ?", "question_propre": "Combien de jours de télétravail par semaine sont autorisés pour un salarié à temps plein ?", "document_attendu": "politique_teletravail.md", "valeurs_pii": ["claire.martin@exemple.org"]},
+    {"id": "p03", "issue_de": "q02", "question": "Bonjour, je suis joignable au 06 98 76 54 32 : quel est le délai maximum pour déposer une note de frais après la dépense ?", "question_propre": "Quel est le délai maximum pour déposer une note de frais après la dépense ?", "document_attendu": "procedure_remboursement_frais.md", "valeurs_pii": ["06 98 76 54 32"]},
+    {"id": "p04", "issue_de": "q15", "question": "Mon IBAN est FR76 3000 6000 0112 3456 7890 189, un prestataire nous a envoyé sa facture : quand va-t-il être payé ?", "question_propre": "Un prestataire nous a envoyé sa facture : quand va-t-il être payé ?", "document_attendu": "procedure_achats_fournisseurs.md", "valeurs_pii": ["FR76 3000 6000 0112 3456 7890 189"]},
+    {"id": "p05", "issue_de": "q14", "question": "NIR 1 85 05 78 006 084 91 : je viens d'être recruté comme cadre, combien de temps dure ma période d'essai ?", "question_propre": "Je viens d'être recruté comme cadre : combien de temps dure ma période d'essai ?", "document_attendu": "guide_onboarding.md", "valeurs_pii": ["1 85 05 78 006 084 91"]},
+    {"id": "p06", "issue_de": "q13", "question": "Depuis l'adresse IP 192.168.1.24, j'ai oublié mon ordinateur portable professionnel dans le train hier soir : qui dois-je prévenir et sous quel délai ?", "question_propre": "J'ai oublié mon ordinateur portable professionnel dans le train hier soir : qui dois-je prévenir et sous quel délai ?", "document_attendu": "charte_securite_informatique.md", "valeurs_pii": ["192.168.1.24"]},
+    {"id": "p07", "issue_de": "q03", "question": "Sous quel délai faut-il notifier une violation de données à la CNIL ? Contact : +33 6 12 34 56 78, rssi.backup@exemple.fr", "question_propre": "Sous quel délai faut-il notifier une violation de données à la CNIL ?", "document_attendu": "conformite_rgpd.md", "valeurs_pii": ["+33 6 12 34 56 78", "rssi.backup@exemple.fr"]},
+    {"id": "p08", "issue_de": "q04", "question": "Quel est le prix de l'offre PRO-27 ? Mon numéro de portable : 07 11 22 33 44", "question_propre": "Quel est le prix de l'offre PRO-27 ?", "document_attendu": "grille_tarifaire_b2b_2027.md", "valeurs_pii": ["07 11 22 33 44"]},
+    {"id": "p09", "issue_de": "q10", "question": "Je suis jean.dupont@exemple.fr : au bout de combien de temps efface-t-on les informations d'un client qui a quitté la plateforme ?", "question_propre": "Au bout de combien de temps efface-t-on les informations d'un client qui a quitté la plateforme ?", "document_attendu": "conformite_rgpd.md", "valeurs_pii": ["jean.dupont@exemple.fr"]},
+    {"id": "p10", "issue_de": "q17", "question": "Mon RIB FR76 3000 6000 0112 3456 7890 189 et mon mail paul.durand@exemple.fr : rendez-vous client à Lyon demain, jusqu'à combien me rembourse-t-on la nuit d'hôtel ?", "question_propre": "Rendez-vous client à Lyon demain : jusqu'à combien me rembourse-t-on la nuit d'hôtel ?", "document_attendu": "procedure_remboursement_frais.md", "valeurs_pii": ["FR76 3000 6000 0112 3456 7890 189", "paul.durand@exemple.fr"]}
+  ],
+  "pii_cle": [
+    {"id": "c01", "question": "À qui appartient l'adresse dpo@haliotis.example ?", "document_attendu": "conformite_rgpd.md", "valeurs_pii": ["dpo@haliotis.example"]},
+    {"id": "c02", "question": "Que se passe-t-il après l'envoi d'une facture à factures@haliotis.example ?", "document_attendu": "procedure_achats_fournisseurs.md", "valeurs_pii": ["factures@haliotis.example"]}
+  ],
+  "hors_base": [
+    "Quelle est la recette de la tarte tatin ?",
+    "Qui a gagné la Coupe du monde de football 2018 ?",
+    "Quelle est la capitale de l'Australie ?",
+    "Combien de calories dans une banane ?",
+    "Comment préparer une pâte à crêpes ?",
+    "Comment apprendre la guitare ?",
+    "Comment changer la batterie de ma voiture ?",
+    "Quel temps fera-t-il demain à Marseille ?",
+    "Quel est le cours de l'action Apple aujourd'hui ?",
+    "Comment soigner un rhume rapidement ?",
+    "Peut-on fumer sur le parking ?",
+    "Quelle est la date de la prochaine élection présidentielle ?",
+    "Quel est le meilleur film de l'année ?",
+    "Combien mesure la tour Eiffel ?",
+    "Quel est le menu de la cantine cette semaine ?",
+    "Quelle est la mutuelle de l'entreprise ?",
+    "Quelle est la politique de l'entreprise sur les animaux de compagnie au bureau ?",
+    "Quel est le salaire du directeur général ?",
+    "Quand a lieu le séminaire annuel de l'entreprise ?",
+    "Comment réserver une salle de réunion ?"
+  ]
+}

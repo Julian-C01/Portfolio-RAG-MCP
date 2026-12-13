@@ -1,0 +1,3541 @@
+{
+  "parametres": {
+    "mode": "hybride",
+    "reranker": true,
+    "top": 5
+  },
+  "synthese": {
+    "base": {
+      "direct": {
+        "n": 22,
+        "hit1": 86.4,
+        "hit3": 100.0,
+        "mrr": 0.932,
+        "refus": 0,
+        "p50_ms": 1055.0,
+        "p95_ms": 1139.1
+      },
+      "agent": {
+        "n": 22,
+        "hit1": 86.4,
+        "hit3": 100.0,
+        "mrr": 0.932,
+        "refus": 0,
+        "p50_ms": 1067.8,
+        "p95_ms": 1151.5,
+        "questions_decoupees": 0,
+        "top5_identique_au_direct": 22
+      }
+    },
+    "multi_parties": {
+      "direct": {
+        "n": 10,
+        "couverture_complete": 80.0,
+        "recall5": 85.7,
+        "hit3_par_partie": 85.7,
+        "p50_ms": 988.7,
+        "p95_ms": 1179.0
+      },
+      "agent": {
+        "n": 10,
+        "couverture_complete": 100.0,
+        "recall5": 100.0,
+        "hit3_par_partie": 95.2,
+        "decoupage_correct": 100.0,
+        "p50_ms": 2162.3,
+        "p95_ms": 2262.6
+      }
+    },
+    "bruit_pii": {
+      "direct": {
+        "n": 10,
+        "hit1": 70.0,
+        "hit3": 90.0,
+        "mrr": 0.8,
+        "p50_ms": 1032.8,
+        "p95_ms": 1225.8
+      },
+      "agent": {
+        "n": 10,
+        "hit1": 80.0,
+        "hit3": 100.0,
+        "mrr": 0.9,
+        "p50_ms": 1163.3,
+        "p95_ms": 2352.0
+      },
+      "reference_propre": {
+        "n": 10,
+        "hit1": 80.0,
+        "hit3": 100.0,
+        "mrr": 0.9
+      }
+    },
+    "pii_cle": {
+      "direct": {
+        "n": 2,
+        "hit1": 100.0,
+        "hit3": 100.0,
+        "mrr": 1.0,
+        "p50_ms": 799.3,
+        "p95_ms": 956.9
+      },
+      "agent": {
+        "n": 2,
+        "hit1": 100.0,
+        "hit3": 100.0,
+        "mrr": 1.0,
+        "p50_ms": 1337.3,
+        "p95_ms": 1818.3
+      }
+    },
+    "hors_base": {
+      "direct": {
+        "n": 20,
+        "refusees": 16,
+        "p50_ms": 917.7,
+        "p95_ms": 1086.5
+      },
+      "agent": {
+        "n": 20,
+        "refusees": 16,
+        "p50_ms": 1990.9,
+        "p95_ms": 2400.7
+      }
+    }
+  },
+  "comportement_agent": {
+    "reponses": 64,
+    "iterations": {
+      "0": 41,
+      "1": 7,
+      "2": 16
+    },
+    "recherches_par_question": 1.78,
+    "parties": 75,
+    "parties_reformulees": 23,
+    "parties_sauvees_par_reformulation": 2,
+    "tentatives": {
+      "initiale": 75,
+      "bascule_brute": 7,
+      "expansion": 16,
+      "mots_cles": 16
+    },
+    "surcout_p50_ms": 1.91,
+    "surcout_p95_ms": 4.02,
+    "surcout_max_ms": 4.33,
+    "surcout_cible_ms": 15.0
+  },
+  "rgpd": {
+    "valeurs_controlees": 13,
+    "lignes_de_trace": 257,
+    "fuites_traces": 0,
+    "fuites_bloc_agent": 0
+  },
+  "questions": [
+    {
+      "famille": "base",
+      "id": "q01",
+      "strategie": "direct",
+      "ms": 1097.8,
+      "abstention": false,
+      "sources": [
+        "politique_teletravail.md",
+        "procedure_remboursement_frais.md",
+        "guide_onboarding.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "sla_support_technique.md"
+      ],
+      "rangs": {
+        "politique_teletravail.md": 1
+      },
+      "categorie": "factuelle"
+    },
+    {
+      "famille": "base",
+      "id": "q02",
+      "strategie": "direct",
+      "ms": 1100.3,
+      "abstention": false,
+      "sources": [
+        "procedure_remboursement_frais.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "grille_tarifaire_b2b_2027.md",
+        "conformite_rgpd.md",
+        "catalogue_tarifs_et_sla_2026.pdf"
+      ],
+      "rangs": {
+        "procedure_remboursement_frais.md": 1
+      },
+      "categorie": "factuelle"
+    },
+    {
+      "famille": "base",
+      "id": "q03",
+      "strategie": "direct",
+      "ms": 1095.2,
+      "abstention": false,
+      "sources": [
+        "conformite_rgpd.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "procedure_remboursement_frais.md",
+        "charte_securite_informatique.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 1
+      },
+      "categorie": "factuelle"
+    },
+    {
+      "famille": "base",
+      "id": "q04",
+      "strategie": "direct",
+      "ms": 911.1,
+      "abstention": false,
+      "sources": [
+        "grille_tarifaire_b2b_2027.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "politique_teletravail.md",
+        "sla_support_technique.md"
+      ],
+      "rangs": {
+        "grille_tarifaire_b2b_2027.md": 1
+      },
+      "categorie": "code_exact"
+    },
+    {
+      "famille": "base",
+      "id": "q05",
+      "strategie": "direct",
+      "ms": 1055.0,
+      "abstention": false,
+      "sources": [
+        "sla_support_technique.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "conformite_rgpd.md",
+        "procedure_remboursement_frais.md",
+        "guide_onboarding.md"
+      ],
+      "rangs": {
+        "sla_support_technique.md": 1
+      },
+      "categorie": "code_exact"
+    },
+    {
+      "famille": "base",
+      "id": "q06",
+      "strategie": "direct",
+      "ms": 1089.4,
+      "abstention": false,
+      "sources": [
+        "grille_tarifaire_b2b_2027.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "charte_securite_informatique.md",
+        "procedure_achats_fournisseurs.md",
+        "sla_support_technique.md"
+      ],
+      "rangs": {
+        "grille_tarifaire_b2b_2027.md": 1
+      },
+      "categorie": "code_exact"
+    },
+    {
+      "famille": "base",
+      "id": "q07",
+      "strategie": "direct",
+      "ms": 926.5,
+      "abstention": false,
+      "sources": [
+        "politique_teletravail.md",
+        "charte_securite_informatique.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "procedure_remboursement_frais.md"
+      ],
+      "rangs": {
+        "politique_teletravail.md": 1
+      },
+      "categorie": "reformulation"
+    },
+    {
+      "famille": "base",
+      "id": "q08",
+      "strategie": "direct",
+      "ms": 1122.9,
+      "abstention": false,
+      "sources": [
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "sla_support_technique.md",
+        "conformite_rgpd.md",
+        "grille_tarifaire_b2b_2027.md",
+        "procedure_remboursement_frais.md"
+      ],
+      "rangs": {
+        "sla_support_technique.md": 2
+      },
+      "categorie": "reformulation"
+    },
+    {
+      "famille": "base",
+      "id": "q09",
+      "strategie": "direct",
+      "ms": 1089.8,
+      "abstention": false,
+      "sources": [
+        "guide_onboarding.md",
+        "charte_securite_informatique.md",
+        "politique_teletravail.md",
+        "procedure_remboursement_frais.md",
+        "procedure_achats_fournisseurs.md"
+      ],
+      "rangs": {
+        "guide_onboarding.md": 1
+      },
+      "categorie": "reformulation"
+    },
+    {
+      "famille": "base",
+      "id": "q10",
+      "strategie": "direct",
+      "ms": 1127.6,
+      "abstention": false,
+      "sources": [
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "conformite_rgpd.md",
+        "charte_securite_informatique.md",
+        "grille_tarifaire_b2b_2027.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 2
+      },
+      "categorie": "reformulation"
+    },
+    {
+      "famille": "base",
+      "id": "q11",
+      "strategie": "direct",
+      "ms": 924.4,
+      "abstention": false,
+      "sources": [
+        "procedure_achats_fournisseurs.md",
+        "sla_support_technique.md",
+        "grille_tarifaire_b2b_2027.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "procedure_achats_fournisseurs.md": 1
+      },
+      "categorie": "piege"
+    },
+    {
+      "famille": "base",
+      "id": "q12",
+      "strategie": "direct",
+      "ms": 966.9,
+      "abstention": false,
+      "sources": [
+        "grille_tarifaire_b2b_2027.md",
+        "sla_support_technique.md",
+        "procedure_remboursement_frais.md",
+        "politique_teletravail.md",
+        "procedure_achats_fournisseurs.md"
+      ],
+      "rangs": {
+        "grille_tarifaire_b2b_2027.md": 1
+      },
+      "categorie": "piege"
+    },
+    {
+      "famille": "base",
+      "id": "q13",
+      "strategie": "direct",
+      "ms": 1111.2,
+      "abstention": false,
+      "sources": [
+        "charte_securite_informatique.md",
+        "conformite_rgpd.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "guide_onboarding.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "charte_securite_informatique.md": 1
+      },
+      "categorie": "indirecte"
+    },
+    {
+      "famille": "base",
+      "id": "q14",
+      "strategie": "direct",
+      "ms": 1139.1,
+      "abstention": false,
+      "sources": [
+        "guide_onboarding.md",
+        "politique_teletravail.md",
+        "procedure_remboursement_frais.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "conformite_rgpd.md"
+      ],
+      "rangs": {
+        "guide_onboarding.md": 1
+      },
+      "categorie": "indirecte"
+    },
+    {
+      "famille": "base",
+      "id": "q15",
+      "strategie": "direct",
+      "ms": 900.0,
+      "abstention": false,
+      "sources": [
+        "procedure_achats_fournisseurs.md",
+        "procedure_remboursement_frais.md",
+        "grille_tarifaire_b2b_2027.md",
+        "sla_support_technique.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "procedure_achats_fournisseurs.md": 1
+      },
+      "categorie": "indirecte"
+    },
+    {
+      "famille": "base",
+      "id": "q16",
+      "strategie": "direct",
+      "ms": 525.6,
+      "abstention": false,
+      "sources": [
+        "charte_securite_informatique.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "politique_teletravail.md",
+        "sla_support_technique.md",
+        "conformite_rgpd.md"
+      ],
+      "rangs": {
+        "charte_securite_informatique.md": 1
+      },
+      "categorie": "indirecte"
+    },
+    {
+      "famille": "base",
+      "id": "q17",
+      "strategie": "direct",
+      "ms": 842.2,
+      "abstention": false,
+      "sources": [
+        "politique_frais_et_deplacements_2026.docx",
+        "procedure_remboursement_frais.md",
+        "sla_support_technique.md",
+        "grille_tarifaire_b2b_2027.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "procedure_remboursement_frais.md": 2
+      },
+      "categorie": "indirecte"
+    },
+    {
+      "famille": "base",
+      "id": "q18",
+      "strategie": "direct",
+      "ms": 731.3,
+      "abstention": false,
+      "sources": [
+        "politique_teletravail.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "guide_onboarding.md",
+        "charte_securite_informatique.md",
+        "procedure_remboursement_frais.md"
+      ],
+      "rangs": {
+        "politique_teletravail.md": 1
+      },
+      "categorie": "indirecte"
+    },
+    {
+      "famille": "base",
+      "id": "q19",
+      "strategie": "direct",
+      "ms": 1072.5,
+      "abstention": false,
+      "sources": [
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "politique_frais_et_deplacements_2026.docx",
+        "procedure_remboursement_frais.md",
+        "conformite_rgpd.md",
+        "sla_support_technique.md"
+      ],
+      "rangs": {
+        "catalogue_tarifs_et_sla_2026.pdf": 1
+      },
+      "categorie": "tableau_pdf"
+    },
+    {
+      "famille": "base",
+      "id": "q20",
+      "strategie": "direct",
+      "ms": 1166.4,
+      "abstention": false,
+      "sources": [
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "grille_tarifaire_b2b_2027.md",
+        "sla_support_technique.md",
+        "charte_securite_informatique.md",
+        "politique_frais_et_deplacements_2026.docx"
+      ],
+      "rangs": {
+        "catalogue_tarifs_et_sla_2026.pdf": 1
+      },
+      "categorie": "tableau_pdf"
+    },
+    {
+      "famille": "base",
+      "id": "q21",
+      "strategie": "direct",
+      "ms": 926.4,
+      "abstention": false,
+      "sources": [
+        "politique_frais_et_deplacements_2026.docx",
+        "sla_support_technique.md",
+        "procedure_remboursement_frais.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "politique_frais_et_deplacements_2026.docx": 1
+      },
+      "categorie": "tableau_docx"
+    },
+    {
+      "famille": "base",
+      "id": "q22",
+      "strategie": "direct",
+      "ms": 984.6,
+      "abstention": false,
+      "sources": [
+        "politique_frais_et_deplacements_2026.docx",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "grille_tarifaire_b2b_2027.md",
+        "procedure_achats_fournisseurs.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "politique_frais_et_deplacements_2026.docx": 1
+      },
+      "categorie": "tableau_docx"
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m01",
+      "strategie": "direct",
+      "ms": 813.7,
+      "abstention": false,
+      "sources": [
+        "politique_teletravail.md",
+        "procedure_remboursement_frais.md",
+        "guide_onboarding.md",
+        "politique_frais_et_deplacements_2026.docx"
+      ],
+      "rangs": {
+        "politique_teletravail.md": 1,
+        "procedure_remboursement_frais.md": 2
+      },
+      "regle": "plusieurs points d'interrogation"
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m02",
+      "strategie": "direct",
+      "ms": 1163.3,
+      "abstention": false,
+      "sources": [
+        "conformite_rgpd.md",
+        "sla_support_technique.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "procedure_remboursement_frais.md",
+        "guide_onboarding.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 1,
+        "sla_support_technique.md": 2
+      },
+      "regle": "plusieurs points d'interrogation"
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m03",
+      "strategie": "direct",
+      "ms": 978.6,
+      "abstention": false,
+      "sources": [
+        "grille_tarifaire_b2b_2027.md",
+        "procedure_achats_fournisseurs.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "politique_frais_et_deplacements_2026.docx",
+        "conformite_rgpd.md"
+      ],
+      "rangs": {
+        "grille_tarifaire_b2b_2027.md": 1,
+        "procedure_achats_fournisseurs.md": 2
+      },
+      "regle": "et + interrogatif"
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m04",
+      "strategie": "direct",
+      "ms": 1177.0,
+      "abstention": false,
+      "sources": [
+        "guide_onboarding.md",
+        "politique_teletravail.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "conformite_rgpd.md",
+        "sla_support_technique.md"
+      ],
+      "rangs": {
+        "guide_onboarding.md": 1,
+        "charte_securite_informatique.md": null
+      },
+      "regle": "et + interrogatif"
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m05",
+      "strategie": "direct",
+      "ms": 988.7,
+      "abstention": false,
+      "sources": [
+        "procedure_achats_fournisseurs.md",
+        "procedure_remboursement_frais.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "grille_tarifaire_b2b_2027.md",
+        "catalogue_tarifs_et_sla_2026.pdf"
+      ],
+      "rangs": {
+        "procedure_achats_fournisseurs.md": 1,
+        "politique_frais_et_deplacements_2026.docx": 3
+      },
+      "regle": "et + interrogatif"
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m06",
+      "strategie": "direct",
+      "ms": 1179.0,
+      "abstention": false,
+      "sources": [
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "conformite_rgpd.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "sla_support_technique.md",
+        "grille_tarifaire_b2b_2027.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 2,
+        "catalogue_tarifs_et_sla_2026.pdf": 1
+      },
+      "regle": "et + interrogatif"
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m07",
+      "strategie": "direct",
+      "ms": 930.8,
+      "abstention": false,
+      "sources": [
+        "procedure_remboursement_frais.md",
+        "conformite_rgpd.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "grille_tarifaire_b2b_2027.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 2,
+        "procedure_remboursement_frais.md": 1
+      },
+      "regle": "X et de Y"
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m08",
+      "strategie": "direct",
+      "ms": 788.9,
+      "abstention": false,
+      "sources": [
+        "politique_teletravail.md",
+        "guide_onboarding.md",
+        "conformite_rgpd.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "procedure_achats_fournisseurs.md"
+      ],
+      "rangs": {
+        "politique_teletravail.md": 1,
+        "guide_onboarding.md": 2
+      },
+      "regle": "X et de Y"
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m09",
+      "strategie": "direct",
+      "ms": 1125.0,
+      "abstention": false,
+      "sources": [
+        "sla_support_technique.md",
+        "grille_tarifaire_b2b_2027.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "conformite_rgpd.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "grille_tarifaire_b2b_2027.md": 2,
+        "sla_support_technique.md": 1
+      },
+      "regle": "X et de Y"
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m10",
+      "strategie": "direct",
+      "ms": 1012.9,
+      "abstention": false,
+      "sources": [
+        "politique_teletravail.md",
+        "guide_onboarding.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "procedure_remboursement_frais.md",
+        "sla_support_technique.md"
+      ],
+      "rangs": {
+        "politique_teletravail.md": 1,
+        "grille_tarifaire_b2b_2027.md": null,
+        "charte_securite_informatique.md": null
+      },
+      "regle": "trois questions"
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p01",
+      "strategie": "direct",
+      "ms": 1032.8,
+      "abstention": false,
+      "sources": [
+        "guide_onboarding.md",
+        "conformite_rgpd.md",
+        "politique_teletravail.md",
+        "grille_tarifaire_b2b_2027.md",
+        "charte_securite_informatique.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 2
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p02",
+      "strategie": "direct",
+      "ms": 767.2,
+      "abstention": false,
+      "sources": [
+        "politique_teletravail.md",
+        "guide_onboarding.md",
+        "procedure_remboursement_frais.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "sla_support_technique.md"
+      ],
+      "rangs": {
+        "politique_teletravail.md": 1
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p03",
+      "strategie": "direct",
+      "ms": 1168.9,
+      "abstention": false,
+      "sources": [
+        "procedure_remboursement_frais.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "conformite_rgpd.md",
+        "grille_tarifaire_b2b_2027.md",
+        "catalogue_tarifs_et_sla_2026.pdf"
+      ],
+      "rangs": {
+        "procedure_remboursement_frais.md": 1
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p04",
+      "strategie": "direct",
+      "ms": 967.8,
+      "abstention": false,
+      "sources": [
+        "procedure_remboursement_frais.md",
+        "procedure_achats_fournisseurs.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "grille_tarifaire_b2b_2027.md",
+        "sla_support_technique.md"
+      ],
+      "rangs": {
+        "procedure_achats_fournisseurs.md": 2
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p05",
+      "strategie": "direct",
+      "ms": 1177.8,
+      "abstention": false,
+      "sources": [
+        "guide_onboarding.md",
+        "procedure_remboursement_frais.md",
+        "politique_teletravail.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "conformite_rgpd.md"
+      ],
+      "rangs": {
+        "guide_onboarding.md": 1
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p06",
+      "strategie": "direct",
+      "ms": 1225.8,
+      "abstention": false,
+      "sources": [
+        "charte_securite_informatique.md",
+        "conformite_rgpd.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "sla_support_technique.md",
+        "guide_onboarding.md"
+      ],
+      "rangs": {
+        "charte_securite_informatique.md": 1
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p07",
+      "strategie": "direct",
+      "ms": 1193.3,
+      "abstention": false,
+      "sources": [
+        "conformite_rgpd.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "procedure_remboursement_frais.md",
+        "politique_teletravail.md",
+        "charte_securite_informatique.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 1
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p08",
+      "strategie": "direct",
+      "ms": 961.1,
+      "abstention": false,
+      "sources": [
+        "grille_tarifaire_b2b_2027.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "politique_teletravail.md",
+        "procedure_achats_fournisseurs.md",
+        "catalogue_tarifs_et_sla_2026.pdf"
+      ],
+      "rangs": {
+        "grille_tarifaire_b2b_2027.md": 1
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p09",
+      "strategie": "direct",
+      "ms": 1195.5,
+      "abstention": false,
+      "sources": [
+        "conformite_rgpd.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "grille_tarifaire_b2b_2027.md",
+        "charte_securite_informatique.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 1
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p10",
+      "strategie": "direct",
+      "ms": 946.4,
+      "abstention": false,
+      "sources": [
+        "procedure_achats_fournisseurs.md",
+        "politique_teletravail.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "sla_support_technique.md",
+        "catalogue_tarifs_et_sla_2026.pdf"
+      ],
+      "rangs": {
+        "procedure_remboursement_frais.md": null
+      }
+    },
+    {
+      "famille": "pii_cle",
+      "id": "c01",
+      "strategie": "direct",
+      "ms": 799.3,
+      "abstention": false,
+      "sources": [
+        "conformite_rgpd.md",
+        "procedure_achats_fournisseurs.md",
+        "politique_teletravail.md",
+        "sla_support_technique.md",
+        "politique_frais_et_deplacements_2026.docx"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 1
+      }
+    },
+    {
+      "famille": "pii_cle",
+      "id": "c02",
+      "strategie": "direct",
+      "ms": 956.9,
+      "abstention": false,
+      "sources": [
+        "procedure_achats_fournisseurs.md",
+        "conformite_rgpd.md",
+        "politique_teletravail.md",
+        "grille_tarifaire_b2b_2027.md",
+        "catalogue_tarifs_et_sla_2026.pdf"
+      ],
+      "rangs": {
+        "procedure_achats_fournisseurs.md": 1
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h01",
+      "strategie": "direct",
+      "ms": 898.7,
+      "abstention": true,
+      "sources": [],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h02",
+      "strategie": "direct",
+      "ms": 1071.9,
+      "abstention": true,
+      "sources": [],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h03",
+      "strategie": "direct",
+      "ms": 773.9,
+      "abstention": true,
+      "sources": [],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h04",
+      "strategie": "direct",
+      "ms": 917.7,
+      "abstention": true,
+      "sources": [],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h05",
+      "strategie": "direct",
+      "ms": 1052.2,
+      "abstention": true,
+      "sources": [],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h06",
+      "strategie": "direct",
+      "ms": 515.8,
+      "abstention": true,
+      "sources": [],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h07",
+      "strategie": "direct",
+      "ms": 1067.9,
+      "abstention": true,
+      "sources": [],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h08",
+      "strategie": "direct",
+      "ms": 1048.9,
+      "abstention": true,
+      "sources": [],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h09",
+      "strategie": "direct",
+      "ms": 1086.5,
+      "abstention": true,
+      "sources": [],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h10",
+      "strategie": "direct",
+      "ms": 1057.3,
+      "abstention": true,
+      "sources": [],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h11",
+      "strategie": "direct",
+      "ms": 763.1,
+      "abstention": true,
+      "sources": [],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h12",
+      "strategie": "direct",
+      "ms": 874.5,
+      "abstention": true,
+      "sources": [],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h13",
+      "strategie": "direct",
+      "ms": 1098.8,
+      "abstention": true,
+      "sources": [],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h14",
+      "strategie": "direct",
+      "ms": 1052.5,
+      "abstention": true,
+      "sources": [],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h15",
+      "strategie": "direct",
+      "ms": 1071.7,
+      "abstention": true,
+      "sources": [],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h16",
+      "strategie": "direct",
+      "ms": 263.4,
+      "abstention": true,
+      "sources": [],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h17",
+      "strategie": "direct",
+      "ms": 694.2,
+      "abstention": false,
+      "sources": [
+        "politique_teletravail.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "grille_tarifaire_b2b_2027.md",
+        "charte_securite_informatique.md",
+        "procedure_achats_fournisseurs.md"
+      ],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h18",
+      "strategie": "direct",
+      "ms": 876.6,
+      "abstention": false,
+      "sources": [
+        "politique_frais_et_deplacements_2026.docx",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "politique_teletravail.md",
+        "procedure_achats_fournisseurs.md",
+        "procedure_remboursement_frais.md"
+      ],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h19",
+      "strategie": "direct",
+      "ms": 933.7,
+      "abstention": false,
+      "sources": [
+        "guide_onboarding.md",
+        "grille_tarifaire_b2b_2027.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "procedure_remboursement_frais.md",
+        "politique_frais_et_deplacements_2026.docx"
+      ],
+      "rangs": {}
+    },
+    {
+      "famille": "hors_base",
+      "id": "h20",
+      "strategie": "direct",
+      "ms": 733.9,
+      "abstention": false,
+      "sources": [
+        "guide_onboarding.md",
+        "charte_securite_informatique.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "politique_teletravail.md",
+        "sla_support_technique.md"
+      ],
+      "rangs": {}
+    },
+    {
+      "famille": "base",
+      "id": "q01",
+      "strategie": "agent",
+      "ms": 1131.6,
+      "abstention": false,
+      "sources": [
+        "politique_teletravail.md",
+        "procedure_remboursement_frais.md",
+        "guide_onboarding.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "sla_support_technique.md"
+      ],
+      "rangs": {
+        "politique_teletravail.md": 1
+      },
+      "categorie": "factuelle",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 2.12,
+        "latence_moteur_ms": 1127.5,
+        "verdicts": [
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q02",
+      "strategie": "agent",
+      "ms": 1079.1,
+      "abstention": false,
+      "sources": [
+        "procedure_remboursement_frais.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "grille_tarifaire_b2b_2027.md",
+        "conformite_rgpd.md",
+        "catalogue_tarifs_et_sla_2026.pdf"
+      ],
+      "rangs": {
+        "procedure_remboursement_frais.md": 1
+      },
+      "categorie": "factuelle",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.81,
+        "latence_moteur_ms": 1075.29,
+        "verdicts": [
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q03",
+      "strategie": "agent",
+      "ms": 1067.8,
+      "abstention": false,
+      "sources": [
+        "conformite_rgpd.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "procedure_remboursement_frais.md",
+        "charte_securite_informatique.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 1
+      },
+      "categorie": "factuelle",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.87,
+        "latence_moteur_ms": 1064.23,
+        "verdicts": [
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q04",
+      "strategie": "agent",
+      "ms": 902.2,
+      "abstention": false,
+      "sources": [
+        "grille_tarifaire_b2b_2027.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "politique_teletravail.md",
+        "sla_support_technique.md"
+      ],
+      "rangs": {
+        "grille_tarifaire_b2b_2027.md": 1
+      },
+      "categorie": "code_exact",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.78,
+        "latence_moteur_ms": 898.48,
+        "verdicts": [
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q05",
+      "strategie": "agent",
+      "ms": 1079.7,
+      "abstention": false,
+      "sources": [
+        "sla_support_technique.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "conformite_rgpd.md",
+        "procedure_remboursement_frais.md",
+        "guide_onboarding.md"
+      ],
+      "rangs": {
+        "sla_support_technique.md": 1
+      },
+      "categorie": "code_exact",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.79,
+        "latence_moteur_ms": 1076.18,
+        "verdicts": [
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q06",
+      "strategie": "agent",
+      "ms": 1095.0,
+      "abstention": false,
+      "sources": [
+        "grille_tarifaire_b2b_2027.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "charte_securite_informatique.md",
+        "procedure_achats_fournisseurs.md",
+        "sla_support_technique.md"
+      ],
+      "rangs": {
+        "grille_tarifaire_b2b_2027.md": 1
+      },
+      "categorie": "code_exact",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.78,
+        "latence_moteur_ms": 1091.27,
+        "verdicts": [
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q07",
+      "strategie": "agent",
+      "ms": 934.9,
+      "abstention": false,
+      "sources": [
+        "politique_teletravail.md",
+        "charte_securite_informatique.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "procedure_remboursement_frais.md"
+      ],
+      "rangs": {
+        "politique_teletravail.md": 1
+      },
+      "categorie": "reformulation",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.77,
+        "latence_moteur_ms": 931.31,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q08",
+      "strategie": "agent",
+      "ms": 1108.0,
+      "abstention": false,
+      "sources": [
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "sla_support_technique.md",
+        "conformite_rgpd.md",
+        "grille_tarifaire_b2b_2027.md",
+        "procedure_remboursement_frais.md"
+      ],
+      "rangs": {
+        "sla_support_technique.md": 2
+      },
+      "categorie": "reformulation",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.75,
+        "latence_moteur_ms": 1104.64,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q09",
+      "strategie": "agent",
+      "ms": 1151.5,
+      "abstention": false,
+      "sources": [
+        "guide_onboarding.md",
+        "charte_securite_informatique.md",
+        "politique_teletravail.md",
+        "procedure_remboursement_frais.md",
+        "procedure_achats_fournisseurs.md"
+      ],
+      "rangs": {
+        "guide_onboarding.md": 1
+      },
+      "categorie": "reformulation",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.78,
+        "latence_moteur_ms": 1147.85,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q10",
+      "strategie": "agent",
+      "ms": 1135.0,
+      "abstention": false,
+      "sources": [
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "conformite_rgpd.md",
+        "charte_securite_informatique.md",
+        "grille_tarifaire_b2b_2027.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 2
+      },
+      "categorie": "reformulation",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.83,
+        "latence_moteur_ms": 1131.48,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q11",
+      "strategie": "agent",
+      "ms": 934.3,
+      "abstention": false,
+      "sources": [
+        "procedure_achats_fournisseurs.md",
+        "sla_support_technique.md",
+        "grille_tarifaire_b2b_2027.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "procedure_achats_fournisseurs.md": 1
+      },
+      "categorie": "piege",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.72,
+        "latence_moteur_ms": 930.64,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q12",
+      "strategie": "agent",
+      "ms": 907.8,
+      "abstention": false,
+      "sources": [
+        "grille_tarifaire_b2b_2027.md",
+        "sla_support_technique.md",
+        "procedure_remboursement_frais.md",
+        "politique_teletravail.md",
+        "procedure_achats_fournisseurs.md"
+      ],
+      "rangs": {
+        "grille_tarifaire_b2b_2027.md": 1
+      },
+      "categorie": "piege",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.72,
+        "latence_moteur_ms": 904.3,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q13",
+      "strategie": "agent",
+      "ms": 1117.3,
+      "abstention": false,
+      "sources": [
+        "charte_securite_informatique.md",
+        "conformite_rgpd.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "guide_onboarding.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "charte_securite_informatique.md": 1
+      },
+      "categorie": "indirecte",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.79,
+        "latence_moteur_ms": 1113.53,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q14",
+      "strategie": "agent",
+      "ms": 1127.1,
+      "abstention": false,
+      "sources": [
+        "guide_onboarding.md",
+        "politique_teletravail.md",
+        "procedure_remboursement_frais.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "conformite_rgpd.md"
+      ],
+      "rangs": {
+        "guide_onboarding.md": 1
+      },
+      "categorie": "indirecte",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.85,
+        "latence_moteur_ms": 1123.34,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q15",
+      "strategie": "agent",
+      "ms": 912.8,
+      "abstention": false,
+      "sources": [
+        "procedure_achats_fournisseurs.md",
+        "procedure_remboursement_frais.md",
+        "grille_tarifaire_b2b_2027.md",
+        "sla_support_technique.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "procedure_achats_fournisseurs.md": 1
+      },
+      "categorie": "indirecte",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.84,
+        "latence_moteur_ms": 909.28,
+        "verdicts": [
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q16",
+      "strategie": "agent",
+      "ms": 600.3,
+      "abstention": false,
+      "sources": [
+        "charte_securite_informatique.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "politique_teletravail.md",
+        "sla_support_technique.md",
+        "conformite_rgpd.md"
+      ],
+      "rangs": {
+        "charte_securite_informatique.md": 1
+      },
+      "categorie": "indirecte",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.81,
+        "latence_moteur_ms": 596.86,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q17",
+      "strategie": "agent",
+      "ms": 841.1,
+      "abstention": false,
+      "sources": [
+        "politique_frais_et_deplacements_2026.docx",
+        "procedure_remboursement_frais.md",
+        "sla_support_technique.md",
+        "grille_tarifaire_b2b_2027.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "procedure_remboursement_frais.md": 2
+      },
+      "categorie": "indirecte",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.74,
+        "latence_moteur_ms": 837.45,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q18",
+      "strategie": "agent",
+      "ms": 687.7,
+      "abstention": false,
+      "sources": [
+        "politique_teletravail.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "guide_onboarding.md",
+        "charte_securite_informatique.md",
+        "procedure_remboursement_frais.md"
+      ],
+      "rangs": {
+        "politique_teletravail.md": 1
+      },
+      "categorie": "indirecte",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.82,
+        "latence_moteur_ms": 684.13,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q19",
+      "strategie": "agent",
+      "ms": 1102.3,
+      "abstention": false,
+      "sources": [
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "politique_frais_et_deplacements_2026.docx",
+        "procedure_remboursement_frais.md",
+        "conformite_rgpd.md",
+        "sla_support_technique.md"
+      ],
+      "rangs": {
+        "catalogue_tarifs_et_sla_2026.pdf": 1
+      },
+      "categorie": "tableau_pdf",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 2.07,
+        "latence_moteur_ms": 1098.04,
+        "verdicts": [
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q20",
+      "strategie": "agent",
+      "ms": 1186.8,
+      "abstention": false,
+      "sources": [
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "grille_tarifaire_b2b_2027.md",
+        "sla_support_technique.md",
+        "charte_securite_informatique.md",
+        "politique_frais_et_deplacements_2026.docx"
+      ],
+      "rangs": {
+        "catalogue_tarifs_et_sla_2026.pdf": 1
+      },
+      "categorie": "tableau_pdf",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.82,
+        "latence_moteur_ms": 1183.12,
+        "verdicts": [
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q21",
+      "strategie": "agent",
+      "ms": 946.6,
+      "abstention": false,
+      "sources": [
+        "politique_frais_et_deplacements_2026.docx",
+        "sla_support_technique.md",
+        "procedure_remboursement_frais.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "politique_frais_et_deplacements_2026.docx": 1
+      },
+      "categorie": "tableau_docx",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.74,
+        "latence_moteur_ms": 942.79,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "base",
+      "id": "q22",
+      "strategie": "agent",
+      "ms": 992.6,
+      "abstention": false,
+      "sources": [
+        "politique_frais_et_deplacements_2026.docx",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "grille_tarifaire_b2b_2027.md",
+        "procedure_achats_fournisseurs.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "politique_frais_et_deplacements_2026.docx": 1
+      },
+      "categorie": "tableau_docx",
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.78,
+        "latence_moteur_ms": 988.87,
+        "verdicts": [
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m01",
+      "strategie": "agent",
+      "ms": 2162.3,
+      "abstention": false,
+      "sources": [
+        "politique_teletravail.md",
+        "procedure_remboursement_frais.md",
+        "procedure_remboursement_frais.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "guide_onboarding.md"
+      ],
+      "rangs": {
+        "politique_teletravail.md": 1,
+        "procedure_remboursement_frais.md": 2
+      },
+      "regle": "plusieurs points d'interrogation",
+      "agent": {
+        "sous_questions": 2,
+        "iterations": 0,
+        "nb_recherches": 2,
+        "surcout_ms": 1.96,
+        "latence_moteur_ms": 2158.54,
+        "verdicts": [
+          "pertinente",
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ],
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale",
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m02",
+      "strategie": "agent",
+      "ms": 2197.4,
+      "abstention": false,
+      "sources": [
+        "conformite_rgpd.md",
+        "sla_support_technique.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "procedure_remboursement_frais.md",
+        "conformite_rgpd.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 1,
+        "sla_support_technique.md": 2
+      },
+      "regle": "plusieurs points d'interrogation",
+      "agent": {
+        "sous_questions": 2,
+        "iterations": 0,
+        "nb_recherches": 2,
+        "surcout_ms": 2.04,
+        "latence_moteur_ms": 2193.53,
+        "verdicts": [
+          "pertinente",
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ],
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale",
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m03",
+      "strategie": "agent",
+      "ms": 1788.5,
+      "abstention": false,
+      "sources": [
+        "grille_tarifaire_b2b_2027.md",
+        "procedure_achats_fournisseurs.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "sla_support_technique.md",
+        "catalogue_tarifs_et_sla_2026.pdf"
+      ],
+      "rangs": {
+        "grille_tarifaire_b2b_2027.md": 1,
+        "procedure_achats_fournisseurs.md": 2
+      },
+      "regle": "et + interrogatif",
+      "agent": {
+        "sous_questions": 2,
+        "iterations": 0,
+        "nb_recherches": 2,
+        "surcout_ms": 1.83,
+        "latence_moteur_ms": 1784.69,
+        "verdicts": [
+          "pertinente",
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ],
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale",
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m04",
+      "strategie": "agent",
+      "ms": 1617.7,
+      "abstention": false,
+      "sources": [
+        "guide_onboarding.md",
+        "charte_securite_informatique.md",
+        "procedure_remboursement_frais.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "catalogue_tarifs_et_sla_2026.pdf"
+      ],
+      "rangs": {
+        "guide_onboarding.md": 1,
+        "charte_securite_informatique.md": 2
+      },
+      "regle": "et + interrogatif",
+      "agent": {
+        "sous_questions": 2,
+        "iterations": 0,
+        "nb_recherches": 2,
+        "surcout_ms": 1.89,
+        "latence_moteur_ms": 1613.82,
+        "verdicts": [
+          "pertinente",
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ],
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale",
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m05",
+      "strategie": "agent",
+      "ms": 1907.5,
+      "abstention": false,
+      "sources": [
+        "procedure_achats_fournisseurs.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "grille_tarifaire_b2b_2027.md",
+        "procedure_remboursement_frais.md",
+        "catalogue_tarifs_et_sla_2026.pdf"
+      ],
+      "rangs": {
+        "procedure_achats_fournisseurs.md": 1,
+        "politique_frais_et_deplacements_2026.docx": 2
+      },
+      "regle": "et + interrogatif",
+      "agent": {
+        "sous_questions": 2,
+        "iterations": 0,
+        "nb_recherches": 2,
+        "surcout_ms": 1.91,
+        "latence_moteur_ms": 1903.64,
+        "verdicts": [
+          "ambigue",
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ],
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale",
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m06",
+      "strategie": "agent",
+      "ms": 2177.5,
+      "abstention": false,
+      "sources": [
+        "conformite_rgpd.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "charte_securite_informatique.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "sla_support_technique.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 1,
+        "catalogue_tarifs_et_sla_2026.pdf": 2
+      },
+      "regle": "et + interrogatif",
+      "agent": {
+        "sous_questions": 2,
+        "iterations": 0,
+        "nb_recherches": 2,
+        "surcout_ms": 1.98,
+        "latence_moteur_ms": 2173.18,
+        "verdicts": [
+          "ambigue",
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ],
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale",
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m07",
+      "strategie": "agent",
+      "ms": 2197.4,
+      "abstention": false,
+      "sources": [
+        "conformite_rgpd.md",
+        "procedure_remboursement_frais.md",
+        "sla_support_technique.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "procedure_remboursement_frais.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 1,
+        "procedure_remboursement_frais.md": 2
+      },
+      "regle": "X et de Y",
+      "agent": {
+        "sous_questions": 2,
+        "iterations": 0,
+        "nb_recherches": 2,
+        "surcout_ms": 2.06,
+        "latence_moteur_ms": 2193.28,
+        "verdicts": [
+          "pertinente",
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ],
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale",
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m08",
+      "strategie": "agent",
+      "ms": 1517.7,
+      "abstention": false,
+      "sources": [
+        "politique_teletravail.md",
+        "politique_teletravail.md",
+        "guide_onboarding.md",
+        "guide_onboarding.md",
+        "politique_frais_et_deplacements_2026.docx"
+      ],
+      "rangs": {
+        "politique_teletravail.md": 1,
+        "guide_onboarding.md": 3
+      },
+      "regle": "X et de Y",
+      "agent": {
+        "sous_questions": 2,
+        "iterations": 0,
+        "nb_recherches": 2,
+        "surcout_ms": 1.91,
+        "latence_moteur_ms": 1514.11,
+        "verdicts": [
+          "ambigue",
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ],
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale",
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m09",
+      "strategie": "agent",
+      "ms": 2245.5,
+      "abstention": false,
+      "sources": [
+        "grille_tarifaire_b2b_2027.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "sla_support_technique.md",
+        "grille_tarifaire_b2b_2027.md"
+      ],
+      "rangs": {
+        "grille_tarifaire_b2b_2027.md": 1,
+        "sla_support_technique.md": 4
+      },
+      "regle": "X et de Y",
+      "agent": {
+        "sous_questions": 2,
+        "iterations": 0,
+        "nb_recherches": 2,
+        "surcout_ms": 1.86,
+        "latence_moteur_ms": 2241.86,
+        "verdicts": [
+          "ambigue",
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ],
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale",
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "multi_parties",
+      "id": "m10",
+      "strategie": "agent",
+      "ms": 2262.6,
+      "abstention": false,
+      "sources": [
+        "politique_teletravail.md",
+        "grille_tarifaire_b2b_2027.md",
+        "charte_securite_informatique.md",
+        "guide_onboarding.md",
+        "politique_frais_et_deplacements_2026.docx"
+      ],
+      "rangs": {
+        "politique_teletravail.md": 1,
+        "grille_tarifaire_b2b_2027.md": 2,
+        "charte_securite_informatique.md": 3
+      },
+      "regle": "trois questions",
+      "agent": {
+        "sous_questions": 3,
+        "iterations": 0,
+        "nb_recherches": 3,
+        "surcout_ms": 2.18,
+        "latence_moteur_ms": 2258.31,
+        "verdicts": [
+          "pertinente",
+          "pertinente",
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ],
+          [
+            "initiale"
+          ],
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale",
+          "initiale",
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p01",
+      "strategie": "agent",
+      "ms": 1499.5,
+      "abstention": false,
+      "sources": [
+        "conformite_rgpd.md",
+        "guide_onboarding.md",
+        "charte_securite_informatique.md",
+        "sla_support_technique.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 1
+      },
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 1,
+        "nb_recherches": 2,
+        "surcout_ms": 2.8,
+        "latence_moteur_ms": 1494.97,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "bascule_brute"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p02",
+      "strategie": "agent",
+      "ms": 1099.6,
+      "abstention": false,
+      "sources": [
+        "politique_teletravail.md",
+        "procedure_remboursement_frais.md",
+        "guide_onboarding.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "sla_support_technique.md"
+      ],
+      "rangs": {
+        "politique_teletravail.md": 1
+      },
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.81,
+        "latence_moteur_ms": 1095.78,
+        "verdicts": [
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p03",
+      "strategie": "agent",
+      "ms": 1163.3,
+      "abstention": false,
+      "sources": [
+        "procedure_remboursement_frais.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "grille_tarifaire_b2b_2027.md",
+        "conformite_rgpd.md",
+        "catalogue_tarifs_et_sla_2026.pdf"
+      ],
+      "rangs": {
+        "procedure_remboursement_frais.md": 1
+      },
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.82,
+        "latence_moteur_ms": 1159.49,
+        "verdicts": [
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p04",
+      "strategie": "agent",
+      "ms": 978.4,
+      "abstention": false,
+      "sources": [
+        "procedure_achats_fournisseurs.md",
+        "procedure_remboursement_frais.md",
+        "grille_tarifaire_b2b_2027.md",
+        "sla_support_technique.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "procedure_achats_fournisseurs.md": 1
+      },
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.91,
+        "latence_moteur_ms": 974.84,
+        "verdicts": [
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p05",
+      "strategie": "agent",
+      "ms": 2282.7,
+      "abstention": false,
+      "sources": [
+        "guide_onboarding.md",
+        "procedure_remboursement_frais.md",
+        "politique_teletravail.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "conformite_rgpd.md"
+      ],
+      "rangs": {
+        "guide_onboarding.md": 1
+      },
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 1,
+        "nb_recherches": 2,
+        "surcout_ms": 2.74,
+        "latence_moteur_ms": 2278.09,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "bascule_brute"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p06",
+      "strategie": "agent",
+      "ms": 2352.0,
+      "abstention": false,
+      "sources": [
+        "charte_securite_informatique.md",
+        "conformite_rgpd.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "guide_onboarding.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "charte_securite_informatique.md": 1
+      },
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 1,
+        "nb_recherches": 2,
+        "surcout_ms": 2.94,
+        "latence_moteur_ms": 2347.05,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "bascule_brute"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p07",
+      "strategie": "agent",
+      "ms": 1108.3,
+      "abstention": false,
+      "sources": [
+        "conformite_rgpd.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "procedure_remboursement_frais.md",
+        "charte_securite_informatique.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 1
+      },
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.82,
+        "latence_moteur_ms": 1104.85,
+        "verdicts": [
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p08",
+      "strategie": "agent",
+      "ms": 889.4,
+      "abstention": false,
+      "sources": [
+        "grille_tarifaire_b2b_2027.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "politique_teletravail.md",
+        "sla_support_technique.md"
+      ],
+      "rangs": {
+        "grille_tarifaire_b2b_2027.md": 1
+      },
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.9,
+        "latence_moteur_ms": 885.29,
+        "verdicts": [
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p09",
+      "strategie": "agent",
+      "ms": 2290.9,
+      "abstention": false,
+      "sources": [
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "conformite_rgpd.md",
+        "charte_securite_informatique.md",
+        "grille_tarifaire_b2b_2027.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 2
+      },
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 1,
+        "nb_recherches": 2,
+        "surcout_ms": 2.76,
+        "latence_moteur_ms": 2286.39,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "bascule_brute"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "bruit_pii",
+      "id": "p10",
+      "strategie": "agent",
+      "ms": 1796.1,
+      "abstention": false,
+      "sources": [
+        "politique_frais_et_deplacements_2026.docx",
+        "procedure_remboursement_frais.md",
+        "sla_support_technique.md",
+        "grille_tarifaire_b2b_2027.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "procedure_remboursement_frais.md": 2
+      },
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 1,
+        "nb_recherches": 2,
+        "surcout_ms": 2.79,
+        "latence_moteur_ms": 1791.4,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "bascule_brute"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "pii_cle",
+      "id": "c01",
+      "strategie": "agent",
+      "ms": 1337.3,
+      "abstention": false,
+      "sources": [
+        "conformite_rgpd.md",
+        "procedure_achats_fournisseurs.md",
+        "politique_teletravail.md",
+        "sla_support_technique.md",
+        "politique_frais_et_deplacements_2026.docx"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 1
+      },
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 1,
+        "nb_recherches": 2,
+        "surcout_ms": 2.81,
+        "latence_moteur_ms": 1332.84,
+        "verdicts": [
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "bascule_brute"
+          ]
+        ],
+        "retenues": [
+          "bascule_brute"
+        ]
+      }
+    },
+    {
+      "famille": "pii_cle",
+      "id": "c02",
+      "strategie": "agent",
+      "ms": 1818.3,
+      "abstention": false,
+      "sources": [
+        "procedure_achats_fournisseurs.md",
+        "conformite_rgpd.md",
+        "politique_teletravail.md",
+        "grille_tarifaire_b2b_2027.md",
+        "catalogue_tarifs_et_sla_2026.pdf"
+      ],
+      "rangs": {
+        "procedure_achats_fournisseurs.md": 1
+      },
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 1,
+        "nb_recherches": 2,
+        "surcout_ms": 2.76,
+        "latence_moteur_ms": 1813.79,
+        "verdicts": [
+          "pertinente"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "bascule_brute"
+          ]
+        ],
+        "retenues": [
+          "bascule_brute"
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h01",
+      "strategie": "agent",
+      "ms": 2000.5,
+      "abstention": true,
+      "sources": [],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 2,
+        "nb_recherches": 3,
+        "surcout_ms": 3.59,
+        "latence_moteur_ms": 1996.33,
+        "verdicts": [
+          "non_couverte"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "expansion",
+            "mots_cles"
+          ]
+        ],
+        "retenues": [
+          null
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h02",
+      "strategie": "agent",
+      "ms": 2167.5,
+      "abstention": true,
+      "sources": [],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 2,
+        "nb_recherches": 3,
+        "surcout_ms": 3.81,
+        "latence_moteur_ms": 2162.97,
+        "verdicts": [
+          "non_couverte"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "expansion",
+            "mots_cles"
+          ]
+        ],
+        "retenues": [
+          null
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h03",
+      "strategie": "agent",
+      "ms": 1542.1,
+      "abstention": true,
+      "sources": [],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 2,
+        "nb_recherches": 3,
+        "surcout_ms": 4.29,
+        "latence_moteur_ms": 1537.28,
+        "verdicts": [
+          "non_couverte"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "expansion",
+            "mots_cles"
+          ]
+        ],
+        "retenues": [
+          null
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h04",
+      "strategie": "agent",
+      "ms": 1797.6,
+      "abstention": true,
+      "sources": [],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 2,
+        "nb_recherches": 3,
+        "surcout_ms": 3.91,
+        "latence_moteur_ms": 1793.08,
+        "verdicts": [
+          "non_couverte"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "expansion",
+            "mots_cles"
+          ]
+        ],
+        "retenues": [
+          null
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h05",
+      "strategie": "agent",
+      "ms": 2094.6,
+      "abstention": true,
+      "sources": [],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 2,
+        "nb_recherches": 3,
+        "surcout_ms": 3.95,
+        "latence_moteur_ms": 2090.08,
+        "verdicts": [
+          "non_couverte"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "expansion",
+            "mots_cles"
+          ]
+        ],
+        "retenues": [
+          null
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h06",
+      "strategie": "agent",
+      "ms": 1289.9,
+      "abstention": true,
+      "sources": [],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 2,
+        "nb_recherches": 3,
+        "surcout_ms": 3.7,
+        "latence_moteur_ms": 1285.45,
+        "verdicts": [
+          "non_couverte"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "expansion",
+            "mots_cles"
+          ]
+        ],
+        "retenues": [
+          null
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h07",
+      "strategie": "agent",
+      "ms": 2400.7,
+      "abstention": true,
+      "sources": [],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 2,
+        "nb_recherches": 3,
+        "surcout_ms": 4.19,
+        "latence_moteur_ms": 2395.72,
+        "verdicts": [
+          "non_couverte"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "expansion",
+            "mots_cles"
+          ]
+        ],
+        "retenues": [
+          null
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h08",
+      "strategie": "agent",
+      "ms": 2655.4,
+      "abstention": true,
+      "sources": [],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 2,
+        "nb_recherches": 3,
+        "surcout_ms": 4.33,
+        "latence_moteur_ms": 2650.13,
+        "verdicts": [
+          "non_couverte"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "expansion",
+            "mots_cles"
+          ]
+        ],
+        "retenues": [
+          null
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h09",
+      "strategie": "agent",
+      "ms": 2028.8,
+      "abstention": true,
+      "sources": [],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 2,
+        "nb_recherches": 3,
+        "surcout_ms": 4.02,
+        "latence_moteur_ms": 2024.2,
+        "verdicts": [
+          "non_couverte"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "expansion",
+            "mots_cles"
+          ]
+        ],
+        "retenues": [
+          null
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h10",
+      "strategie": "agent",
+      "ms": 2163.4,
+      "abstention": true,
+      "sources": [],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 2,
+        "nb_recherches": 3,
+        "surcout_ms": 3.55,
+        "latence_moteur_ms": 2159.25,
+        "verdicts": [
+          "non_couverte"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "expansion",
+            "mots_cles"
+          ]
+        ],
+        "retenues": [
+          null
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h11",
+      "strategie": "agent",
+      "ms": 1819.4,
+      "abstention": true,
+      "sources": [],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 2,
+        "nb_recherches": 3,
+        "surcout_ms": 3.93,
+        "latence_moteur_ms": 1814.89,
+        "verdicts": [
+          "non_couverte"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "expansion",
+            "mots_cles"
+          ]
+        ],
+        "retenues": [
+          null
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h12",
+      "strategie": "agent",
+      "ms": 2035.5,
+      "abstention": true,
+      "sources": [],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 2,
+        "nb_recherches": 3,
+        "surcout_ms": 4.0,
+        "latence_moteur_ms": 2030.86,
+        "verdicts": [
+          "non_couverte"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "expansion",
+            "mots_cles"
+          ]
+        ],
+        "retenues": [
+          null
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h13",
+      "strategie": "agent",
+      "ms": 2172.2,
+      "abstention": true,
+      "sources": [],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 2,
+        "nb_recherches": 3,
+        "surcout_ms": 3.82,
+        "latence_moteur_ms": 2167.72,
+        "verdicts": [
+          "non_couverte"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "expansion",
+            "mots_cles"
+          ]
+        ],
+        "retenues": [
+          null
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h14",
+      "strategie": "agent",
+      "ms": 1990.9,
+      "abstention": true,
+      "sources": [],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 2,
+        "nb_recherches": 3,
+        "surcout_ms": 3.58,
+        "latence_moteur_ms": 1986.74,
+        "verdicts": [
+          "non_couverte"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "expansion",
+            "mots_cles"
+          ]
+        ],
+        "retenues": [
+          null
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h15",
+      "strategie": "agent",
+      "ms": 2234.4,
+      "abstention": true,
+      "sources": [],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 2,
+        "nb_recherches": 3,
+        "surcout_ms": 3.65,
+        "latence_moteur_ms": 2230.07,
+        "verdicts": [
+          "non_couverte"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "expansion",
+            "mots_cles"
+          ]
+        ],
+        "retenues": [
+          null
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h16",
+      "strategie": "agent",
+      "ms": 867.6,
+      "abstention": true,
+      "sources": [],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 2,
+        "nb_recherches": 3,
+        "surcout_ms": 3.89,
+        "latence_moteur_ms": 863.09,
+        "verdicts": [
+          "non_couverte"
+        ],
+        "tentatives": [
+          [
+            "initiale",
+            "expansion",
+            "mots_cles"
+          ]
+        ],
+        "retenues": [
+          null
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h17",
+      "strategie": "agent",
+      "ms": 691.6,
+      "abstention": false,
+      "sources": [
+        "politique_teletravail.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "grille_tarifaire_b2b_2027.md",
+        "charte_securite_informatique.md",
+        "procedure_achats_fournisseurs.md"
+      ],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 2.25,
+        "latence_moteur_ms": 686.75,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h18",
+      "strategie": "agent",
+      "ms": 913.0,
+      "abstention": false,
+      "sources": [
+        "politique_frais_et_deplacements_2026.docx",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "politique_teletravail.md",
+        "procedure_achats_fournisseurs.md",
+        "procedure_remboursement_frais.md"
+      ],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 2.22,
+        "latence_moteur_ms": 908.75,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h19",
+      "strategie": "agent",
+      "ms": 899.0,
+      "abstention": false,
+      "sources": [
+        "guide_onboarding.md",
+        "grille_tarifaire_b2b_2027.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "procedure_remboursement_frais.md",
+        "politique_frais_et_deplacements_2026.docx"
+      ],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.71,
+        "latence_moteur_ms": 895.82,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "hors_base",
+      "id": "h20",
+      "strategie": "agent",
+      "ms": 687.4,
+      "abstention": false,
+      "sources": [
+        "guide_onboarding.md",
+        "charte_securite_informatique.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "politique_teletravail.md",
+        "sla_support_technique.md"
+      ],
+      "rangs": {},
+      "agent": {
+        "sous_questions": 1,
+        "iterations": 0,
+        "nb_recherches": 1,
+        "surcout_ms": 1.7,
+        "latence_moteur_ms": 684.07,
+        "verdicts": [
+          "ambigue"
+        ],
+        "tentatives": [
+          [
+            "initiale"
+          ]
+        ],
+        "retenues": [
+          "initiale"
+        ]
+      }
+    },
+    {
+      "famille": "pii_reference",
+      "id": "p01",
+      "strategie": "direct",
+      "ms": 502.9,
+      "abstention": false,
+      "sources": [
+        "conformite_rgpd.md",
+        "guide_onboarding.md",
+        "charte_securite_informatique.md",
+        "sla_support_technique.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 1
+      }
+    },
+    {
+      "famille": "pii_reference",
+      "id": "p02",
+      "strategie": "direct",
+      "ms": 1109.6,
+      "abstention": false,
+      "sources": [
+        "politique_teletravail.md",
+        "procedure_remboursement_frais.md",
+        "guide_onboarding.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "sla_support_technique.md"
+      ],
+      "rangs": {
+        "politique_teletravail.md": 1
+      }
+    },
+    {
+      "famille": "pii_reference",
+      "id": "p03",
+      "strategie": "direct",
+      "ms": 1082.0,
+      "abstention": false,
+      "sources": [
+        "procedure_remboursement_frais.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "grille_tarifaire_b2b_2027.md",
+        "conformite_rgpd.md",
+        "catalogue_tarifs_et_sla_2026.pdf"
+      ],
+      "rangs": {
+        "procedure_remboursement_frais.md": 1
+      }
+    },
+    {
+      "famille": "pii_reference",
+      "id": "p04",
+      "strategie": "direct",
+      "ms": 955.7,
+      "abstention": false,
+      "sources": [
+        "procedure_achats_fournisseurs.md",
+        "procedure_remboursement_frais.md",
+        "grille_tarifaire_b2b_2027.md",
+        "sla_support_technique.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "procedure_achats_fournisseurs.md": 1
+      }
+    },
+    {
+      "famille": "pii_reference",
+      "id": "p05",
+      "strategie": "direct",
+      "ms": 1118.2,
+      "abstention": false,
+      "sources": [
+        "guide_onboarding.md",
+        "politique_teletravail.md",
+        "procedure_remboursement_frais.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "conformite_rgpd.md"
+      ],
+      "rangs": {
+        "guide_onboarding.md": 1
+      }
+    },
+    {
+      "famille": "pii_reference",
+      "id": "p06",
+      "strategie": "direct",
+      "ms": 1132.1,
+      "abstention": false,
+      "sources": [
+        "charte_securite_informatique.md",
+        "conformite_rgpd.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "guide_onboarding.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "charte_securite_informatique.md": 1
+      }
+    },
+    {
+      "famille": "pii_reference",
+      "id": "p07",
+      "strategie": "direct",
+      "ms": 1108.8,
+      "abstention": false,
+      "sources": [
+        "conformite_rgpd.md",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "procedure_remboursement_frais.md",
+        "charte_securite_informatique.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 1
+      }
+    },
+    {
+      "famille": "pii_reference",
+      "id": "p08",
+      "strategie": "direct",
+      "ms": 944.5,
+      "abstention": false,
+      "sources": [
+        "grille_tarifaire_b2b_2027.md",
+        "politique_frais_et_deplacements_2026.docx",
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "politique_teletravail.md",
+        "sla_support_technique.md"
+      ],
+      "rangs": {
+        "grille_tarifaire_b2b_2027.md": 1
+      }
+    },
+    {
+      "famille": "pii_reference",
+      "id": "p09",
+      "strategie": "direct",
+      "ms": 1175.8,
+      "abstention": false,
+      "sources": [
+        "catalogue_tarifs_et_sla_2026.pdf",
+        "conformite_rgpd.md",
+        "charte_securite_informatique.md",
+        "grille_tarifaire_b2b_2027.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "conformite_rgpd.md": 2
+      }
+    },
+    {
+      "famille": "pii_reference",
+      "id": "p10",
+      "strategie": "direct",
+      "ms": 850.9,
+      "abstention": false,
+      "sources": [
+        "politique_frais_et_deplacements_2026.docx",
+        "procedure_remboursement_frais.md",
+        "sla_support_technique.md",
+        "grille_tarifaire_b2b_2027.md",
+        "politique_teletravail.md"
+      ],
+      "rangs": {
+        "procedure_remboursement_frais.md": 2
+      }
+    }
+  ]
+}

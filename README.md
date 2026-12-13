@@ -6,6 +6,8 @@
 
 **Étape 14, garde-fous de production :** une question déjà posée, même reformulée, est servie par un **cache sémantique** en ≈ 4 ms au lieu de ≈ 1,2 s ; une question hors périmètre reçoit un **refus explicite** (« Aucune source fiable trouvée dans la base documentaire ») au lieu d'un passage hors sujet : 16 questions hors base refusées sur 20, **aucune** des 22 questions légitimes refusée ; chaque requête est **tracée** (`trace_id`, temps par étage) et agrégée sur `GET /metrics`. [Détails](#étape-14--cache-sémantique-abstention-contrôlée-et-observabilité).
 
+**Étape 16, agent cyclique Self-RAG (LangGraph, 100 % local, sans LLM) :** avec `"strategie": "agent"`, une question à plusieurs volets est découpée et chaque partie cherchée à part. Résultat : toutes les sources attendues sont dans le Top 5 pour **10 questions multi-parties sur 10**, contre 8 en recherche directe. Les données personnelles sont retirées de la requête de recherche : le Hit@1 passe de 70 % à **80 %**, soit le score de la même question sans elles. Une partie sans source fiable est reformulée, en deux tours au plus, puis nommée dans la réponse. Le jeu de base reste **strictement identique** (22 Top 5 inchangés sur 22). L'orchestration coûte **≈ 2 ms** (P50) hors moteur. Une validation humaine optionnelle met en pause les réponses en zone grise (`interrupt()` de LangGraph). [Détails](#étape-16--agent-cyclique-self-rag-langgraph).
+
 [English summary](#english-summary)
 
 ---
@@ -21,6 +23,7 @@ Chaque version ajoute une étape du projet. Les chiffres ne se comparent qu'à *
 | **v1.2** PDF et Word, tableaux | Extraction PDF (pymupdf4llm) et Word (python-docx), tableaux à en-tête répété, pages citées ; ajout de 4 questions sur des cellules de tableaux | 22 | 86,4 % | 100 % | 0,932 | ≈ 1 053 ms |
 | **v1.3** cache, traces, abstention | Cache sémantique (cosinus ≥ 0,94, 24 h, mêmes chiffres et codes), traces JSONL par requête, `GET /metrics`, abstention « Aucune source fiable » | 22 | 86,4 % | 100 % | 0,932 | ≈ 1 060 ms (miss) ; ≈ 4 ms (hit) |
 | **v1.4** garde-fous, RGPD, contrats | Anti-injection de prompt à l'indexation et à la sortie, masquage des données personnelles (traces, cache haché, extraits en option), contrats Pydantic v2 en entrée et en sortie (`outputSchema` MCP) | 22 | 86,4 % | 100 % | 0,932 | + 1,7 ms de garde-fous en sortie |
+| **v1.5** agent Self-RAG LangGraph, 100 % local | Stratégie `agent` (LangGraph) : découpe des questions à plusieurs volets, données personnelles retirées de la recherche, critique déterministe par le Cross-Encoder, reformulation bornée à 2 tours, validation humaine optionnelle ; contrat 1.1 rétrocompatible ; `direct` reste la stratégie par défaut | 22 (+ 42 pour l'agent) | 86,4 % | 100 % | 0,932 | + ≈ 2 ms d'orchestration (P50) ; ≈ 1 s par recherche supplémentaire |
 
 Ce que v1.3 change, et ce qu'elle ne change pas :
 - **Recherche inchangée** : les scores de la v1.3 sont ceux de la v1.2. Le cache et l'abstention ne touchent pas au classement.
@@ -29,7 +32,9 @@ Ce que v1.3 change, et ce qu'elle ne change pas :
 
 Ce que v1.4 change : le classement est identique (mêmes scores qu'en v1.3) ; 20/20 attaques détectées, 0/18 fausses alertes, 0/10 document de démonstration signalé à tort ; aucune donnée personnelle en clair dans les traces ni dans le cache (mesures dans `benchmark_securite.json`).
 
-Le détail de chaque étape est dans les sections « Résultats du benchmark », « Étape 14 » et « Garde-fous Sécurité, Conformité RGPD & Limites connues » ci-dessous.
+Ce que v1.5 change : sans `strategie`, rien ne change (recherche directe, LangGraph n'est même pas chargé). Avec `"strategie": "agent"`, les 22 questions de base donnent exactement le même Top 5. L'agent gagne là où la recherche directe échoue : les questions à plusieurs volets et les questions encombrées de données personnelles. Chaque recherche supplémentaire coûte ≈ 1 s sur CPU (mesures dans `benchmark_agent.json` et `benchmark_self_rag.json`).
+
+Le détail de chaque étape est dans les sections « Résultats du benchmark », « Étape 14 », « Garde-fous Sécurité, Conformité RGPD & Limites connues » et « Étape 16 » ci-dessous.
 
 ## Le problème
 
@@ -92,8 +97,10 @@ flowchart LR
 | `reranker.py` | Cross-Encoder multilingue `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, export ONNX quantifié int8 (≈ 118 Mo, **sans PyTorch**), téléchargé une fois et mis en cache. |
 | `serveur_mcp.py` | Serveur MCP (stdio) : outils `chercher_documents` (avec `abstention: true` quand la base ne contient pas la réponse) et `lister_documents`. |
 | `api_http.py` | API HTTP en bibliothèque standard (`GET /sante`, `POST /chercher` ou `/search`, `GET /metrics`, en-tête `X-Trace-Id`), jeton Bearer optionnel comparé en temps constant. |
-| `eval_rag.py` | Benchmark automatisé, par catégorie de question ; `comparatif` mesure l'avant / après (chunking × reranker) ; code de sortie 1 sous un seuil de Hit@3 (garde-fou CI). |
+| `agent_self_rag.py` | Étape 16 : agent cyclique LangGraph (`strategie="agent"`). Il découpe la question, retire les données personnelles de la recherche, cherche chaque partie, la critique de façon déterministe, reformule au plus deux fois, puis fusionne les résultats. Validation humaine optionnelle (`interrupt()`, état en mémoire). |
+| `eval_rag.py` | Benchmark automatisé, par catégorie de question ; `comparatif` mesure l'avant / après (chunking × reranker) ; `--strategie agent` compare la recherche directe et l'agent (`eval_agent.json` → `benchmark_agent.json`) ; code de sortie 1 sous un seuil de Hit@3 (garde-fou CI). |
 | `test_garde_fous.py` | Tests de l'étape 14 (abstention, cache, verrou sur les codes, filtres, invalidation) et mesures → `benchmark_garde_fous.json`. |
+| `test_self_rag.py` | Tests de l'étape 16 (23 tests : découpe, nettoyage, critique, boucle bornée, parité avec le mode direct, validation humaine, contrat 1.1, absence d'appel réseau, surcoût) → `benchmark_self_rag.json`. |
 | `n8n/workflow_recherche_rag.json` | Workflow n8n importable : webhook → recherche → mise en forme avec sources → réponse. |
 | `data_demo/`, `eval_dataset.json` | 10 documents d'une PME **fictive** (8 Markdown, 1 PDF de 3 pages, 1 Word) et 22 questions calibrées. |
 | `generer_documents_demo.py` | Régénère le PDF (reportlab, en-têtes / pieds de page volontairement répétés) et le Word de démonstration (`pip install -r requirements-dev.txt`). |
@@ -357,7 +364,7 @@ Les trois briques ajoutent une ligne `{"type": "securite"}` aux traces, reliée 
 ### Contrats de sortie structurés (`contrats.py`, Pydantic v2)
 
 - `RequeteRecherche` : question de 1 à 2 000 caractères, `nombre` ramené entre 1 et 20, `mode` parmi `hybride | semantique | mots`, `masquer_pii` facultatif.
-- `ReponseRAG` (`version_contrat: "1.0"`, champs inconnus refusés) : `trace_id` de 32 caractères hexadécimaux, latences positives, confiance entre 0 et 1, règle de cohérence (une abstention n'a ni résultat ni absence de message ; une requête bloquée est une abstention).
+- `ReponseRAG` (`version_contrat: "1.0"`, `"1.1"` depuis l'étape 16 ; champs inconnus refusés) : `trace_id` de 32 caractères hexadécimaux, latences positives, confiance entre 0 et 1, règle de cohérence (une abstention n'a ni résultat ni absence de message ; une requête bloquée est une abstention).
 - `SourceDocument` : source, format, section, page, extrait, enfant, scores et rangs, `alerte_injection`.
 - `AlerteSecurite` : non modifiable une fois créée.
 
@@ -405,7 +412,145 @@ et sur la question de l'adresse du DPO, l'extrait renvoyé se termine par « Le 
 - **Empreintes** : une empreinte salée de 64 bits résiste aux tables précalculées, pas à une force brute menée par quelqu'un qui détient la base **et** son sel (stockés ensemble). Un sel conservé hors de la base (secret Docker) serait l'étape suivante.
 - **Documents** : le masquage s'applique aux traces, au cache et, en option, aux extraits renvoyés ; les documents eux-mêmes restent indexés tels quels dans ChromaDB.
 - **Surcoût** : mesuré sur un seul poste (CPU de développement) ; il dépend de la longueur des sections renvoyées.
-- **Données personnelles dans la question** : la recherche porte sur la question telle qu'elle est tapée. Un e-mail, un téléphone et un IBAN ajoutés à « Qui contacter pour exercer mes droits RGPD ? » font passer `conformite_rgpd.md` de la 1re à la 2e place (score du Cross-Encoder de −1,99 à −6,17). Chercher sur la question masquée corrigerait ce bruit, mais empêcherait de retrouver un numéro réellement présent dans les documents (standard du support, par exemple) : choix à trancher selon le corpus.
+- **Données personnelles dans la question** : la recherche porte sur la question telle qu'elle est tapée. Un e-mail, un téléphone et un IBAN ajoutés à « Qui contacter pour exercer mes droits RGPD ? » font passer `conformite_rgpd.md` de la 1re à la 2e place (score du Cross-Encoder de −1,99 à −6,17). Chercher sur la question masquée corrigerait ce bruit, mais empêcherait de retrouver un numéro réellement présent dans les documents (standard du support, par exemple) : choix à trancher selon le corpus. **Traité à l'étape 16** : la stratégie `agent` cherche d'abord sur la question nettoyée, puis bascule sur la question brute si la réponse reste incertaine. `conformite_rgpd.md` revient en 1re place, et une adresse qui est la clé de la question est toujours retrouvée.
+
+## Étape 16 : agent cyclique Self-RAG (LangGraph)
+
+Une seule recherche bute sur deux cas mesurés. Le premier : une question à **plusieurs volets** (« Quel est le prix de l'offre PRO-27 et combien de devis faut-il pour un achat de 12 000 euros ? ») attend deux documents, et le Top 5 n'en contient parfois qu'un. Le second : des **données personnelles** collées à la question brouillent le classement (limite connue de l'étape 15). La cause se lit dans le code. `mots()` garde chaque chiffre, si bien qu'un téléphone devient cinq mots-clés BM25. Masquer ne suffit pas : le jeton `[EMAIL]` deviendrait le mot-clé « email ».
+
+`agent_self_rag.py` est un **graphe d'états LangGraph** branché entre les contrôles d'entrée et de sortie de l'étape 15. Il est déterministe, n'appelle aucun LLM et ne fait aucun appel réseau. Il n'est chargé que pour `"strategie": "agent"` ; la stratégie par défaut reste `direct`, soit le comportement de la v1.4.
+
+```mermaid
+flowchart TD
+    Q[Question] --> CTL[Contrôles d'entrée étape 15<br/>anti-injection, blocage éventuel]
+    CTL --> P[preparer_requete<br/>découpe en 1 à 3 parties<br/>données personnelles retirées de la recherche]
+    P --> R[rechercher<br/>chercher_avec_garde_fous par partie<br/>cache, 2 étages, abstention, trace_parent]
+    R --> E[auto_evaluer<br/>critique déterministe de chaque partie<br/>pertinente, ambigue ou non_couverte]
+    E -->|partie à sauver, 2 tours au plus| F[reformuler_requete<br/>tour 1 : expansion sigles + TF × IDF<br/>tour 2 : question brute ou mots-clés]
+    F --> R
+    E -->|validation demandée et zone grise| H[validation_humaine<br/>interrupt, POST /agent/reprendre]
+    H -->|valider| FIN
+    H -->|rejeter| ABS
+    E -->|au moins une partie couverte| FIN[finaliser<br/>fusion par alternance des rangs<br/>doublons retirés]
+    E -->|aucune partie couverte| ABS[abstention<br/>Aucune source fiable]
+    FIN --> S[Contrôles de sortie étape 15<br/>neutralisation, masquage, ReponseRAG 1.1]
+    ABS --> S
+```
+
+| Nœud | Ce qu'il fait |
+|---|---|
+| `preparer_requete` | **Découpe prudente**, trois règles : plusieurs `?` ou un `;` ; « et / ainsi que / puis » suivi d'un mot interrogatif ; « les règles de X et de Y » après un nom de relation (règles, délais, conditions…). Une question n'est jamais découpée si elle contient des guillemets, si elle compte plus de 3 parties, si une partie n'est pas elle-même une question (« J'ai oublié mon ordinateur ; qui prévenir ? » garderait sinon un contexte orphelin), ou s'il reste moins de deux mots pleins dans une partie (« Et le délai ? »). Aucune des 22 questions de base n'est découpée. **Nettoyage** : chaque donnée personnelle repérée par les validateurs de l'étape 15 (clé IBAN, clé NIR, adresse IP) est retirée avec son étiquette (« mon IBAN est … », « joignable au … »). Les identifiants métier restent : `PRO-27`, `FAC-2026-0042`, SIRET, montants, dates. |
+| `rechercher` | `chercher_avec_garde_fous` pour chaque partie à traiter : même cache, même abstention, même trace, reliée à celle de l'agent par `trace_parent`. |
+| `auto_evaluer` | La critique suit le seuil de l'abstention : aucun nouveau réglage. Une recherche sur la question posée est **pertinente** si la confiance du Cross-Encoder atteint 0,5, **ambiguë** en dessous, et **non couverte** en cas d'abstention. Une requête fabriquée (expansion, mots-clés) ne compte que si sa confiance **mesurée sur la question d'origine** atteint 0,5. Sa similarité ne compte pas : enrichie de mots tirés des passages, elle s'en rapproche mécaniquement, et une question hors base passerait. |
+| `reformuler_requete` | Tour 1 (partie non couverte) : **expansion** par sigles (RH, RGPD, DPO…), puis 3 termes rares (TF × IDF de BM25) tirés des 3 premiers passages de l'étage 1, en ignorant les passages signalés comme injection. Tour 2 : **bascule sur la question brute** si des données personnelles ont été retirées (la donnée était peut-être la clé : `dpo@haliotis.example`) ; elle n'est retenue que si le Cross-Encoder la juge meilleure. Sinon, **mots-clés seuls** en mode BM25. Les requêtes fabriquées sont reclassées sur la question d'origine (`question_reranker`) et ne passent jamais par le cache. |
+| `validation_humaine` | Option `"validation_humaine": true` : en zone grise (partie ambiguë ou non couverte), `interrupt()` met le graphe en pause. La réponse propose ses sources avec `agent.statut = "en_attente_validation"` et un `thread_id`. `POST /agent/reprendre` reprend le graphe avec `Command(resume=…)`. |
+| `finaliser` | Fusion par alternance des rangs : le meilleur passage de chaque partie passe en tête. Les doublons sont retirés. `message` nomme les parties restées sans source (« Sans source fiable pour : « Quelle est la recette de la tarte tatin ? » »). |
+
+Garanties vérifiées par les tests :
+- **Parité** : une question sans donnée personnelle ni découpe produit exactement l'appel du mode direct, avec la même requête et la même clé de cache. Résultat : 22 Top 5 identiques sur 22.
+- **Boucle bornée** : deux tours au plus (`ITERATIONS_MAX = 2`), plus une limite de récursion du graphe.
+- **Contrôles communs** : une question bloquée n'entre pas dans le graphe ; la sortie passe par les mêmes contrôles et le même contrat que le mode direct.
+- **Données personnelles** : la question brute ne sort jamais de la mémoire. Les sous-questions exposées sont nettoyées, puis masquées. Les traces ne gardent que l'empreinte et le nombre de données retirées par type.
+- **Hors ligne** : `LANGSMITH_TRACING=false` par défaut. Un test coupe les sockets et fait tourner l'agent complet (vrai moteur, boucle de reformulation) : aucune tentative de connexion.
+
+Exemple réel (question de l'étape 15, `"masquer_pii": true`, extrait) :
+
+```json
+{"version_contrat": "1.1", "question": "Je suis [EMAIL], [TEL], IBAN [IBAN] : qui contacter pour exercer mes droits RGPD ?",
+ "strategie": "agent", "abstention": false,
+ "agent": {"statut": "terminee", "iterations": 1,
+           "sous_questions": [{"texte": "Qui contacter pour exercer mes droits RGPD ?", "verdict": "ambigue",
+                               "confiance": 0.1198, "tentatives": ["initiale", "bascule_brute"], "retenue": "initiale",
+                               "sources": ["conformite_rgpd.md", "guide_onboarding.md", "charte_securite_informatique.md"]}],
+           "pii_retirees_recherche": {"email": 1, "iban": 1, "telephone": 1},
+           "nb_recherches": 2, "latence_moteur_ms": 1514.78, "surcout_ms": 3.38}}
+```
+
+La question nettoyée remet `conformite_rgpd.md` en tête. La bascule sur la question brute est tentée parce que la confiance reste faible (0,12). Elle n'est pas retenue, car le Cross-Encoder la juge moins bonne.
+
+### Mesures (`python eval_rag.py --strategie agent`, résultats dans `benchmark_agent.json`)
+
+Mode hybride, reranker, Top 5, cache coupé, mêmes questions pour les deux stratégies. Le jeu `eval_agent.json` est construit à partir des 22 questions de base (mêmes faits, mêmes documents attendus) : 10 questions à plusieurs volets (21 parties), 10 questions avec données personnelles (chacune accompagnée de sa version propre, qui sert de référence), 2 questions dont l'adresse e-mail est la clé, et les 20 questions hors base de l'étape 14.
+
+| Famille | Mesure | Direct (v1.4) | Agent |
+|---|---|---:|---:|
+| Jeu de base (22) | Hit@1 / Hit@3 / MRR | 86,4 % / 100 % / 0,932 | 86,4 % / 100 % / 0,932 |
+| | Top 5 identique au direct ; questions découpées | — | 22 / 22 ; 0 / 22 |
+| | Questions légitimes refusées | 0 / 22 | 0 / 22 |
+| | Latence P50 / P95 | 1 055 / 1 139 ms | 1 068 / 1 152 ms |
+| Plusieurs volets (10, 21 parties) | Toutes les sources dans le Top 5 | 80 % | **100 %** |
+| | Recall@5 des sources attendues | 85,7 % | **100 %** |
+| | Hit@3 par partie | 85,7 % | **95,2 %** |
+| | Découpage au bon nombre de parties | — | 100 % |
+| | Latence P50 / P95 | 989 / 1 179 ms | 2 162 / 2 263 ms |
+| Données personnelles (10) | Hit@1 / Hit@3 / MRR | 70 % / 90 % / 0,80 | **80 % / 100 % / 0,90** |
+| | Référence : même question sans elles (direct) | 80 % / 100 % / 0,90 | |
+| | Latence P50 / P95 | 1 033 / 1 226 ms | 1 163 / 2 352 ms |
+| Donnée personnelle qui est la clé (2) | Hit@1 / Hit@3 | 100 % / 100 % | 100 % / 100 % |
+| Hors base (20) | Questions refusées | 16 / 20 | 16 / 20 |
+| | Latence P50 / P95 | 918 / 1 086 ms | 1 991 / 2 401 ms |
+
+| Agent (64 réponses, 75 parties) | Résultat |
+|---|---|
+| Tours de reformulation (0 / 1 / 2) | 41 / 7 / 16 ; 1,78 recherche par question |
+| Tentatives | 75 initiales, 16 expansions, 16 mots-clés, 7 bascules sur la question brute |
+| Parties sauvées par une reformulation | 2 (les 2 questions dont l'adresse est la clé, par la bascule) |
+| Surcoût hors moteur, vrai moteur | P50 1,9 ms, P95 4,0 ms, max 4,3 ms |
+| Surcoût hors moteur, faux moteur instantané (`test_self_rag.py`, 400 réponses) | de bout en bout P50 2,8 ms, P95 3,9 ms |
+| Valeurs personnelles en clair dans les traces et les blocs `agent` | 0 (13 valeurs contrôlées, 257 lignes de trace) |
+
+Ce que disent ces chiffres :
+- **Gains** : ils portent sur les deux familles où la recherche directe échoue. Les questions à plusieurs volets passent de 2 sources manquantes sur 10 à aucune. Les questions avec données personnelles rejoignent la question propre : les 2 sources classées 2e restantes (p09, p10) le sont aussi sans donnée personnelle, et relèvent donc du moteur.
+- **Coût** : chaque recherche supplémentaire coûte ≈ 1 s sur CPU (Cross-Encoder). Une question à deux volets prend ≈ 2,2 s. Une question hors base refusée prend ≈ 2 s, car l'agent tente l'expansion puis les mots-clés avant de refuser. Aucune des 16 n'a été « sauvée » à tort.
+- **Ce qui ne sert pas encore** : sur ce jeu, l'expansion et les mots-clés n'ont sauvé aucune partie. Leur seul effet mesuré est la seconde de plus avant un refus. La bascule, elle, a été tentée 5 fois pour rien (question nettoyée restée ambiguë, question brute moins bonne), mais elle a gagné les 2 questions dont l'adresse est la clé.
+
+**Tests** (`python test_self_rag.py`, 23 tests) : découpe et non-découpe (dont les 22 questions de base), nettoyage, table de critique, expansion, fusion, parité avec le mode direct, boucle bornée, réponse partielle, question bloquée, contrat 1.1, validation humaine (pause, valider, rejeter, décision non rejouable, expiration, nombre borné), compteurs d'observabilité, absence de données personnelles, surcoût < 15 ms, absence d'appel réseau, et intégration avec la base, l'API HTTP et le serveur MCP. Non-régression : `test_securite.py` 19/19, `test_garde_fous.py` 6/6 et `eval_rag.py` (Hit@3 100 %). Le passage au contrat 1.1 n'a demandé que deux mises à jour dans `test_securite.py` : la chaîne de version et les deux nouveaux champs de `RequeteRecherche`.
+
+### Validation humaine (HITL)
+
+```bash
+curl -s http://localhost:8000/chercher -H "Content-Type: application/json" \
+  -d '{"question": "Qui contacter pour exercer mes droits RGPD ?", "strategie": "agent", "validation_humaine": true}'
+# zone grise : "agent": {"statut": "en_attente_validation", "thread_id": "<32 caractères hexadécimaux>", ...}
+curl -s http://localhost:8000/agent/reprendre -H "Content-Type: application/json" \
+  -d '{"thread_id": "<thread_id>", "decision": "valider"}'      # ou "rejeter" : abstention
+```
+
+- **État en mémoire seulement** (`InMemorySaver`, jamais sur disque) : il contient la question brute. Il expire après `AGENT_VALIDATION_TTL_S` (15 min). Au plus 100 réponses restent en attente ; au-delà, les plus anciennes sont oubliées.
+- **Une décision par réponse** : `thread_id` aléatoire de 128 bits. Une deuxième décision, une réponse expirée ou un identifiant inconnu reçoivent un 404 ; un corps invalide reçoit un 400 avec le champ en cause, sans la valeur reçue.
+- **Traces** : ligne `agent_reprise` reliée à la réponse d'origine par `trace_parent`. La validation n'est pas exposée par le serveur MCP : le client MCP est déjà un humain avec Claude.
+
+### Contrat 1.1, observabilité, réglages
+
+- **Contrat 1.1**, ajouts rétrocompatibles :
+  - `RequeteRecherche` gagne `strategie` (`direct` | `agent`) et `validation_humaine`.
+  - `ReponseRAG` gagne `strategie` (`direct` par défaut) et `agent`, soit `DeroulementAgent` : statut, `thread_id`, tours, sous-questions avec verdict, confiance, tentatives, tentative retenue et sources, données retirées de la recherche, nombre de recherches, temps moteur, surcoût.
+  - Nouveau modèle `RequeteReprise`.
+  - Règles de cohérence : pas de bloc `agent` en stratégie directe ; une réponse en attente n'est pas une abstention ; `thread_id` présent si, et seulement si, la réponse attend une validation.
+- **Traces** :
+  - `{"type": "agent"}` : une par question.
+  - `{"type": "sous_recherche"}` : une par recherche interne, avec `trace_parent`, non comptée comme requête.
+  - `{"type": "agent_reprise"}` : une par décision humaine.
+  - `GET /metrics` gagne un bloc `agent` : requêtes, sous-recherches, recherches reformulées, validations demandées et rendues, surcoût P50 / P95.
+- **Moteur** : `chercher()` et `chercher_avec_garde_fous()` gagnent deux paramètres facultatifs, `question_reranker` et `trace_parent`. Sans eux, l'appel est celui de la v1.4.
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `STRATEGIE` | `direct` | stratégie par défaut (`agent` : l'API précompile les graphes au démarrage) ; par requête : `"strategie"` |
+| `AGENT_VALIDATION_TTL_S` | `900` | durée de vie d'une réponse en attente de validation humaine |
+| `LANGSMITH_TRACING` | `false` | traçage distant de LangChain, laissé coupé (aucun appel réseau) |
+
+### Limites connues (étape 16)
+
+- **Jeu d'évaluation écrit par nous** : 22 questions pour l'agent, construites en même temps que les règles de découpe. La mesure est indicative ; de vraies questions d'utilisateurs diraient si les règles tiennent.
+- **Découpe par règles** : une question elliptique (« Et le délai ? »), un besoin multiple implicite ou une demande affirmative (« Je voudrais les règles de X et de Y. ») restent entiers, comme en v1.4. Un petit classifieur local ferait mieux.
+- **Latence** : les sous-recherches sont séquentielles, à ≈ 1 s chacune avec le Cross-Encoder. Un refus coûte trois recherches. Les paralléliser se heurterait aux threads ONNX partagés.
+- **Expansion et mots-clés** sans effet mesuré sur ce corpus, sinon de retarder les refus : à remesurer sur de vraies questions avant de les garder par défaut.
+- **Validation humaine en mémoire** : elle est perdue au redémarrage et n'est pas partagée entre plusieurs processus de l'API. Il faudrait un checkpointer partagé (Postgres, Redis), chiffré puisqu'il garde la question brute.
+- **Self-RAG au sens strict** (Asai et al., 2023) : un LLM y produit ses propres jetons de critique. Ici, la critique est un seuil sur le Cross-Encoder, plus proche de l'évaluateur de CRAG (Yan et al., 2024). La génération elle-même n'est pas évaluée.
+- **Abstention** : les 4 questions hors base que la v1.4 ne refusait pas ne sont toujours pas refusées. L'agent ne change pas les seuils.
+
+**Validé en local** (Python 3.12, CPU) : `test_self_rag.py` 23/23, `test_securite.py` 19/19, `test_garde_fous.py` 6/6, `eval_rag.py --strategie agent` (code de sortie 0). **Validé aussi dans Docker** (`docker compose up --build -d`, puis les quatre commandes dans le conteneur `eval` et un `POST /search` avec `"strategie": "agent"`).
 
 ## Démarrage rapide (3 commandes)
 
@@ -428,6 +573,8 @@ curl -s http://localhost:8000/chercher \
 La réponse contient aussi `trace_id`, `cache_hit`, `abstention`, `score_confiance` et le détail des temps ; reposez la question reformulée pour obtenir `cache_hit: true`. Statistiques : `curl -s http://localhost:8000/metrics` (ajouter `-H "Authorization: Bearer <jeton>"` si `API_TOKEN` est défini).
 
 **Tester les garde-fous :** `docker compose run --rm --entrypoint python eval test_garde_fous.py`
+
+**Tester et évaluer l'agent (étape 16) :** `docker compose run --rm --entrypoint python eval test_self_rag.py`, puis `docker compose run --rm eval --strategie agent`
 
 **Évaluer :** `docker compose run --rm eval comparatif` (avant / après) ou `docker compose run --rm eval tous --sans-reranker` (3 modes de l'étage 1)
 
@@ -460,13 +607,13 @@ python recherche_hybride.py "plafond hôtel à Paris" 3 hybride --sans-reranker
 ## Choix de conception
 
 - **Souveraineté :** embeddings et reranking calculés en local sur CPU, modèles intégrés à l'image Docker à la construction (le conteneur tourne ensuite hors ligne), aucune API externe, télémétrie ChromaDB désactivée, API publiée sur `127.0.0.1` uniquement.
-- **Sobriété :** pas de PyTorch (y compris pour la lecture des PDF : OCR désactivé), les deux modèles tournent en ONNX quantifié avec onnxruntime (image légère, démarrage rapide, aucune dépendance ajoutée pour le reranker), API HTTP sans framework, trois dépendances métier (ChromaDB, rank-bm25, MCP), cache et traces sans Redis ni Prometheus (SQLite et JSONL de la bibliothèque standard).
+- **Sobriété :** pas de PyTorch (y compris pour la lecture des PDF : OCR désactivé), les deux modèles tournent en ONNX quantifié avec onnxruntime (image légère, démarrage rapide, aucune dépendance ajoutée pour le reranker), API HTTP sans framework, quatre dépendances métier (ChromaDB, rank-bm25, MCP, et LangGraph, chargé seulement pour la stratégie `agent`), cache et traces sans Redis ni Prometheus (SQLite et JSONL de la bibliothèque standard).
 - **Sécurité :** utilisateur non root dans le conteneur, documents montés en lecture seule, jeton Bearer comparé en temps constant, taille des requêtes bornée, contenu des questions absent des journaux, des traces et du cache (empreinte SHA-256 seulement), anti-injection de prompt à l'indexation et à la sortie, masquage des données personnelles, contrats Pydantic en entrée et en sortie.
-- **Testabilité :** chaque brique interrogeable seule (`mode=semantique|mots|hybride`, `utiliser_reranker=True|False`, `--chunking paragraphes|parent_enfant`), évaluation par catégorie, code de sortie exploitable en CI, garde-fous testés par `test_garde_fous.py` et `test_securite.py`.
+- **Testabilité :** chaque brique interrogeable seule (`mode=semantique|mots|hybride`, `utiliser_reranker=True|False`, `--chunking paragraphes|parent_enfant`), évaluation par catégorie, code de sortie exploitable en CI, garde-fous testés par `test_garde_fous.py` et `test_securite.py`, agent testé avec un faux moteur déterministe (`test_self_rag.py`).
 
 ## Pistes d'évolution
 
-Évaluation au niveau de la section (section attendue dans le jeu de questions) et option pour renvoyer plusieurs sections d'un même document · version compacte des tableaux pour le reranker (latence) · OCR optionnel pour les PDF scannés · tableurs `.xlsx` · seuils d'abstention recalibrés sur de vraies questions acceptées et refusées · `/metrics` au format Prometheus · cache partagé (Redis) au-delà d'un seul serveur · reranker plus fort (`bge-reranker-v2-m3`) si le budget de latence le permet · réindexation incrémentale (hash des fichiers) · filtres par métadonnées (service, date d'effet, confidentialité) · évaluation de la génération (fidélité des citations, taux de refus justifié).
+Évaluation au niveau de la section (section attendue dans le jeu de questions) et option pour renvoyer plusieurs sections d'un même document · version compacte des tableaux pour le reranker (latence) · OCR optionnel pour les PDF scannés · tableurs `.xlsx` · seuils d'abstention recalibrés sur de vraies questions acceptées et refusées · `/metrics` au format Prometheus · cache partagé (Redis) au-delà d'un seul serveur · reranker plus fort (`bge-reranker-v2-m3`) si le budget de latence le permet · réindexation incrémentale (hash des fichiers) · filtres par métadonnées (service, date d'effet, confidentialité) · évaluation de la génération (fidélité des citations, taux de refus justifié) · agent : sous-recherches en parallèle, réglage pour couper l'expansion, découpe par un petit classifieur local, checkpointer partagé et chiffré pour la validation humaine sur plusieurs processus.
 
 ---
 
@@ -483,6 +630,7 @@ python recherche_hybride.py "plafond hôtel à Paris" 3 hybride --sans-reranker
 - **Production guardrails (step 14):** a semantic cache (cosine ≥ 0.94 against questions under 24 h old, same filters and same numbers / codes / proper nouns; SQLite + the engine's own ONNX embeddings; invalidated on reindex, across processes) serves a reworded repeat in ≈ 4 ms instead of ≈ 1.2 s. A naive 0.94 cache would answer "P2 ticket" with the "P1 ticket" result (similarity 0.943), hence the numbers-and-codes check. Controlled abstention ("no reliable source found") when no chunk is close to the question *and* the cross-encoder disagrees: 16/20 out-of-scope questions refused, 0/22 legitimate ones; a reranker-only threshold would refuse 3/20, as score distributions overlap. Per-request JSONL traces (trace_id, per-stage latency, confidence, hashed question) and a token-protected `GET /metrics` (cache-hit rate, P50 / P95 latency, abstention rate).
 - **Evaluation:** automated Hit@1 / Hit@3 / MRR / latency per question category, CI-friendly exit code. Current demo results (10 fictional documents incl. a 3-page PDF and a Word file, 22 questions incl. 4 targeting single table cells): **Hit@3 100 %, Hit@1 86.4 %, MRR 0.932, 4/4 table questions at rank 1, ~1 s/query on CPU**; the 3 rank-2 misses pit two overlapping documents against each other (on purpose: real corpora overlap). Step-12 results (8 Markdown documents, 18 questions): **parent-child + hybrid RRF + reranker: Hit@1 100 %, Hit@3 100 %, MRR 1.000, ~495 ms/query**, vs. 88.9 % / 94.4 % / 0.921 at 7 ms for the previous hybrid-only pipeline. Neither brick alone removes every miss (parent-child only: 77.8 % Hit@1; reranker on paragraph chunks: 88.9 %) — the combination does. With ChromaDB's default English model, hybrid drops to 75 % Hit@1 — the embedding model matters as much as the fusion. The demo set is small and author-written: treat it as a regression test, not a general claim.
 - **Security, GDPR and contracts (step 15):** fully local guardrails. Indirect prompt-injection detection (normalised text, weighted FR/EN patterns: instruction overrides, role changes, messages addressed to the AI, fake system tags, exfiltration links, hidden HTML comments, zero-width characters) at indexing time (chunk flagged or excluded) and on every returned passage (offending span replaced by `[instruction retirée]`, alert attached). PII masking (emails, FR and international phone numbers, IBAN with mod-97 check, French NIR with key check, IPv4 / IPv6) in traces, in the semantic cache (discriminating tokens stored as salted, truncated SHA-256 hashes, equality matching preserved; legacy clear-text databases purged) and optionally in returned passages. Pydantic v2 contracts (`RequeteRecherche`, `ReponseRAG`, `SourceDocument`, `AlerteSecurite`) validate every API request and response; the MCP tool publishes `ReponseRAG` as its `outputSchema`. Results: 20/20 author-written attacks detected, 0/18 false alarms on look-alike business sentences, 0/10 demo documents flagged, retrieval scores unchanged, +1.7 ms per response. Regex-based: a defence in depth, not a guarantee.
+- **Cyclic Self-RAG agent (step 16):** opt-in `"strategie": "agent"`, a deterministic LangGraph state graph with no LLM and no network calls. It splits multi-part questions with conservative rules (none of the 22 base questions is split) and strips PII from the *search* query, together with its label. Masking alone is not enough: an `[EMAIL]` token would become the BM25 keyword "email". It critiques each part with the cross-encoder at the abstention threshold, and reformulates at most twice (acronym and TF-IDF expansion, then the raw question when PII was removed, kept only if the cross-encoder prefers it). It merges results by interleaving ranks and names the parts left without a reliable source. Optional human-in-the-loop: `interrupt()` with in-memory state only and a 15-minute TTL, resumed through `POST /agent/reprendre`. Results: identical top 5 on all 22 base questions; all expected sources in the top 5 for 10/10 multi-part questions (direct: 8/10); Hit@1 70 % → 80 % on PII-polluted questions, matching the same questions without PII; 16/20 out-of-scope refusals, unchanged; ~2 ms orchestration overhead (P50) outside the engine. The cost is ~1 s of CPU per extra search. Additive, backward-compatible contract 1.1.
 - **Deployment:** `docker compose up --build` indexes the documents, then serves the API on localhost. Embedding and reranker models baked into the image, runs offline, non-root, read-only document mount.
 
 *All company data in `data_demo/` is fictional and for demonstration only.*

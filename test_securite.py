@@ -285,7 +285,7 @@ def _reponse(**champs):
 
 
 def test_contrats_rejettent_les_incoherences():
-    assert _reponse().version_contrat == "1.0"
+    assert _reponse().version_contrat == "1.1"  # étape 16 : ajouts rétrocompatibles (strategie, agent)
     for invalide in ({"trace_id": "pas-un-uuid"}, {"latence_totale_ms": -1}, {"score_confiance": 1.5},
                      {"mode": "inconnu"}, {"champ_inconnu": 1},
                      {"abstention": True},  # abstention sans message
@@ -309,7 +309,8 @@ def test_contrats_rejettent_les_incoherences():
 
 def test_requete_recherche():
     assert RequeteRecherche(question="  q  ", nombre=99).model_dump() == {"question": "q", "nombre": 20,
-                                                                         "mode": "hybride", "masquer_pii": None}
+                                                                         "mode": "hybride", "masquer_pii": None,
+                                                                         "strategie": None, "validation_humaine": False}
     assert RequeteRecherche(question="q", nombre="0").nombre == 1
     for invalide in ({"question": ""}, {"question": "   "}, {"question": "q" * 2001}, {"question": "q", "mode": "x"},
                      {"question": "q", "nombre": "beaucoup"}, {"question": "q", "nombre": None}, {}):
