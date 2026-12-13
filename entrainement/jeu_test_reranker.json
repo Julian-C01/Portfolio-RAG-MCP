@@ -1,0 +1,446 @@
+{
+ "_description": "Jeu de test neuf du reranker (v1.8), figé avant tout entraînement. Ne jamais modifier : empreinte dans EMPREINTE_TEST.txt. Ne sert ni à entraîner ni à régler.",
+ "questions": [
+  {
+   "id": "n01",
+   "corpus": "demo",
+   "categorie": "reformulation",
+   "question": "Un message louche me demande de valider mon compte : quel réflexe avoir ?",
+   "document_attendu": "charte_securite_informatique.md"
+  },
+  {
+   "id": "n02",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "Puis-je installer moi-même un petit utilitaire trouvé sur internet ?",
+   "document_attendu": "charte_securite_informatique.md"
+  },
+  {
+   "id": "n03",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "Je veux envoyer un gros dossier confidentiel à un partenaire : sous quelle forme ?",
+   "document_attendu": "charte_securite_informatique.md"
+  },
+  {
+   "id": "n04",
+   "corpus": "demo",
+   "categorie": "factuelle",
+   "question": "Quelle longueur minimale pour un mot de passe au travail ?",
+   "document_attendu": "charte_securite_informatique.md"
+  },
+  {
+   "id": "n05",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "Je file prendre un café, faut-il faire quelque chose avec mon ordinateur ?",
+   "document_attendu": "charte_securite_informatique.md"
+  },
+  {
+   "id": "n06",
+   "corpus": "demo",
+   "categorie": "reformulation",
+   "question": "Quelqu'un réclame une copie de tout ce qu'on sait sur lui : combien de temps avons-nous pour répondre ?",
+   "document_attendu": "conformite_rgpd.md"
+  },
+  {
+   "id": "n07",
+   "corpus": "demo",
+   "categorie": "factuelle",
+   "question": "Nos serveurs qui stockent les fichiers des clients sont-ils situés hors d'Europe ?",
+   "document_attendu": "conformite_rgpd.md"
+  },
+  {
+   "id": "n08",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "On souhaite brancher un nouvel outil qui manipule des fiches de contacts : quelle formalité avant de l'activer ?",
+   "document_attendu": "conformite_rgpd.md"
+  },
+  {
+   "id": "n09",
+   "corpus": "demo",
+   "categorie": "tableau",
+   "question": "Pendant combien d'années garde-t-on le CV d'un candidat refusé ?",
+   "document_attendu": "conformite_rgpd.md"
+  },
+  {
+   "id": "n10",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "J'ai expédié un tableau nominatif à la mauvaise personne : que faire ?",
+   "document_attendu": "conformite_rgpd.md"
+  },
+  {
+   "id": "n11",
+   "corpus": "demo",
+   "categorie": "code_exact",
+   "question": "Que coûte ENT-27 par siège ?",
+   "document_attendu": "grille_tarifaire_b2b_2027.md"
+  },
+  {
+   "id": "n12",
+   "corpus": "demo",
+   "categorie": "reformulation",
+   "question": "Si on paie mois par mois au lieu d'à l'année, combien cela coûte-t-il en plus ?",
+   "document_attendu": "grille_tarifaire_b2b_2027.md"
+  },
+  {
+   "id": "n13",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "Notre futur client veut que ses employés se connectent avec leur identité d'entreprise : est-ce payant ?",
+   "document_attendu": "grille_tarifaire_b2b_2027.md"
+  },
+  {
+   "id": "n14",
+   "corpus": "demo",
+   "categorie": "factuelle",
+   "question": "Quel préavis pour arrêter l'abonnement à la plateforme avant sa reconduction ?",
+   "document_attendu": "grille_tarifaire_b2b_2027.md"
+  },
+  {
+   "id": "n15",
+   "corpus": "demo",
+   "categorie": "tableau",
+   "question": "Combien pour faire former une dizaine de personnes pendant une demi-journée ?",
+   "document_attendu": "grille_tarifaire_b2b_2027.md"
+  },
+  {
+   "id": "n16",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "Qui va m'accompagner en dehors de mon équipe quand j'arrive ?",
+   "document_attendu": "guide_onboarding.md"
+  },
+  {
+   "id": "n17",
+   "corpus": "demo",
+   "categorie": "reformulation",
+   "question": "À quel moment dois-je avoir suivi le module en ligne sur la sécurité ?",
+   "document_attendu": "guide_onboarding.md"
+  },
+  {
+   "id": "n18",
+   "corpus": "demo",
+   "categorie": "factuelle",
+   "question": "Quel document d'une page rédige-t-on après un mois dans la société ?",
+   "document_attendu": "guide_onboarding.md"
+  },
+  {
+   "id": "n19",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "Comment est construit mon nom d'utilisateur ?",
+   "document_attendu": "guide_onboarding.md"
+  },
+  {
+   "id": "n20",
+   "corpus": "demo",
+   "categorie": "reformulation",
+   "question": "Puis-je rester chez moi durant mes toutes premières semaines après l'embauche ?",
+   "document_attendu": "guide_onboarding.md"
+  },
+  {
+   "id": "n21",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "Quel jour tout le monde doit-il obligatoirement être au bureau ?",
+   "document_attendu": "politique_teletravail.md"
+  },
+  {
+   "id": "n22",
+   "corpus": "demo",
+   "categorie": "tableau",
+   "question": "La société paie-t-elle quelque chose pour un bon fauteuil à la maison ?",
+   "document_attendu": "politique_teletravail.md"
+  },
+  {
+   "id": "n23",
+   "corpus": "demo",
+   "categorie": "reformulation",
+   "question": "Suis-je obligé de répondre à mon chef à 21 heures ?",
+   "document_attendu": "politique_teletravail.md"
+  },
+  {
+   "id": "n24",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "Des travaux de rédaction dans un bistrot : quelles précautions imposées ?",
+   "document_attendu": "politique_teletravail.md"
+  },
+  {
+   "id": "n25",
+   "corpus": "demo",
+   "categorie": "factuelle",
+   "question": "Combien de temps le responsable a-t-il pour répondre à une demande d'avenant pour travailler à distance ?",
+   "document_attendu": "politique_teletravail.md"
+  },
+  {
+   "id": "n26",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "Quelles pièces réunir avant de passer commande à une entreprise avec qui on n'a jamais travaillé ?",
+   "document_attendu": "procedure_achats_fournisseurs.md"
+  },
+  {
+   "id": "n27",
+   "corpus": "demo",
+   "categorie": "piege",
+   "question": "Peut-on couper une commande en deux factures pour éviter de demander des devis ?",
+   "document_attendu": "procedure_achats_fournisseurs.md"
+  },
+  {
+   "id": "n28",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "Je veux m'abonner à un service web gratuit pour mon équipe : quelle démarche ?",
+   "document_attendu": "procedure_achats_fournisseurs.md"
+  },
+  {
+   "id": "n29",
+   "corpus": "demo",
+   "categorie": "factuelle",
+   "question": "À quelle adresse les prestataires doivent-ils transmettre leurs factures ?",
+   "document_attendu": "procedure_achats_fournisseurs.md"
+  },
+  {
+   "id": "n30",
+   "corpus": "demo",
+   "categorie": "reformulation",
+   "question": "Mon extrait de compte bancaire suffit-il pour prouver une dépense ?",
+   "document_attendu": "procedure_remboursement_frais.md"
+  },
+  {
+   "id": "n31",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "J'ai invité deux prospects à déjeuner : quelles informations noter ?",
+   "document_attendu": "procedure_remboursement_frais.md"
+  },
+  {
+   "id": "n32",
+   "corpus": "demo",
+   "categorie": "tableau",
+   "question": "À partir de quelle durée de voyage en rail un commercial peut-il prendre la première classe ?",
+   "document_attendu": "procedure_remboursement_frais.md"
+  },
+  {
+   "id": "n33",
+   "corpus": "demo",
+   "categorie": "reformulation",
+   "question": "Peut-on toucher une partie de l'argent avant de partir plusieurs jours en mission ?",
+   "document_attendu": "procedure_remboursement_frais.md"
+  },
+  {
+   "id": "n34",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "Notre équipe n'arrive à joindre personne le samedi par téléphone : quelle option faut-il ?",
+   "document_attendu": "sla_support_technique.md"
+  },
+  {
+   "id": "n35",
+   "corpus": "demo",
+   "categorie": "tableau",
+   "question": "Quel taux de disponibilité est promis aux abonnés Essentiel de la plateforme documentaire ?",
+   "document_attendu": "sla_support_technique.md"
+  },
+  {
+   "id": "n36",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "Le ticket urgent reste sans nouvelle au-delà du délai promis : qui contacter ensuite ?",
+   "document_attendu": "sla_support_technique.md"
+  },
+  {
+   "id": "n37",
+   "corpus": "demo",
+   "categorie": "factuelle",
+   "question": "Quand les maintenances de la plateforme Haliotis Docs sont-elles programmées ?",
+   "document_attendu": "sla_support_technique.md"
+  },
+  {
+   "id": "n38",
+   "corpus": "demo",
+   "categorie": "code_exact",
+   "question": "Que comprend la formule MS-BRZ-26 comme horaires couverts ?",
+   "document_attendu": "catalogue_tarifs_et_sla_2026.pdf"
+  },
+  {
+   "id": "n39",
+   "corpus": "demo",
+   "categorie": "tableau",
+   "question": "Combien coûte chaque serveur supplémentaire en infogérance Or ?",
+   "document_attendu": "catalogue_tarifs_et_sla_2026.pdf"
+  },
+  {
+   "id": "n40",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "Une PME avec sept établissements obtient quelle ristourne sur son contrat d'infogérance ?",
+   "document_attendu": "catalogue_tarifs_et_sla_2026.pdf"
+  },
+  {
+   "id": "n41",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "Trois mois de suite au maximum des indemnités : le client peut-il partir ?",
+   "document_attendu": "catalogue_tarifs_et_sla_2026.pdf"
+  },
+  {
+   "id": "n42",
+   "corpus": "demo",
+   "categorie": "tableau",
+   "question": "Technicien envoyé à Bordeaux : quel montant maximal pour son repas du soir ?",
+   "document_attendu": "politique_frais_et_deplacements_2026.docx"
+  },
+  {
+   "id": "n43",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "Un dépanneur roule en voiture électrique personnelle : l'indemnité change-t-elle ?",
+   "document_attendu": "politique_frais_et_deplacements_2026.docx"
+  },
+  {
+   "id": "n44",
+   "corpus": "demo",
+   "categorie": "reformulation",
+   "question": "Quand un intervenant sur site a-t-il le droit de rentrer en VTC ?",
+   "document_attendu": "politique_frais_et_deplacements_2026.docx"
+  },
+  {
+   "id": "n45",
+   "corpus": "demo",
+   "categorie": "indirecte",
+   "question": "Tous les hôtels autour du chantier dépassent le tarif autorisé : quelle tolérance ?",
+   "document_attendu": "politique_frais_et_deplacements_2026.docx"
+  },
+  {
+   "id": "n46",
+   "corpus": "graphe",
+   "categorie": "indirecte",
+   "question": "Quel jour du mois est-il interdit de livrer une nouvelle version de l'outil de facturation ?",
+   "document_attendu": "app_alize_facturation.md"
+  },
+  {
+   "id": "n47",
+   "corpus": "graphe",
+   "categorie": "factuelle",
+   "question": "À quelle date les primes des conducteurs ne peuvent-elles plus être modifiées ?",
+   "document_attendu": "app_gregal_paie.md"
+  },
+  {
+   "id": "n48",
+   "corpus": "graphe",
+   "categorie": "reformulation",
+   "question": "Que voient les destinataires quand le portail de suivi est en panne ?",
+   "document_attendu": "app_mistral_suivi_colis.md"
+  },
+  {
+   "id": "n49",
+   "corpus": "graphe",
+   "categorie": "indirecte",
+   "question": "Où les sous-traitants envoient-ils leurs preuves de livraison ?",
+   "document_attendu": "app_sirocco_transporteurs.md"
+  },
+  {
+   "id": "n50",
+   "corpus": "graphe",
+   "categorie": "factuelle",
+   "question": "À quelles heures les demandes clients en EDI affluent-elles le plus ?",
+   "document_attendu": "app_tramontane_commandes.md"
+  },
+  {
+   "id": "n51",
+   "corpus": "graphe",
+   "categorie": "indirecte",
+   "question": "Comment prépare-t-on les colis à l'entrepôt si le système ne répond plus ?",
+   "document_attendu": "app_zephyr_entrepot.md"
+  },
+  {
+   "id": "n52",
+   "corpus": "graphe",
+   "categorie": "code_exact",
+   "question": "Qui est prévenu en cas d'escalade sur un incident SLA-OR1 ?",
+   "document_attendu": "classe_sla_or1.md"
+  },
+  {
+   "id": "n53",
+   "corpus": "graphe",
+   "categorie": "code_exact",
+   "question": "Engagements de la classe SLA-BZ3 pour répondre la première fois ?",
+   "document_attendu": "classe_sla_bz3.md"
+  },
+  {
+   "id": "n54",
+   "corpus": "graphe",
+   "categorie": "indirecte",
+   "question": "Quelle catégorie d'engagement laisse trois journées de travail pour remettre en route ?",
+   "document_attendu": "classe_sla_cu4.md"
+  },
+  {
+   "id": "n55",
+   "corpus": "graphe",
+   "categorie": "indirecte",
+   "question": "Si plus personne ne parvient à s'identifier, quels accès de dépannage existent et où ?",
+   "document_attendu": "infra_altair_annuaire.md"
+  },
+  {
+   "id": "n56",
+   "corpus": "graphe",
+   "categorie": "indirecte",
+   "question": "Quelle brique nous relie aux banques ?",
+   "document_attendu": "infra_antares_paiement.md"
+  },
+  {
+   "id": "n57",
+   "corpus": "graphe",
+   "categorie": "reformulation",
+   "question": "Le cluster relationnel est-il dupliqué sur plusieurs sites ?",
+   "document_attendu": "infra_orion_base.md"
+  },
+  {
+   "id": "n58",
+   "corpus": "graphe",
+   "categorie": "factuelle",
+   "question": "De quoi est composé le maillage sans fil des hangars ?",
+   "document_attendu": "infra_sirius_reseau.md"
+  },
+  {
+   "id": "n59",
+   "corpus": "graphe",
+   "categorie": "factuelle",
+   "question": "Combien de nœuds compte la file de messagerie inter-applications ?",
+   "document_attendu": "infra_vega_bus.md"
+  },
+  {
+   "id": "n60",
+   "corpus": "graphe",
+   "categorie": "indirecte",
+   "question": "Après un incendie détruisant le site, en combien de temps veut-on reprendre les camions ?",
+   "document_attendu": "plan_continuite_activite.md"
+  },
+  {
+   "id": "n61",
+   "corpus": "graphe",
+   "categorie": "reformulation",
+   "question": "Que doit prévoir toute opération technique au cas où elle tourne mal ?",
+   "document_attendu": "politique_maintenance.md"
+  },
+  {
+   "id": "n62",
+   "corpus": "graphe",
+   "categorie": "indirecte",
+   "question": "Qu'est-ce qu'on touche pour avoir gardé le téléphone de garde sept jours ?",
+   "document_attendu": "procedure_astreinte.md"
+  },
+  {
+   "id": "n63",
+   "corpus": "graphe",
+   "categorie": "reformulation",
+   "question": "La nuit, comment alerte-t-on quelqu'un d'une panne ?",
+   "document_attendu": "procedure_astreinte.md"
+  }
+ ]
+}

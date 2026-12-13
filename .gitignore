@@ -22,3 +22,8 @@ venv/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Distillation (v1.8) : environnement, artefacts et modèles locaux
+.venv-train/
+entrainement/artefacts/
+modeles_locaux/

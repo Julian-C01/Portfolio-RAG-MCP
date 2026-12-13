@@ -207,23 +207,38 @@ def chercher(question, nombre=5, mode="hybride", par_document=True, utiliser_rer
         resultats = chercher_mots(col, question, profondeur)
     else:
         resultats = fusion_rrf(col, question, profondeur, vecteur)
-    if mesures is not None:
+    reranker = None
+    if utiliser_reranker:
+        import reranker
+    similarite = None
+    if mesures is not None or (reranker and reranker.CASCADE):
         distances = [r["distance"] for r in resultats if r.get("distance") is not None]
         if not distances and col.count():  # mode « mots » : un seul enfant demandé à la recherche sémantique
             distances = [r["distance"] for r in chercher_semantique(col, question, 1, vecteur)]
-        mesures["similarite_max"] = round(1 - min(distances), 3) if distances else None
+        similarite = round(1 - min(distances), 3) if distances else None
+        if mesures is not None:
+            mesures["similarite_max"] = similarite
     if est_parent_enfant(col):
         resultats = par_parent(resultats)
     t1 = time.perf_counter()
-    if utiliser_reranker:
-        from reranker import reclasser
+    mode_reranking = None
+    if reranker:
         resultats = resultats[:CANDIDATS_RERANK]
         for rang, r in enumerate(resultats, 1):
             r["rang_etage1"] = rang
-        resultats = reclasser(question_reranker or question, resultats, nombre=len(resultats))
+        # La marge RRF n'a de sens qu'en mode hybride, et pour la question réellement jugée.
+        if (reranker.CASCADE and mode == "hybride" and not question_reranker
+                and reranker.sortie_anticipee(resultats, similarite, SEUIL_ABSTENTION_SIMILARITE)):
+            mode_reranking = "sortie_anticipee"
+        else:
+            n = reranker.CANDIDATS_CASCADE if reranker.CASCADE else CANDIDATS_RERANK
+            # Au-delà de n, les candidats restent à la suite, sans score : le Top demandé garde sa taille.
+            resultats = reranker.reclasser(question_reranker or question, resultats[:n], nombre=n) + resultats[n:]
+            mode_reranking = reranker.mode_modele()
     if mesures is not None:
         mesures["latence_etage1_ms"] = round((t1 - t0) * 1000, 1)
         mesures["latence_reranker_ms"] = round((time.perf_counter() - t1) * 1000, 1) if utiliser_reranker else None
+        mesures["mode_reranking"] = mode_reranking
     return un_par_document(resultats, nombre) if par_document else resultats[:nombre]
 
 
@@ -267,6 +282,11 @@ def enrichir_par_graphe(question, resultats, nombre, collection=None):
         return resultats, {"entites_question": [], "ponts": [], "latence_ms": 0.0}
 
 
+def _signature_reranking():
+    import reranker
+    return reranker.signature()
+
+
 def chercher_avec_garde_fous(question, nombre=5, mode="hybride", par_document=True, utiliser_reranker=None,
                              collection=None, utiliser_cache=None, origine="python", question_reranker=None,
                              trace_parent=None, graphe=False):
@@ -287,7 +307,8 @@ def chercher_avec_garde_fous(question, nombre=5, mode="hybride", par_document=Tr
     reranker = RERANKER_PAR_DEFAUT if utiliser_reranker is None else bool(utiliser_reranker)
     avec_cache = (cache_semantique.ACTIF if utiliser_cache is None else bool(utiliser_cache)) and not question_reranker
     filtres = {"collection": collection or COLLECTION, "mode": mode, "nombre": nombre, "reranker": reranker,
-               "par_document": par_document, "embedding": os.environ.get("EMBEDDING_MODEL", "multilingue")}
+               "par_document": par_document, "embedding": os.environ.get("EMBEDDING_MODEL", "multilingue"),
+               "reranking": _signature_reranking() if reranker else None}
     trace = {"trace_id": observabilite.nouveau_trace_id(), "origine": origine, "mode": mode, "nombre": nombre,
              "reranker": reranker, "cache_hit": False, "similarite_cache": None,
              "latence_etage1_ms": None, "latence_reranker_ms": None}
@@ -306,7 +327,8 @@ def chercher_avec_garde_fous(question, nombre=5, mode="hybride", par_document=Tr
                                  question_reranker=question_reranker)
             donnees = {"resultats": resultats, "similarite_max": mesures["similarite_max"]}
             trace.update(latence_etage1_ms=mesures["latence_etage1_ms"],
-                         latence_reranker_ms=mesures["latence_reranker_ms"])
+                         latence_reranker_ms=mesures["latence_reranker_ms"],
+                         mode_reranking=mesures["mode_reranking"])
             if avec_cache:
                 _cache("ajouter", vecteur, question, filtres, donnees)
     except Exception as erreur:

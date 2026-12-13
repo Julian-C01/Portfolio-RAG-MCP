@@ -71,6 +71,8 @@ jobs:
         run: python test_self_rag.py
       - name: Tests GraphRAG
         run: python test_graph_rag.py
+      - name: Tests distillation et chargement du reranker
+        run: python test_distillation.py
       - name: Évaluation du jeu de base
         run: python eval_rag.py hybride
       - name: Évaluation de l'agent

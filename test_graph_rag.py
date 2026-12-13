@@ -18,13 +18,11 @@ import urllib.request
 from pathlib import Path
 
 _TEMP = Path(tempfile.mkdtemp(prefix="rag_graphe_"))
-os.environ["CHROMA_DIR"] = str(_TEMP / "base")  # avant les imports : lus au chargement des modules
-os.environ["COLLECTION"] = "graphe_test"
-os.environ["CACHE_DB"] = str(_TEMP / "cache.sqlite")
-os.environ["TRACES_FICHIER"] = str(_TEMP / "traces.jsonl")
-os.environ["CACHE_SEMANTIQUE"] = "1"
-os.environ["GRAPHE"] = "0"
-os.environ["LANGSMITH_TRACING"] = "false"
+_ENV = {"CHROMA_DIR": str(_TEMP / "base"), "COLLECTION": "graphe_test", "CACHE_DB": str(_TEMP / "cache.sqlite"),
+        "TRACES_FICHIER": str(_TEMP / "traces.jsonl"), "CACHE_SEMANTIQUE": "1", "GRAPHE": "0",
+        "LANGSMITH_TRACING": "false"}
+_ENV_AVANT = {cle: os.environ.get(cle) for cle in _ENV}
+os.environ.update(_ENV)  # avant les imports : lus au chargement des modules
 
 import graphe_connaissances as gc  # noqa: E402
 import observabilite  # noqa: E402
@@ -32,6 +30,42 @@ import securite  # noqa: E402
 from contrats import ReponseRAG, repondre, securiser_resultats  # noqa: E402
 from indexeur import indexer  # noqa: E402
 from recherche_hybride import chercher, index_bm25, ouvrir_collection  # noqa: E402
+
+import cache_semantique  # noqa: E402
+import indexeur  # noqa: E402
+import recherche_hybride  # noqa: E402
+
+
+def _rendre_environnement():
+    for cle, valeur in _ENV_AVANT.items():
+        os.environ.pop(cle, None)
+        if valeur is not None:
+            os.environ[cle] = valeur
+
+
+_rendre_environnement()  # ne rien laisser aux modules de tests importés ensuite
+_reglages_avant = []
+
+
+def setup_module(module=None):
+    """Sous pytest, les modules ont pu être chargés par un autre fichier de tests, avec d'autres chemins :
+    on impose ceux de ce fichier le temps de ses tests (appelé aussi en mode script)."""
+    os.environ.update(_ENV)
+    for objet, nom, valeur in (
+            (indexeur, "BASE", _TEMP / "base"), (indexeur, "COLLECTION", "graphe_test"),
+            (recherche_hybride, "BASE", _TEMP / "base"), (recherche_hybride, "COLLECTION", "graphe_test"),
+            (recherche_hybride, "_client", None), (gc, "BASE", _TEMP / "base"), (gc, "ACTIF", False),
+            (cache_semantique, "FICHIER", _TEMP / "cache.sqlite"), (cache_semantique, "ACTIF", True),
+            (cache_semantique, "_cache", None), (observabilite, "FICHIER_TRACES", _TEMP / "traces.jsonl")):
+        _reglages_avant.append((objet, nom, getattr(objet, nom)))
+        setattr(objet, nom, valeur)
+
+
+def teardown_module(module=None):
+    while _reglages_avant:
+        objet, nom, valeur = _reglages_avant.pop()
+        setattr(objet, nom, valeur)
+    _rendre_environnement()
 
 RACINE = Path(__file__).resolve().parent
 COLLECTION = "graphe_test"
@@ -279,6 +313,7 @@ def test_api_http_et_mcp():
 
 def main():
     tests = [v for k, v in globals().items() if k.startswith("test_") and callable(v)]
+    setup_module()
     echecs = 0
     for test in tests:
         t0 = time.perf_counter()

@@ -1,0 +1,314 @@
+# Requêtes d'entraînement rédigées à la main. « @ document | titre de section » puis une requête par ligne.
+# Filtrées contre le jeu de test et les évaluations par preparer_donnees.py (similarité > 0,85 = retirée).
+@ charte_securite_informatique.md | Mots de passe
+combien de caractères doit faire mon code secret
+la double authentification est-elle imposée
+où ranger mes identifiants et mots de passe
+utiliser le même mot de passe au bureau et sur un site perso
+@ charte_securite_informatique.md | Postes
+délai pour appliquer un correctif de sécurité sur mon PC
+raccourci clavier pour bloquer l'écran
+désactiver le cryptage du disque dur
+ajouter un programme qui n'est pas au catalogue
+@ charte_securite_informatique.md | Hameçonnage
+mail frauduleux reçu avec une pièce jointe bizarre
+à quelle fréquence a lieu le test de faux phishing
+bouton pour alerter sur un courriel suspect
+@ charte_securite_informatique.md | Perte ou vol
+on m'a volé mon smartphone professionnel
+numéro interne à appeler si mon badge disparaît
+faut-il porter plainte après un cambriolage du portable
+@ charte_securite_informatique.md | Données et partage
+copier des fichiers de travail sur une clé personnelle
+durée de validité d'un lien de partage externe
+utiliser WeTransfer ou un drive public pour le boulot
+@ charte_securite_informatique.md | IA générative
+coller des informations clients dans ChatGPT
+quels assistants intelligents sont autorisés
+@ charte_securite_informatique.md | Sanctions
+que risque-t-on en ne respectant pas les règles informatiques
+@ conformite_rgpd.md | Rôles
+l'entreprise est-elle sous-traitant au sens de l'article 28
+comment contacter le délégué à la protection des données
+qu'est-ce qu'un DPA et où figure-t-il
+@ conformite_rgpd.md | Registre
+déclarer un nouveau fichier de personnes
+dans quel cas faire une analyse d'impact
+qui tient la liste des traitements
+@ conformite_rgpd.md | Durées de conservation
+combien de temps archive-t-on les pièces comptables
+durée de stockage des logs de connexion
+au bout de combien d'années supprime-t-on un prospect muet
+conservation des contrats clients après leur fin
+@ conformite_rgpd.md | Droits
+un salarié veut faire effacer ses informations
+demande de portabilité complexe, peut-on prolonger le délai
+à qui transmettre une opposition au traitement
+@ conformite_rgpd.md | Violation
+fuite d'informations personnelles : qui alerter en premier
+prévenir le client quand nous sommes prestataire et qu'il y a un incident
+intrusion dans le système, obligation envers l'autorité de contrôle
+@ conformite_rgpd.md | Hébergement
+dans quel pays sont les centres de données
+peut-on envoyer des données aux États-Unis
+@ conformite_rgpd.md | Sous-traitants ultérieurs
+ajout d'un nouveau prestataire : les clients peuvent-ils refuser
+où consulter la liste des prestataires qui traitent les données
+@ grille_tarifaire_b2b_2027.md | Offres
+tarif mensuel par utilisateur de l'abonnement Essentiel
+nombre de licences minimal pour l'offre Entreprise
+quel espace disque avec la formule Pro
+surcoût d'un paiement mensuel
+@ grille_tarifaire_b2b_2027.md | Remises
+rabais accordé pour 80 comptes
+ristourne maximale pour un grand compte de 900 personnes
+qui doit approuver une réduction exceptionnelle
+les promotions s'ajoutent-elles aux remises
+@ grille_tarifaire_b2b_2027.md | Options
+prix de 100 gigaoctets en plus
+le SSO SAML est-il disponible sur Essentiel
+supplément pour l'assistance Premium
+@ grille_tarifaire_b2b_2027.md | Services professionnels
+forfait de paramétrage initial
+tarif journalier pour transférer nos données depuis un ancien logiciel
+prix d'une session de formation
+@ grille_tarifaire_b2b_2027.md | Conditions de paiement
+pénalités si le client règle en retard
+quand les prix peuvent-ils augmenter
+moyens de paiement acceptés pour l'abonnement
+@ grille_tarifaire_b2b_2027.md | Engagement
+le contrat se renouvelle-t-il tout seul
+comment résilier l'abonnement annuel
+@ guide_onboarding.md | Avant votre arrivée
+que reçoit-on la semaine précédant l'embauche
+est-ce qu'on m'attribue un tuteur d'intégration
+@ guide_onboarding.md | Jour 1
+à quelle heure me présenter le premier matin
+quel équipement me remet-on à l'arrivée
+avec qui je mange le premier midi
+@ guide_onboarding.md | Semaine 1
+formation obligatoire à terminer rapidement quand on débarque
+quels textes internes lire au début
+@ guide_onboarding.md | Premier mois
+fréquence des points avec mon responsable au début
+quand fixe-t-on mon premier objectif
+@ guide_onboarding.md | Rapport
+durée de l'essai pour un agent de maîtrise
+à qui est transmis le rapport d'étonnement
+entretien avant la fin de la période probatoire
+@ guide_onboarding.md | Contacts
+à qui poser une question sur la paie ou la mutuelle
+que faire si j'ai égaré mon badge d'accès
+numéro d'urgence informatique
+@ politique_teletravail.md | Objet
+les CDD ont-ils droit au travail à distance
+conditions de télétravail pour un alternant
+@ politique_teletravail.md | Rythme
+nombre de jours à la maison quand on habite loin
+travail à distance pendant une grève des transports
+peut-on choisir le mercredi chez soi
+@ politique_teletravail.md | Demande
+où déposer ma demande de travail à domicile
+le manager peut-il refuser sans justification
+préavis pour arrêter le télétravail
+@ politique_teletravail.md | Indemnité
+montant de l'allocation mensuelle pour trois jours à domicile
+quel matériel est fourni pour travailler de chez soi
+remboursement d'un siège ergonomique
+@ politique_teletravail.md | Horaires
+plages où je dois être joignable
+droit de ne pas répondre le soir
+@ politique_teletravail.md | Sécurité
+faut-il un VPN dans le train
+filtre d'écran en espace partagé
+@ procedure_achats_fournisseurs.md | Seuils
+qui signe une dépense de 25 000 euros
+achat de 500 euros : quelle validation
+combien de propositions comparer pour 5 000 euros
+@ procedure_achats_fournisseurs.md | Référencement
+documents exigés d'un nouveau prestataire
+attestation URSSAF à partir de quel montant
+créer un fournisseur dans l'ERP
+@ procedure_achats_fournisseurs.md | Abonnements
+souscrire un logiciel en ligne avec la carte de la société
+qui contrôle la sécurité d'un nouvel outil SaaS
+@ procedure_achats_fournisseurs.md | Réception
+délai de règlement des fournisseurs
+rapprochement avec le bon de commande
+@ procedure_achats_fournisseurs.md | Évaluation
+quels fournisseurs sont notés chaque année
+@ procedure_remboursement_frais.md | Principe
+les achats personnels sont-ils pris en charge
+@ procedure_remboursement_frais.md | Délai
+dans quelle application saisir mes dépenses
+note de frais déposée trop tard
+@ procedure_remboursement_frais.md | Justificatifs
+j'ai une photo du ticket de caisse, est-ce valable
+@ procedure_remboursement_frais.md | Plafonds
+maximum pour un repas pris seul en voyage
+tarif limite d'une chambre à Paris pour un commercial
+l'avion est-il remboursé
+@ procedure_remboursement_frais.md | Circuit
+quand vais-je recevoir le virement de mes frais
+qui valide en premier ma dépense
+@ procedure_remboursement_frais.md | Avances
+contester une dépense rejetée
+avance de trésorerie pour un long déplacement
+@ sla_support_technique.md | Canaux
+horaires de l'assistance standard
+avoir un interlocuteur technique attitré
+@ sla_support_technique.md | Niveaux de priorité
+réponse attendue pour une anomalie mineure
+définition d'un incident majeur sur la plateforme documentaire
+en combien de temps un P1 doit-il être résolu
+@ sla_support_technique.md | Disponibilité
+engagement de fonctionnement mensuel offre Pro
+à quelle heure ont lieu les interruptions prévues
+@ sla_support_technique.md | Pénalités
+avoir obtenu si la plateforme tombe sous 98 %
+délai pour réclamer un crédit de service
+@ sla_support_technique.md | Escalade
+niveau 3 en cas de ticket ignoré
+@ sla_support_technique.md | Exclusions
+le SLA couvre-t-il les pannes de mon propre réseau
+@ catalogue_tarifs_et_sla_2026.pdf | Grille tarifaire
+prix par poste en formule Argent
+forfait de base Or en infogérance
+durée d'engagement minimale de la formule Or
+coût de l'astreinte le week-end
+réduction pour quatre agences
+prix de l'audit de sécurité annuel
+@ catalogue_tarifs_et_sla_2026.pdf | Délais d'intervention
+temps de prise en charge d'une demande en Bronze
+rétablissement d'un incident N2 en formule Or
+qu'appelle-t-on incident N3
+disponibilité garantie des serveurs en Argent
+@ catalogue_tarifs_et_sla_2026.pdf | dépassement
+pourcentage d'avoir par heure de retard sur un N1 en Bronze
+plafond des pénalités pour un incident mineur
+compensation si les serveurs sont moins disponibles que prévu
+@ catalogue_tarifs_et_sla_2026.pdf | réclamation
+délai pour réclamer les pénalités d'infogérance
+cas de force majeure et indemnités
+@ politique_frais_et_deplacements_2026.docx | Champ d'application
+à partir de quelle distance un consultant est-il en déplacement
+les commerciaux relèvent-ils de la politique des techniciens
+@ politique_frais_et_deplacements_2026.docx | Plafonds de remboursement
+nuit d'un technicien dans une petite ville
+déjeuner d'un consultant à Paris
+train en première pour un intervenant
+@ politique_frais_et_deplacements_2026.docx | kilométriques
+barème pour un véhicule de 7 chevaux
+remboursement des péages avec ma propre auto
+@ politique_frais_et_deplacements_2026.docx | exception
+hôtel pendant un salon parisien
+forfait grand déplacement au-delà de cinq nuits
+délai de dépôt des frais après une mission
+surclassement au même tarif
+@ app_alize_facturation.md | Rôle
+quelle application émet les factures des chargeurs
+@ app_alize_facturation.md | Architecture
+de quoi a besoin le logiciel de facturation pour fonctionner
+@ app_alize_facturation.md | Clôture
+quand se fait la clôture mensuelle de la facturation
+@ app_gregal_paie.md | Rôle
+logiciel qui édite les fiches de salaire
+@ app_gregal_paie.md | Dépendances
+quels composants utilise l'application de paie
+@ app_gregal_paie.md | Calendrier
+date limite de saisie des variables de rémunération
+@ app_mistral_suivi_colis.md | Rôle
+où le destinataire suit-il sa livraison
+@ app_mistral_suivi_colis.md | Architecture
+d'où viennent les scans affichés par le portail colis
+@ app_mistral_suivi_colis.md | panne
+première vérification quand le suivi ne marche plus
+@ app_sirocco_transporteurs.md | Rôle
+portail pour accepter des courses
+@ app_sirocco_transporteurs.md | Accès
+les transporteurs partagent-ils un identifiant
+@ app_tramontane_commandes.md | Rôle
+quel système transforme les commandes en ordres de transport
+@ app_tramontane_commandes.md | Volumes
+heure de pointe des commandes
+@ app_zephyr_entrepot.md | Rôle
+application qui gère les inventaires des entrepôts
+@ app_zephyr_entrepot.md | Mode dégradé
+listes de prélèvement en cas de coupure
+@ classe_sla_ar2.md | Délais
+temps de rétablissement de la classe élevée
+@ classe_sla_ar2.md | Escalade
+au bout de deux heures sur un SLA-AR2, qui est alerté
+@ classe_sla_bz3.md | Délais
+rétablissement prévu en classe standard
+@ classe_sla_bz3.md | Escalade
+escalade vers l'architecte infrastructure
+@ classe_sla_cu4.md | Délais
+première réponse en classe différée
+@ classe_sla_cu4.md | Escalade
+qui prévenir après deux jours sur un SLA-CU4
+@ classe_sla_or1.md | Délais
+rétablissement exigé pour la classe critique
+@ classe_sla_or1.md | Escalade
+après une heure de panne critique
+@ infra_altair_annuaire.md | Description
+service d'authentification unique de l'entreprise
+@ infra_altair_annuaire.md | Niveau de service
+classe de service de l'annuaire
+@ infra_antares_paiement.md | Contrôles
+virement de 50 000 euros : quelle validation
+@ infra_antares_paiement.md | Niveau de service
+classe associée à la passerelle bancaire
+@ infra_orion_base.md | Sauvegardes
+où sont copiées les sauvegardes de nuit de la base
+@ infra_orion_base.md | Contact
+référent technique de la base de données
+@ infra_rigel_stockage.md | Rétention
+durée de garde des fichiers comptables dans le stockage objet
+@ infra_rigel_stockage.md | Description
+que contient le stockage objet
+@ infra_sirius_reseau.md | Référente
+qui appeler pour le réseau des entrepôts
+@ infra_sirius_reseau.md | Niveau de service
+classe de service des bornes wifi
+@ infra_vega_bus.md | Capacité
+combien de temps les événements restent en file
+@ infra_vega_bus.md | Niveau de service
+classe du bus de messages
+@ plan_continuite_activite.md | Cellule de crise
+qui siège à la cellule de crise
+@ plan_continuite_activite.md | Exercices
+à quelle fréquence teste-t-on la reprise
+@ plan_continuite_activite.md | Objectifs
+objectif de redémarrage après un sinistre
+@ politique_maintenance.md | Fenêtres
+créneau des maintenances planifiées internes
+@ politique_maintenance.md | Retour arrière
+faut-il un plan de rollback testé
+@ procedure_astreinte.md | Déclenchement
+joindre l'astreinte en dehors des horaires
+@ procedure_astreinte.md | Escalade
+l'ingénieur de garde n'arrive pas à réparer seul
+@ procedure_astreinte.md | Compensation
+prime pour une semaine de garde
+@ - | hors sujet
+recette du gratin dauphinois
+résultat du dernier match de rugby
+quelle est la distance entre la Terre et la Lune
+conseils pour faire pousser des tomates
+comment réparer une fuite de robinet
+traduire bonjour en japonais
+quel smartphone acheter cette année
+horaires du métro ce soir
+écrire un poème sur la mer
+combien font 17 fois 23
+idée de cadeau pour un enfant de six ans
+comment perdre du poids avant l'été
+l'entreprise propose-t-elle des tickets restaurant
+combien de jours de congés payés pour les salariés
+y a-t-il une salle de sport au siège
+comment obtenir une place de parking
+quand est versé le treizième mois
+quelle est la procédure pour demander une augmentation
+qui est le président de la société
+l'entreprise recrute-t-elle des stagiaires en marketing

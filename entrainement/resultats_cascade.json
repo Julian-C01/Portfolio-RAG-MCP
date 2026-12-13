@@ -1,0 +1,164 @@
+{
+ "resultats": {
+  "v1.7 référence": {
+   "neuf": {
+    "n": 63,
+    "hit1": 68.3,
+    "hit3": 87.3,
+    "mrr": 0.767,
+    "ms": 0
+   },
+   "base": {
+    "n": 22,
+    "hit1": 86.4,
+    "hit3": 100.0,
+    "mrr": 0.932,
+    "ms": 0
+   },
+   "hors_refusees": 16,
+   "legitimes_refusees": 7,
+   "p50_ms": 891.4,
+   "p95_ms": 1120.4,
+   "modes": {
+    "cross_encoder_rapide": 105
+   },
+   "seuils_ci_echecs": [
+    "--graphe"
+   ],
+   "agent_multi_recall5": 100.0,
+   "agent_pii_hit1": 80.0,
+   "agent_hors_refusees": 16,
+   "agent_p50_ms": 1061.4,
+   "graphe_recall5": 96.8
+  },
+  "1. padding dynamique": {
+   "neuf": {
+    "n": 63,
+    "hit1": 66.7,
+    "hit3": 85.7,
+    "mrr": 0.763,
+    "ms": 0
+   },
+   "base": {
+    "n": 22,
+    "hit1": 86.4,
+    "hit3": 100.0,
+    "mrr": 0.924,
+    "ms": 0
+   },
+   "hors_refusees": 16,
+   "legitimes_refusees": 7,
+   "p50_ms": 282.9,
+   "p95_ms": 347.2,
+   "modes": {
+    "cross_encoder_rapide": 105
+   },
+   "seuils_ci_echecs": [
+    "semantique"
+   ],
+   "agent_multi_recall5": 100.0,
+   "agent_pii_hit1": 90.0,
+   "agent_hors_refusees": 16,
+   "agent_p50_ms": 302.4,
+   "graphe_recall5": 96.8
+  },
+  "2. + sortie anticipée": {
+   "neuf": {
+    "n": 63,
+    "hit1": 66.7,
+    "hit3": 85.7,
+    "mrr": 0.763,
+    "ms": 0
+   },
+   "base": {
+    "n": 22,
+    "hit1": 86.4,
+    "hit3": 100.0,
+    "mrr": 0.924,
+    "ms": 0
+   },
+   "hors_refusees": 16,
+   "legitimes_refusees": 7,
+   "p50_ms": 279.0,
+   "p95_ms": 351.6,
+   "modes": {
+    "cross_encoder_rapide": 98,
+    "sortie_anticipee": 7
+   },
+   "seuils_ci_echecs": [
+    "semantique"
+   ],
+   "agent_multi_recall5": 100.0,
+   "agent_pii_hit1": 90.0,
+   "agent_hors_refusees": 16,
+   "agent_p50_ms": 297.5,
+   "graphe_recall5": 96.8
+  },
+  "3. + 6 candidats": {
+   "neuf": {
+    "n": 63,
+    "hit1": 66.7,
+    "hit3": 87.3,
+    "mrr": 0.763,
+    "ms": 0
+   },
+   "base": {
+    "n": 22,
+    "hit1": 86.4,
+    "hit3": 100.0,
+    "mrr": 0.932,
+    "ms": 0
+   },
+   "hors_refusees": 16,
+   "legitimes_refusees": 7,
+   "p50_ms": 120.8,
+   "p95_ms": 180.2,
+   "modes": {
+    "cross_encoder_rapide": 98,
+    "sortie_anticipee": 7
+   },
+   "seuils_ci_echecs": [],
+   "agent_multi_recall5": 100.0,
+   "agent_pii_hit1": 90.0,
+   "agent_hors_refusees": 16,
+   "agent_p50_ms": 141.3,
+   "graphe_recall5": 96.8
+  },
+  "4. + escalade LoRA": {
+   "neuf": {
+    "n": 63,
+    "hit1": 74.6,
+    "hit3": 90.5,
+    "mrr": 0.816,
+    "ms": 0
+   },
+   "base": {
+    "n": 22,
+    "hit1": 95.5,
+    "hit3": 100.0,
+    "mrr": 0.977,
+    "ms": 0
+   },
+   "hors_refusees": 16,
+   "legitimes_refusees": 7,
+   "p50_ms": 113.8,
+   "p95_ms": 161.8,
+   "modes": {
+    "specialise_lora": 98,
+    "sortie_anticipee": 7
+   },
+   "seuils_ci_echecs": [],
+   "agent_multi_recall5": 100.0,
+   "agent_pii_hit1": 90.0,
+   "agent_hors_refusees": 16,
+   "agent_p50_ms": 132.9,
+   "graphe_recall5": 93.5
+  }
+ },
+ "criteres_tenus": {
+  "1. padding dynamique": false,
+  "2. + sortie anticipée": false,
+  "3. + 6 candidats": false,
+  "4. + escalade LoRA": true
+ }
+}

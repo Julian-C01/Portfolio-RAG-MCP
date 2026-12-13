@@ -1,0 +1,217 @@
+{
+ "resultats": {
+  "A référence 12c": {
+   "neuf": {
+    "n": 63,
+    "hit1": 68.3,
+    "hit3": 87.3,
+    "mrr": 0.767,
+    "ms": 0
+   },
+   "base": {
+    "n": 22,
+    "hit1": 86.4,
+    "hit3": 100.0,
+    "mrr": 0.932,
+    "ms": 0
+   },
+   "hors_refusees": 16,
+   "legitimes_refusees": 7,
+   "p50_ms": 910.8,
+   "p95_ms": 1254.9,
+   "reranker_p50_ms": 901.1,
+   "reranker_p95_ms": 1243.1,
+   "taille_mo": 118.6,
+   "erreurs_neuf": [
+    "Un message louche me demande de valider mon compte : quel réflexe avoir ?",
+    "Puis-je installer moi-même un petit utilitaire trouvé sur internet ?",
+    "Je file prendre un café, faut-il faire quelque chose avec mon ordinateur ?",
+    "J'ai expédié un tableau nominatif à la mauvaise personne : que faire ?",
+    "Si on paie mois par mois au lieu d'à l'année, combien cela coûte-t-il en plus ?",
+    "Notre futur client veut que ses employés se connectent avec leur identité d'entreprise : est-ce payant ?",
+    "Qui va m'accompagner en dehors de mon équipe quand j'arrive ?",
+    "Comment est construit mon nom d'utilisateur ?",
+    "Puis-je rester chez moi durant mes toutes premières semaines après l'embauche ?",
+    "La société paie-t-elle quelque chose pour un bon fauteuil à la maison ?",
+    "Des travaux de rédaction dans un bistrot : quelles précautions imposées ?",
+    "Je veux m'abonner à un service web gratuit pour mon équipe : quelle démarche ?",
+    "Peut-on toucher une partie de l'argent avant de partir plusieurs jours en mission ?",
+    "Notre équipe n'arrive à joindre personne le samedi par téléphone : quelle option faut-il ?",
+    "Une PME avec sept établissements obtient quelle ristourne sur son contrat d'infogérance ?",
+    "Quand un intervenant sur site a-t-il le droit de rentrer en VTC ?",
+    "À quelles heures les demandes clients en EDI affluent-elles le plus ?",
+    "De quoi est composé le maillage sans fil des hangars ?",
+    "Que doit prévoir toute opération technique au cas où elle tourne mal ?",
+    "Qu'est-ce qu'on touche pour avoir gardé le téléphone de garde sept jours ?"
+   ],
+   "seuils_ci_echecs": []
+  },
+  "B élève 6c": {
+   "neuf": {
+    "n": 63,
+    "hit1": 60.3,
+    "hit3": 82.5,
+    "mrr": 0.72,
+    "ms": 0
+   },
+   "base": {
+    "n": 22,
+    "hit1": 77.3,
+    "hit3": 95.5,
+    "mrr": 0.875,
+    "ms": 0
+   },
+   "hors_refusees": 16,
+   "legitimes_refusees": 7,
+   "p50_ms": 421.5,
+   "p95_ms": 578.6,
+   "reranker_p50_ms": 411.4,
+   "reranker_p95_ms": 567.5,
+   "taille_mo": 107.3,
+   "erreurs_neuf": [
+    "Un message louche me demande de valider mon compte : quel réflexe avoir ?",
+    "Je veux envoyer un gros dossier confidentiel à un partenaire : sous quelle forme ?",
+    "Je file prendre un café, faut-il faire quelque chose avec mon ordinateur ?",
+    "Quelqu'un réclame une copie de tout ce qu'on sait sur lui : combien de temps avons-nous pour répondre ?",
+    "Nos serveurs qui stockent les fichiers des clients sont-ils situés hors d'Europe ?",
+    "Pendant combien d'années garde-t-on le CV d'un candidat refusé ?",
+    "J'ai expédié un tableau nominatif à la mauvaise personne : que faire ?",
+    "Si on paie mois par mois au lieu d'à l'année, combien cela coûte-t-il en plus ?",
+    "Notre futur client veut que ses employés se connectent avec leur identité d'entreprise : est-ce payant ?",
+    "Quel préavis pour arrêter l'abonnement à la plateforme avant sa reconduction ?",
+    "À quel moment dois-je avoir suivi le module en ligne sur la sécurité ?",
+    "Comment est construit mon nom d'utilisateur ?",
+    "La société paie-t-elle quelque chose pour un bon fauteuil à la maison ?",
+    "Des travaux de rédaction dans un bistrot : quelles précautions imposées ?",
+    "Je veux m'abonner à un service web gratuit pour mon équipe : quelle démarche ?",
+    "À quelle adresse les prestataires doivent-ils transmettre leurs factures ?",
+    "J'ai invité deux prospects à déjeuner : quelles informations noter ?",
+    "Peut-on toucher une partie de l'argent avant de partir plusieurs jours en mission ?",
+    "Notre équipe n'arrive à joindre personne le samedi par téléphone : quelle option faut-il ?",
+    "Le ticket urgent reste sans nouvelle au-delà du délai promis : qui contacter ensuite ?",
+    "Une PME avec sept établissements obtient quelle ristourne sur son contrat d'infogérance ?",
+    "Quand un intervenant sur site a-t-il le droit de rentrer en VTC ?",
+    "De quoi est composé le maillage sans fil des hangars ?",
+    "Après un incendie détruisant le site, en combien de temps veut-on reprendre les camions ?",
+    "Qu'est-ce qu'on touche pour avoir gardé le téléphone de garde sept jours ?"
+   ],
+   "seuils_ci_echecs": [
+    "hybride",
+    "semantique",
+    "mots",
+    "--strategie agent",
+    "--graphe"
+   ]
+  },
+  "C LoRA 12c": {
+   "neuf": {
+    "n": 63,
+    "hit1": 73.0,
+    "hit3": 88.9,
+    "mrr": 0.816,
+    "ms": 0
+   },
+   "base": {
+    "n": 22,
+    "hit1": 95.5,
+    "hit3": 100.0,
+    "mrr": 0.977,
+    "ms": 0
+   },
+   "hors_refusees": 16,
+   "legitimes_refusees": 7,
+   "p50_ms": 814.6,
+   "p95_ms": 1131.2,
+   "reranker_p50_ms": 804.2,
+   "reranker_p95_ms": 1119.4,
+   "taille_mo": 118.2,
+   "erreurs_neuf": [
+    "Un message louche me demande de valider mon compte : quel réflexe avoir ?",
+    "Je file prendre un café, faut-il faire quelque chose avec mon ordinateur ?",
+    "J'ai expédié un tableau nominatif à la mauvaise personne : que faire ?",
+    "Si on paie mois par mois au lieu d'à l'année, combien cela coûte-t-il en plus ?",
+    "Notre futur client veut que ses employés se connectent avec leur identité d'entreprise : est-ce payant ?",
+    "Quel préavis pour arrêter l'abonnement à la plateforme avant sa reconduction ?",
+    "La société paie-t-elle quelque chose pour un bon fauteuil à la maison ?",
+    "Des travaux de rédaction dans un bistrot : quelles précautions imposées ?",
+    "Je veux m'abonner à un service web gratuit pour mon équipe : quelle démarche ?",
+    "J'ai invité deux prospects à déjeuner : quelles informations noter ?",
+    "À partir de quelle durée de voyage en rail un commercial peut-il prendre la première classe ?",
+    "Peut-on toucher une partie de l'argent avant de partir plusieurs jours en mission ?",
+    "Le ticket urgent reste sans nouvelle au-delà du délai promis : qui contacter ensuite ?",
+    "Une PME avec sept établissements obtient quelle ristourne sur son contrat d'infogérance ?",
+    "Quand un intervenant sur site a-t-il le droit de rentrer en VTC ?",
+    "Que doit prévoir toute opération technique au cas où elle tourne mal ?",
+    "Qu'est-ce qu'on touche pour avoir gardé le téléphone de garde sept jours ?"
+   ],
+   "seuils_ci_echecs": []
+  },
+  "T témoin 12c": {
+   "neuf": {
+    "n": 63,
+    "hit1": 65.1,
+    "hit3": 88.9,
+    "mrr": 0.759,
+    "ms": 0
+   },
+   "base": {
+    "n": 22,
+    "hit1": 90.9,
+    "hit3": 100.0,
+    "mrr": 0.947,
+    "ms": 0
+   },
+   "hors_refusees": 16,
+   "legitimes_refusees": 7,
+   "p50_ms": 817.5,
+   "p95_ms": 1128.0,
+   "reranker_p50_ms": 807.6,
+   "reranker_p95_ms": 1115.7,
+   "taille_mo": 118.2,
+   "erreurs_neuf": [
+    "Un message louche me demande de valider mon compte : quel réflexe avoir ?",
+    "Je file prendre un café, faut-il faire quelque chose avec mon ordinateur ?",
+    "J'ai expédié un tableau nominatif à la mauvaise personne : que faire ?",
+    "Si on paie mois par mois au lieu d'à l'année, combien cela coûte-t-il en plus ?",
+    "Notre futur client veut que ses employés se connectent avec leur identité d'entreprise : est-ce payant ?",
+    "Quel préavis pour arrêter l'abonnement à la plateforme avant sa reconduction ?",
+    "Qui va m'accompagner en dehors de mon équipe quand j'arrive ?",
+    "Comment est construit mon nom d'utilisateur ?",
+    "La société paie-t-elle quelque chose pour un bon fauteuil à la maison ?",
+    "Des travaux de rédaction dans un bistrot : quelles précautions imposées ?",
+    "Je veux m'abonner à un service web gratuit pour mon équipe : quelle démarche ?",
+    "À partir de quelle durée de voyage en rail un commercial peut-il prendre la première classe ?",
+    "Peut-on toucher une partie de l'argent avant de partir plusieurs jours en mission ?",
+    "Notre équipe n'arrive à joindre personne le samedi par téléphone : quelle option faut-il ?",
+    "Le ticket urgent reste sans nouvelle au-delà du délai promis : qui contacter ensuite ?",
+    "Une PME avec sept établissements obtient quelle ristourne sur son contrat d'infogérance ?",
+    "Quand un intervenant sur site a-t-il le droit de rentrer en VTC ?",
+    "À quelles heures les demandes clients en EDI affluent-elles le plus ?",
+    "Comment prépare-t-on les colis à l'entrepôt si le système ne répond plus ?",
+    "De quoi est composé le maillage sans fil des hangars ?",
+    "Que doit prévoir toute opération technique au cas où elle tourne mal ?",
+    "Qu'est-ce qu'on touche pour avoir gardé le téléphone de garde sept jours ?"
+   ]
+  }
+ },
+ "decisions": {
+  "B élève 6c": {
+   "adopte": false,
+   "criteres": {
+    "latence P50 -54 % (>= 40 %)": true,
+    "Hit@1 jeu neuf sans baisse": false,
+    "Hit@1 jeu de base sans baisse": false,
+    "seuils_ci.json": false,
+    "abstention sans régression": true
+   }
+  },
+  "C LoRA 12c": {
+   "adopte": false,
+   "criteres": {
+    "Hit@1 jeu neuf +4.7 pts (>= +5)": false,
+    "seuils_ci.json": true,
+    "abstention sans régression": true
+   }
+  }
+ }
+}

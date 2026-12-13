@@ -4,3 +4,7 @@ Caddyfile text eol=lf
 *.yml text eol=lf
 *.docx binary
 *.png binary
+# Jeu de test haché et données versionnées : octets identiques sur toutes les plateformes.
+entrainement/*.json text eol=lf
+entrainement/*.jsonl text eol=lf
+entrainement/*.txt text eol=lf

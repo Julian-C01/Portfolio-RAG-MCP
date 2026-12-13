@@ -49,6 +49,7 @@ _verrou = threading.Lock()
 _compteurs = {}
 _latences = deque(maxlen=FENETRE)  # (latence_totale_ms, cache_hit)
 _surcouts = deque(maxlen=FENETRE)  # surcoût de l'agent hors moteur (ms)
+_rerankings = {}  # {mode_reranking: nombre de recherches, sous-recherches de l'agent comprises}
 _depuis = 0.0
 
 
@@ -60,6 +61,7 @@ def reinitialiser():
                           requetes_agent=0, reformulations=0, validations_demandees=0, validations_humaines=0)
         _latences.clear()
         _surcouts.clear()
+        _rerankings.clear()
         _depuis = time.time()
 
 
@@ -114,6 +116,8 @@ def enregistrer(trace, question=None):
                     _surcouts.append(trace["surcout_ms"])
             elif trace["type"] == "agent_reprise":
                 _compteurs["validations_humaines"] += 1
+        if mode := trace.get("mode_reranking"):
+            _rerankings[mode] = _rerankings.get(mode, 0) + 1
         _ecrire(trace)
     return trace
 
@@ -205,6 +209,7 @@ def statistiques():
         "latence_p50_cache_hit_ms": centile([l for l, hit in latences if hit], 50),
         "latence_p50_cache_miss_ms": centile([l for l, hit in latences if not hit], 50),
         "fenetre_latences": len(latences),
+        "reranking": dict(_rerankings),
         "agent": {
             "requetes": compteurs["requetes_agent"],
             "sous_recherches": compteurs["sous_recherches"],
