@@ -25,6 +25,7 @@ Chaque version ajoute une étape du projet. Les chiffres ne se comparent qu'à *
 | **v1.4** garde-fous, RGPD, contrats | Anti-injection de prompt à l'indexation et à la sortie, masquage des données personnelles (traces, cache haché, extraits en option), contrats Pydantic v2 en entrée et en sortie (`outputSchema` MCP) | 22 | 86,4 % | 100 % | 0,932 | + 1,7 ms de garde-fous en sortie |
 | **v1.5** agent Self-RAG LangGraph, 100 % local | Stratégie `agent` (LangGraph) : découpe des questions à plusieurs volets, données personnelles retirées de la recherche, critique déterministe par le Cross-Encoder, reformulation bornée à 2 tours, validation humaine optionnelle ; contrat 1.1 rétrocompatible ; `direct` reste la stratégie par défaut | 22 (+ 42 pour l'agent) | 86,4 % | 100 % | 0,932 | + ≈ 2 ms d'orchestration (P50) ; ≈ 1 s par recherche supplémentaire |
 | **v1.6** GraphRAG & mémoire relationnelle, 100 % local | Graphe de connaissances NetworkX construit à l'indexation (extraction déterministe, sans PII, relations typées `DEPEND_DE`, `SOUMIS_A`, `ESCALADE_VERS`, `DEFINIT`, `MENTIONNE_DANS`) ; traversée 1 à 2 sauts en 0,3 ms (P95) ; 2 documents ponts aux places 4 et 5, option `"graphe": true` désactivée par défaut ; contrat 1.2 | 22 (+ 24 transversales) | 86,4 % | 100 % | 0,932 | + 1,5 ms (P95) avec le graphe ; Recall@5 transversal 67,7 % → 96,8 % (+29 pts) |
+| **v1.7** CI/CD IA et production durcie | GitHub Actions (tests, planchers d'évaluation, fumée de la pile), dépendances et modèles verrouillés par empreinte, Caddy HTTPS devant une API sans port publié ni accès sortant ; moteur inchangé | 22 | 86,4 % | 100 % | 0,932 | inchangée |
 
 Ce que v1.3 change, et ce qu'elle ne change pas :
 - **Recherche inchangée** : les scores de la v1.3 sont ceux de la v1.2. Le cache et l'abstention ne touchent pas au classement.
@@ -101,7 +102,7 @@ flowchart LR
 | `agent_self_rag.py` | Étape 16 : agent cyclique LangGraph (`strategie="agent"`). Il découpe la question, retire les données personnelles de la recherche, cherche chaque partie, la critique de façon déterministe, reformule au plus deux fois, puis fusionne les résultats. Validation humaine optionnelle (`interrupt()`, état en mémoire). |
 | `graphe_connaissances.py`, `lexique_graphe.json` | Étape 17 : extraction déterministe d'entités et de relations, graphe JSON à côté de l'index, traversée bornée et documents ponts. |
 | `test_graph_rag.py`, `eval_graph.json`, `data_graph/` | Étape 17 : 20 tests, 24 questions transversales (réglage et test) sur 19 documents **fictifs**. |
-| `eval_rag.py` | Benchmark automatisé, par catégorie de question ; `comparatif` mesure l'avant / après (chunking × reranker) ; `--strategie agent` compare la recherche directe et l'agent (`eval_agent.json` → `benchmark_agent.json`) ; code de sortie 1 sous un seuil de Hit@3 (garde-fou CI). |
+| `eval_rag.py` | Benchmark automatisé, par catégorie de question ; `comparatif` mesure l'avant / après (chunking × reranker) ; `--strategie agent` compare la recherche directe et l'agent (`eval_agent.json` → `benchmark_agent.json`) ; code de sortie 1 sous les planchers de `seuils_ci.json` (garde-fou CI). |
 | `test_garde_fous.py` | Tests de l'étape 14 (abstention, cache, verrou sur les codes, filtres, invalidation) et mesures → `benchmark_garde_fous.json`. |
 | `test_self_rag.py` | Tests de l'étape 16 (23 tests : découpe, nettoyage, critique, boucle bornée, parité avec le mode direct, validation humaine, contrat 1.1, absence d'appel réseau, surcoût) → `benchmark_self_rag.json`. |
 | `n8n/workflow_recherche_rag.json` | Workflow n8n importable : webhook → recherche → mise en forme avec sources → réponse. |
@@ -603,6 +604,45 @@ La stratégie `agent` donne les mêmes chiffres, avec et sans graphe.
 
 ---
 
+## Étape 18 : CI/CD IA et déploiement sécurisé
+
+### Intégration continue (`.github/workflows/ci-ia.yml`)
+
+Sur chaque pull request, chaque push sur `main` et chaque tag `v*`, en lecture seule, actions épinglées par SHA :
+
+1. **statique** : compilation Python, fichiers Compose, `caddy validate` ;
+2. **tests-ia** : indexation, 72 tests (68 existants + 4 de durcissement), évaluations du jeu de base, de l'agent et du graphe ;
+3. **docker-fumee** : image de production, pile complète en TLS interne, `test_fumee_prod.py`.
+
+### Porte qualité (`seuils_ci.json`)
+
+`eval_rag.py` sort en code 1 sous l'un de ces planchers (les autres modes ont aussi les leurs) :
+
+| Indicateur | Plancher |
+|---|---|
+| Jeu de base, hybride + reranker : Hit@1 / Hit@3 / MRR | 81,8 % / 95 % / 0,90 |
+| Agent : Recall@5 multi-parties | 95 % |
+| GraphRAG, jeu de test : Recall@5 transversal | 93 % |
+| Données personnelles en clair dans les traces ; questions légitimes refusées | 0 |
+| Questions hors base refusées | 16 sur 20 |
+
+Les limites de latence des tests sont calibrées sur un poste ; la CI les multiplie par `FACTEUR_LATENCE=5`.
+Elle détecte donc une dérive grossière des temps, pas un ralentissement de 20 %.
+
+### Chaîne d'approvisionnement
+
+`requirements.lock` fige versions et empreintes (`pip install --require-hashes`) ; il se régénère avec
+`uv pip compile requirements.txt --universal --generate-hashes --python-version 3.12 --no-annotate -o requirements.lock`.
+Les deux modèles ONNX sont pris à une révision Hugging Face figée et vérifiés par SHA-256 (`modeles.py`).
+
+### Production (`docker-compose.prod.yml`, `Caddyfile`)
+
+HTTPS, en-têtes de sécurité, liste blanche de routes (`/metrics` en 404), corps limité à 16 Ko ; conteneurs en
+lecture seule, sans capacités, avec limites de mémoire, CPU et processus ; API sans port publié ni accès à
+Internet. Procédure complète et limites : [DEPLOIEMENT.md](DEPLOIEMENT.md). Validée sur un poste, pas encore sur un VPS.
+
+---
+
 ## Démarrage rapide (3 commandes)
 
 Prérequis : Docker Desktop (ou Docker Engine + Compose v2).
@@ -631,6 +671,8 @@ La réponse contient aussi `trace_id`, `cache_hit`, `abstention`, `score_confian
 
 **Vos propres documents :** copier `.env.example` en `.env`, régler `DATA_DIR=/chemin/vers/vos/documents` et `API_TOKEN`, puis `docker compose up --build`.
 
+**Production (HTTPS)** : voir [DEPLOIEMENT.md](DEPLOIEMENT.md). `docker-compose.yml` reste la pile de développement.
+
 **Brancher Claude (MCP)** — `claude_desktop_config.json` ou `.mcp.json` :
 
 ```json
@@ -649,7 +691,7 @@ La réponse contient aussi `trace_id`, `cache_hit`, `abstention`, `score_confian
 **Sans Docker (Python 3.12) :**
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -r requirements.txt   # Windows : .venv\Scripts\pip
+python -m venv .venv && .venv/bin/pip install -r requirements.lock  # Windows : .venv\Scripts\pip
 python indexeur.py && python eval_rag.py comparatif
 python recherche_hybride.py "plafond hôtel à Paris" 3                   # 2 étages
 python recherche_hybride.py "plafond hôtel à Paris" 3 hybride --sans-reranker
@@ -684,5 +726,6 @@ python recherche_hybride.py "plafond hôtel à Paris" 3 hybride --sans-reranker
 - **Cyclic Self-RAG agent (step 16):** opt-in `"strategie": "agent"`, a deterministic LangGraph state graph with no LLM and no network calls. It splits multi-part questions with conservative rules (none of the 22 base questions is split) and strips PII from the *search* query, together with its label. Masking alone is not enough: an `[EMAIL]` token would become the BM25 keyword "email". It critiques each part with the cross-encoder at the abstention threshold, and reformulates at most twice (acronym and TF-IDF expansion, then the raw question when PII was removed, kept only if the cross-encoder prefers it). It merges results by interleaving ranks and names the parts left without a reliable source. Optional human-in-the-loop: `interrupt()` with in-memory state only and a 15-minute TTL, resumed through `POST /agent/reprendre`. Results: identical top 5 on all 22 base questions; all expected sources in the top 5 for 10/10 multi-part questions (direct: 8/10); Hit@1 70 % → 80 % on PII-polluted questions, matching the same questions without PII; 16/20 out-of-scope refusals, unchanged; ~2 ms orchestration overhead (P50) outside the engine. The cost is ~1 s of CPU per extra search. Additive, backward-compatible contract 1.1.
 - **Local GraphRAG (step 17):** opt-in `"graphe": true`. A deterministic knowledge graph (networkx, closed lexicon, no LLM) is built at indexing time; up to 2 bridge documents reached within 2 relations are added after the top 3, which never move. On 12 held-out multi-document questions, all expected sources in the top 5 went from 4/12 to 11/12 (recall@5 67.7 % → 96.8 %) for ~1.3 ms (P50); identical top 5 on the 22 base questions. Corpus, lexicon and questions share one author: indicative, not a general claim.
 - **Deployment:** `docker compose up --build` indexes the documents, then serves the API on localhost. Embedding and reranker models baked into the image, runs offline, non-root, read-only document mount.
+- **CI and hardened production (step 18):** GitHub Actions runs the tests and fails the build when retrieval, multi-part recall, PII or abstention metrics drop below `seuils_ci.json`; dependencies and ONNX models are hash-locked. `docker-compose.prod.yml` puts Caddy (HTTPS, security headers, route allow-list) in front of an API with no published port and no outbound network, in read-only, capability-free containers. Validated locally, not yet on a VPS.
 
 *All company data in `data_demo/` is fictional and for demonstration only.*

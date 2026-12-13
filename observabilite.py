@@ -19,6 +19,9 @@
   écrites en {"type": "sous_recherche"} : elles ne comptent pas comme des requêtes. Une décision de
   validation humaine donne une ligne {"type": "agent_reprise"}.
 
+Rotation : au-delà de TRACES_TAILLE_MAX_MO (10 Mo), le fichier devient .1, les anciens se décalent et
+seules TRACES_ARCHIVES (5) archives sont conservées (.1 à .5). TRACES_TAILLE_MAX_MO=0 la désactive.
+
 TRACES=0 désactive l'écriture du fichier ; les statistiques restent calculées."""
 import hashlib
 import json
@@ -39,6 +42,8 @@ FICHIER_TRACES = Path(os.environ.get("TRACES_FICHIER", RACINE / "logs" / "traces
 ACTIVES = os.environ.get("TRACES", "1").lower() not in ("0", "false", "non", "off")
 QUESTIONS_EN_CLAIR = os.environ.get("TRACES_QUESTIONS", "0").lower() in ("1", "true", "oui", "on")
 FENETRE = 10_000
+TAILLE_MAX_TRACES = int(float(os.environ.get("TRACES_TAILLE_MAX_MO", "10")) * 1024 * 1024)
+ARCHIVES_TRACES = int(os.environ.get("TRACES_ARCHIVES", "5"))
 
 _verrou = threading.Lock()
 _compteurs = {}
@@ -119,10 +124,37 @@ def _ecrire(ligne):
         return
     try:
         FICHIER_TRACES.parent.mkdir(parents=True, exist_ok=True)
+        texte = json.dumps(ligne, ensure_ascii=False) + "\n"
+        _tourner(len(texte.encode("utf-8")))
         with FICHIER_TRACES.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(ligne, ensure_ascii=False) + "\n")
+            f.write(texte)
     except OSError as erreur:
         print(f"Trace non écrite ({erreur})", flush=True)
+
+
+def _tourner(ajout):
+    """Rotation par taille, avant d'écrire `ajout` octets. Un renommage impossible (fichier ouvert par un
+    autre programme sous Windows) n'empêche pas l'écriture : la rotation sera retentée à la ligne suivante."""
+    try:
+        taille = FICHIER_TRACES.stat().st_size
+    except FileNotFoundError:
+        return
+    if TAILLE_MAX_TRACES <= 0 or not taille or taille + ajout <= TAILLE_MAX_TRACES:
+        return
+
+    def archive(n):
+        return FICHIER_TRACES.with_name(f"{FICHIER_TRACES.name}.{n}")
+
+    try:
+        if ARCHIVES_TRACES <= 0:
+            FICHIER_TRACES.unlink()
+            return
+        for n in range(ARCHIVES_TRACES - 1, 0, -1):
+            if archive(n).exists():
+                archive(n).replace(archive(n + 1))
+        FICHIER_TRACES.replace(archive(1))
+    except OSError as erreur:
+        print(f"Rotation des traces impossible ({erreur})", flush=True)
 
 
 def signaler(trace_id, alertes, pii_masquees=None, origine=None):

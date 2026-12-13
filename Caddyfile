@@ -1,0 +1,59 @@
+# Reverse proxy HTTPS de docker-compose.prod.yml.
+# TLS_MODE=internal : certificat signé par l'autorité locale de Caddy (validation sur votre poste, CI).
+# TLS_MODE=vous@domaine.fr : certificat Let's Encrypt automatique pour DOMAINE.
+{
+	admin off
+	servers {
+		protocols h1 h2 # HTTP/3 demanderait de publier aussi 443/udp
+		timeouts {
+			read_header 10s
+			read_body 10s
+			write 60s
+			idle 2m
+		}
+	}
+}
+
+(entetes) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Cache-Control "no-store"
+	}
+	# Bloc séparé : une suppression diffère tout le bloc, qui ne s'appliquerait plus aux erreurs.
+	header {
+		-Server
+		-Via
+	}
+}
+
+{$DOMAINE:localhost} {
+	tls {$TLS_MODE:internal}
+	import entetes
+
+	log {
+		output stdout
+		format json
+	}
+
+	# Liste blanche : tout le reste, dont /metrics, répond 404 sans atteindre l'API.
+	@api path /sante /chercher /search /agent/reprendre
+	handle @api {
+		request_body {
+			max_size 16KB
+		}
+		reverse_proxy api:8000
+	}
+	handle {
+		respond 404
+	}
+
+	handle_errors {
+		import entetes
+		respond "{err.status_code} {err.status_text}" {err.status_code}
+	}
+}

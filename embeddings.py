@@ -7,15 +7,20 @@ paraphrase-multilingual-MiniLM-L12-v2 (50+ langues, 384 dimensions), version ONN
 
 EMBEDDING_MODEL=multilingue (défaut) ou minilm-en (modèle par défaut de ChromaDB, pour comparer)."""
 import os
-import urllib.request
 from pathlib import Path
 
 import numpy as np
 from chromadb.api.types import Documents, EmbeddingFunction, Embeddings
 from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 
-DEPOT = "https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2/resolve/main/"
-FICHIERS = {"model.onnx": "onnx/model_quantized.onnx", "tokenizer.json": "tokenizer.json"}
+from modeles import telecharger_verifie
+
+DEPOT = "Xenova/paraphrase-multilingual-MiniLM-L12-v2"
+REVISION = "2c4055b12046f11709e9df2c122e59ffbdc2f900"  # figée : changer aussi les empreintes
+FICHIERS = {
+    "model.onnx": ("onnx/model_quantized.onnx", "66fc00f5f29afcaff34092e1bdd20008ca3918265a82fb9695a551e510cc4ebc"),
+    "tokenizer.json": ("tokenizer.json", "b60b6b43406a48bf3638526314f3d232d97058bc93472ff2de930d43686fa441"),
+}
 CACHE = Path(os.environ.get("MODELES_DIR", Path.home() / ".cache" / "rag_modeles")) / "multilingual-MiniLM-L12-v2"
 LONGUEUR_MAX = 256  # jetons : nos morceaux font quelques centaines de caractères
 # Threads ONNX : 4 au plus (0 = choix d'onnxruntime). Une question ne fait qu'une vingtaine de jetons : au-delà,
@@ -25,14 +30,7 @@ THREADS = int(os.environ.get("EMBEDDING_THREADS", min(4, os.cpu_count() or 1)))
 
 
 def telecharger():
-    CACHE.mkdir(parents=True, exist_ok=True)
-    for local, distant in FICHIERS.items():
-        cible = CACHE / local
-        if not cible.exists():
-            print(f"Téléchargement du modèle d'embedding : {distant}…", flush=True)
-            temporaire = cible.with_suffix(".part")
-            urllib.request.urlretrieve(DEPOT + distant, temporaire)
-            temporaire.replace(cible)
+    telecharger_verifie(DEPOT, REVISION, FICHIERS, CACHE, "du modèle d'embedding")
 
 
 class EmbeddingMultilingue(EmbeddingFunction[Documents]):

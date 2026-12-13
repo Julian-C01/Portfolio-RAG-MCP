@@ -1,5 +1,6 @@
 # RAG documentaire hybride : indexeur, API HTTP (n8n), serveur MCP (stdio), évaluation.
-FROM python:3.12-slim
+# Cibles : « prod » (défaut, sans tests ni jeux d'évaluation) et « test » (prod + tests et évaluation).
+FROM python:3.12-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -13,21 +14,33 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN useradd --create-home --uid 1000 rag
 WORKDIR /app
 
-# Dépendances d'abord : couche en cache tant que requirements.txt ne change pas
-COPY requirements.txt .
-RUN pip install -r requirements.txt
+# Dépendances d'abord : couche en cache tant que requirements.lock ne change pas. Versions et empreintes figées.
+COPY requirements.lock .
+RUN pip install --require-hashes -r requirements.lock
 
-# Modèles intégrés à l'image (embedding + reranker, ONNX) : le conteneur fonctionne ensuite hors ligne (souveraineté)
-COPY embeddings.py reranker.py ./
+# Modèles intégrés à l'image (embedding + reranker, ONNX, révision et SHA-256 vérifiés) : le conteneur
+# fonctionne ensuite hors ligne. Ils restent à root, lisibles par tous : pas de chown qui les dupliquerait.
+COPY modeles.py embeddings.py reranker.py ./
 RUN python -c "import embeddings, reranker; embeddings.telecharger(); reranker.telecharger()"
 
+# Le code appartient à root : l'utilisateur d'exécution ne peut pas le modifier.
 COPY extracteur_documents.py indexeur.py recherche_hybride.py cache_semantique.py observabilite.py \
-     securite.py contrats.py agent_self_rag.py graphe_connaissances.py lexique_graphe.json serveur_mcp.py api_http.py eval_rag.py eval_dataset.json \
-     eval_agent.json eval_graph.json test_garde_fous.py test_securite.py test_self_rag.py test_graph_rag.py ./
+     securite.py contrats.py agent_self_rag.py graphe_connaissances.py lexique_graphe.json serveur_mcp.py api_http.py ./
 COPY data_demo/ ./data/
-COPY data_graph/ ./data_graph/
-RUN mkdir -p /app/chroma_db /app/logs && chown -R rag:rag /app /opt/modeles
-USER rag
+# Seuls dossiers inscriptibles (volumes) : index + cache, traces.
+RUN mkdir -p /app/chroma_db /app/logs && chown rag:rag /app/chroma_db /app/logs
 
+FROM base AS test
+COPY eval_rag.py seuils_ci.json eval_dataset.json eval_agent.json eval_graph.json \
+     test_garde_fous.py test_securite.py test_self_rag.py test_graph_rag.py test_durcissement.py ./
+COPY data_graph/ ./data_graph/
+# Les évaluations écrivent leurs benchmark_*.json dans /app.
+RUN chown rag:rag /app
+USER rag
+CMD ["python", "eval_rag.py"]
+
+# Dernière étape : cible par défaut de « docker build ».
+FROM base AS prod
+USER rag
 EXPOSE 8000
 CMD ["python", "api_http.py"]

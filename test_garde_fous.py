@@ -30,7 +30,8 @@ from recherche_hybride import (COLLECTION, MESSAGE_ABSTENTION, SEUIL_ABSTENTION_
 
 RACINE = Path(__file__).resolve().parent
 SORTIE = RACINE / "benchmark_garde_fous.json"
-LIMITE_HIT_MS = 5.0
+FACTEUR_LATENCE = float(os.environ.get("FACTEUR_LATENCE", "1"))  # > 1 sur une machine lente ou partagée (CI : 5)
+LIMITE_HIT_MS = 5.0 * FACTEUR_LATENCE
 
 # Hors sujet franc : le moteur doit refuser.
 HORS_SUJET = [

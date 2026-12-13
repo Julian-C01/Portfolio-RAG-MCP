@@ -1,0 +1,121 @@
+name: CI IA
+
+# Anti-régression du moteur (tests + planchers de seuils_ci.json), puis fumée de la pile de production.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-ia-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  statique:
+    name: Contrôles statiques
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compilation Python
+        run: python3 -m compileall -q -x '\.venv' .
+      - name: Fichiers Compose
+        run: |
+          docker compose -f docker-compose.yml config -q
+          API_TOKEN=verification docker compose -f docker-compose.prod.yml config -q
+      - name: Caddyfile
+        run: |
+          image=$(grep -oE 'caddy:[^ ]+@sha256:[0-9a-f]+' docker-compose.prod.yml)
+          docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" "$image" \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+  tests-ia:
+    name: Tests et évaluations IA
+    needs: statique
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      FACTEUR_LATENCE: "5"   # runners partagés : les limites en millisecondes sont calibrées sur un poste
+      PYTHONIOENCODING: utf-8
+      LANGSMITH_TRACING: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.lock
+      - name: Cache des modèles ONNX (vérifiés par SHA-256 au chargement)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/rag_modeles
+          key: modeles-onnx-${{ hashFiles('modeles.py', 'embeddings.py', 'reranker.py') }}
+      - run: pip install --require-hashes -r requirements.lock
+      - name: Indexation
+        run: python indexeur.py
+      - name: Tests de durcissement
+        run: python test_durcissement.py
+      - name: Tests sécurité, RGPD, contrats
+        run: python test_securite.py
+      - name: Tests garde-fous et cache
+        run: python test_garde_fous.py
+      - name: Tests agent Self-RAG
+        run: python test_self_rag.py
+      - name: Tests GraphRAG
+        run: python test_graph_rag.py
+      - name: Évaluation du jeu de base
+        run: python eval_rag.py hybride
+      - name: Évaluation de l'agent
+        run: python eval_rag.py --strategie agent
+      - name: Évaluation du graphe
+        run: python eval_rag.py --graphe
+      - name: Rapports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rapports-ia
+          path: benchmark_*.json
+          retention-days: 14
+
+  docker-fumee:
+    name: Fumée de la pile de production
+    needs: tests-ia
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Image de production (cache BuildKit gha)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: prod
+          load: true
+          tags: rag-hybride-mcp:prod
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Jeton jetable
+        run: |
+          jeton=$(openssl rand -hex 32)
+          echo "::add-mask::$jeton"
+          echo "API_TOKEN=$jeton" >> "$GITHUB_ENV"
+      - name: Démarrage (TLS interne)
+        run: docker compose -f docker-compose.prod.yml up -d --no-build --wait --wait-timeout 300
+      - name: Tests de fumée
+        run: python3 test_fumee_prod.py
+      - name: Journaux en cas d'échec
+        if: failure()
+        run: docker compose -f docker-compose.prod.yml logs --no-color --tail 200
+      - name: Arrêt
+        if: always()
+        run: docker compose -f docker-compose.prod.yml down -v

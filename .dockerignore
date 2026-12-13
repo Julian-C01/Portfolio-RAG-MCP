@@ -1,4 +1,6 @@
 .env
+.env.*
+.github
 .git
 chroma_db
 logs

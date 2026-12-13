@@ -40,7 +40,8 @@ from recherche_hybride import MESSAGE_ABSTENTION, chercher_avec_garde_fous, mots
 
 RACINE = Path(__file__).resolve().parent
 SORTIE = RACINE / "benchmark_self_rag.json"
-LIMITE_SURCOUT_MS = 15.0  # surcoût visé de l'agent hors moteur (P95)
+FACTEUR_LATENCE = float(os.environ.get("FACTEUR_LATENCE", "1"))  # > 1 sur une machine lente ou partagée (CI : 5)
+LIMITE_SURCOUT_MS = 15.0 * FACTEUR_LATENCE  # surcoût visé de l'agent hors moteur (P95)
 MESURES = {}
 
 QUESTION_RGPD_PII = ("Je suis jean.dupont@exemple.fr, 06 12 34 56 78, IBAN FR76 3000 6000 0112 3456 7890 189 : "

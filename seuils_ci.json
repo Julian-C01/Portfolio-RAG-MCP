@@ -1,0 +1,20 @@
+{
+  "base": {
+    "hybride+reranker":    {"hit1_min": 81.8, "hit3_min": 95.0, "mrr_min": 0.90},
+    "semantique+reranker": {"hit1_min": 72.7, "hit3_min": 95.0, "mrr_min": 0.85},
+    "mots+reranker":       {"hit1_min": 72.7, "hit3_min": 95.0, "mrr_min": 0.85},
+    "hybride":             {"hit1_min": 59.0, "hit3_min": 90.0, "mrr_min": 0.75},
+    "semantique":          {"hit1_min": 59.0, "hit3_min": 81.8, "mrr_min": 0.72},
+    "mots":                {"hit1_min": 68.1, "hit3_min": 90.0, "mrr_min": 0.81}
+  },
+  "agent": {
+    "recall5_multi_min": 95.0,
+    "fuites_pii_max": 0,
+    "refus_legitimes_max": 0,
+    "hors_base_refusees_min": 16
+  },
+  "graphe": {
+    "recall5_test_min": 93.0,
+    "refus_legitimes_max": 0
+  }
+}

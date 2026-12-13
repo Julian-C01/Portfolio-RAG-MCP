@@ -10,13 +10,18 @@ Modèle : cross-encoder/mmarco-mMiniLMv2-L12-H384-v1 (entraîné sur mMARCO, 14 
 français), export ONNX quantifié int8 publié par l'auteur (≈ 118 Mo, une fois dans
 ~/.cache/rag_modeles). Sortie : un logit par paire, plus haut = plus pertinent."""
 import os
-import urllib.request
 from pathlib import Path
 
 import numpy as np
 
-DEPOT = "https://huggingface.co/cross-encoder/mmarco-mMiniLMv2-L12-H384-v1/resolve/main/"
-FICHIERS = {"model.onnx": "onnx/model_quint8_avx2.onnx", "tokenizer.json": "tokenizer.json"}
+from modeles import telecharger_verifie
+
+DEPOT = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
+REVISION = "1427fd652930e4ba29e8149678df786c240d8825"  # figée : changer aussi les empreintes
+FICHIERS = {
+    "model.onnx": ("onnx/model_quint8_avx2.onnx", "6c2513767fb63d008a4377bef7a7a3555433d9436342bb53e35a3a72ffc52d4b"),
+    "tokenizer.json": ("tokenizer.json", "62c24cdc13d4c9952d63718d6c9fa4c287974249e16b7ade6d5a85e7bbb75626"),
+}
 CACHE = Path(os.environ.get("MODELES_DIR", Path.home() / ".cache" / "rag_modeles")) / "mmarco-mMiniLMv2-L12"
 LONGUEUR_MAX = 512  # jetons pour la paire : une section parente tient en entier
 LOT = 16
@@ -25,14 +30,7 @@ _session = None  # (tokenizer, session ONNX, noms des entrées), chargés une se
 
 
 def telecharger():
-    CACHE.mkdir(parents=True, exist_ok=True)
-    for local, distant in FICHIERS.items():
-        cible = CACHE / local
-        if not cible.exists():
-            print(f"Téléchargement du reranker : {distant}…", flush=True)
-            temporaire = cible.with_suffix(".part")
-            urllib.request.urlretrieve(DEPOT + distant, temporaire)
-            temporaire.replace(cible)
+    telecharger_verifie(DEPOT, REVISION, FICHIERS, CACHE, "du reranker")
 
 
 def charger():

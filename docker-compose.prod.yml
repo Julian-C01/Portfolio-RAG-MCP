@@ -1,0 +1,121 @@
+# Production durcie : Caddy (HTTPS) devant l'API, qui n'est joignable que par un réseau Docker sans Internet.
+# Démarrage : docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build --wait
+# Procédure complète (VPS, pare-feu, mise à jour, retour arrière) : DEPLOIEMENT.md
+# Fichier autonome : ne pas le combiner avec docker-compose.yml (qui publie le port 8000).
+name: rag-prod
+
+x-durci: &durci
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-rag: &rag
+  <<: *durci
+  build:
+    context: .
+    target: prod
+  image: rag-hybride-mcp:${VERSION_IMAGE:-prod}
+
+x-env: &env
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-multilingue}
+  CHUNKING: ${CHUNKING:-parent_enfant}
+  RERANKER: ${RERANKER:-1}
+  CACHE_SEMANTIQUE: ${CACHE_SEMANTIQUE:-1}
+  CACHE_SEUIL: ${CACHE_SEUIL:-0.94}
+  CACHE_TTL_S: ${CACHE_TTL_S:-86400}
+  SEUIL_ABSTENTION_SIMILARITE: ${SEUIL_ABSTENTION_SIMILARITE:-0.40}
+  SEUIL_ABSTENTION_CONFIANCE: ${SEUIL_ABSTENTION_CONFIANCE:-0.5}
+  TRACES_QUESTIONS: "0"
+  TRACES_TAILLE_MAX_MO: ${TRACES_TAILLE_MAX_MO:-10}
+  TRACES_ARCHIVES: ${TRACES_ARCHIVES:-5}
+  INJECTION_INDEXATION: ${INJECTION_INDEXATION:-signaler}
+  INJECTION_SORTIE: ${INJECTION_SORTIE:-neutraliser}
+  INJECTION_REQUETE: ${INJECTION_REQUETE:-signaler}
+  INJECTION_SEUIL: ${INJECTION_SEUIL:-2}
+  STRATEGIE: ${STRATEGIE:-direct}
+  GRAPHE: ${GRAPHE:-0}
+  AGENT_VALIDATION_TTL_S: ${AGENT_VALIDATION_TTL_S:-900}
+  MASQUER_PII_SORTIE: ${MASQUER_PII_SORTIE:-0}
+  LANGSMITH_TRACING: "false"
+
+services:
+  indexeur:
+    <<: *rag
+    command: ["python", "indexeur.py"]
+    restart: "no"
+    network_mode: none
+    environment: *env
+    volumes:
+      - ${DATA_DIR:-./data_demo}:/app/data:ro
+      - index:/app/chroma_db
+    mem_limit: 1500m
+    cpus: ${API_CPUS:-1.5}
+    pids_limit: 256
+
+  api:
+    <<: *rag
+    command: ["python", "api_http.py"]
+    restart: unless-stopped
+    environment:
+      <<: *env
+      API_TOKEN: ${API_TOKEN:?API_TOKEN obligatoire en production (openssl rand -hex 32)}
+    volumes:
+      - ${DATA_DIR:-./data_demo}:/app/data:ro
+      - index:/app/chroma_db
+      - traces:/app/logs
+    networks: [interne]          # aucun « ports: » : seul Caddy atteint l'API
+    depends_on:
+      indexeur:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8000/sante', headers={'Authorization': 'Bearer ' + os.environ['API_TOKEN']}))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+    mem_limit: 1500m
+    cpus: ${API_CPUS:-1.5}
+    pids_limit: 256
+
+  caddy:
+    <<: *durci
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      DOMAINE: ${DOMAINE:-localhost}
+      TLS_MODE: ${TLS_MODE:-internal}   # internal (autorité locale) ou une adresse e-mail (Let's Encrypt)
+    ports:
+      - "${ADRESSE_ECOUTE:-0.0.0.0}:${PORT_HTTP:-80}:80"
+      - "${ADRESSE_ECOUTE:-0.0.0.0}:${PORT_HTTPS:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [interne, public]
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+
+networks:
+  interne:
+    internal: true               # pas de route vers Internet pour l'API
+  public: {}
+
+volumes:
+  index:
+  traces:
+  caddy_data:                    # certificats : à conserver entre les mises à jour
+  caddy_config:

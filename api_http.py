@@ -60,8 +60,10 @@ class Gestionnaire(BaseHTTPRequestHandler):
     def _autorise(self):
         if not API_TOKEN:
             return True
-        recu = self.headers.get("Authorization", "")
-        return hmac.compare_digest(recu, f"Bearer {API_TOKEN}")
+        # Comparaison en octets : compare_digest lève une exception sur une chaîne non ASCII. Les en-têtes
+        # sont décodés en latin-1 par http.server, on retrouve donc les octets reçus.
+        recu = self.headers.get("Authorization", "").encode("latin-1", "replace")
+        return hmac.compare_digest(recu, f"Bearer {API_TOKEN}".encode("utf-8"))
 
     def do_GET(self):
         if not self._autorise():
@@ -80,7 +82,9 @@ class Gestionnaire(BaseHTTPRequestHandler):
         try:
             self._repondre(200, {"statut": "ok", "morceaux": ouvrir_collection().count()})
         except Exception as erreur:
-            self._repondre(503, {"statut": "base absente", "detail": str(erreur)})
+            # Le détail (chemins, versions) reste dans le journal du serveur, données personnelles masquées.
+            print(f"/sante indisponible : {type(erreur).__name__} : {securite.masquer_pii(str(erreur))[0]}", flush=True)
+            self._repondre(503, {"statut": "base absente"})
 
     def do_POST(self):
         if not self._autorise():
@@ -89,7 +93,10 @@ class Gestionnaire(BaseHTTPRequestHandler):
         if chemin not in ("/chercher", "/search", "/agent/reprendre"):
             return self._repondre(404, {"erreur": "route inconnue"})
         reprise = chemin == "/agent/reprendre"
-        longueur = int(self.headers.get("Content-Length") or 0)
+        try:
+            longueur = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            longueur = 0
         if not 0 < longueur <= TAILLE_MAX:
             return self._repondre(413 if longueur else 400, {"erreur": "corps JSON attendu (16 Ko max)"})
         try:

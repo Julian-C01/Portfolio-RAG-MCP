@@ -35,8 +35,9 @@ from recherche_hybride import chercher, index_bm25, ouvrir_collection  # noqa: E
 
 RACINE = Path(__file__).resolve().parent
 COLLECTION = "graphe_test"
-LIMITE_TRAVERSEE_MS = 5.0
-LIMITE_ENRICHISSEMENT_MS = 10.0
+FACTEUR_LATENCE = float(os.environ.get("FACTEUR_LATENCE", "1"))  # > 1 sur une machine lente ou partagée (CI : 5)
+LIMITE_TRAVERSEE_MS = 5.0 * FACTEUR_LATENCE
+LIMITE_ENRICHISSEMENT_MS = 10.0 * FACTEUR_LATENCE
 QUESTION = "Si la base utilisée par Mistral tombe, sous quel délai doit-elle être rétablie ?"
 _indexe = False
 

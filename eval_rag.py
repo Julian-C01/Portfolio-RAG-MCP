@@ -12,7 +12,10 @@ Usage : python eval_rag.py                      (mode hybride, reranker selon RE
 
 Le comparatif réindexe le corpus dans deux collections dédiées (paragraphes / parent-enfant),
 sans toucher à la collection de production.
-Code de sortie 1 si le Hit@3 de la configuration principale passe sous SEUIL_HIT3 : garde-fou CI."""
+Porte qualité (garde-fou CI) : code de sortie 1 si une mesure passe sous les planchers de seuils_ci.json
+(SEUILS_CI pour un autre fichier) : Hit@1, Hit@3 et MRR de chaque mode évalué ; avec --strategie agent,
+Recall@5 multi-parties, données personnelles en clair et abstention ; avec --graphe, Recall@5 transversal
+et abstention. SEUIL_HIT3, s'il est défini, remplace le plancher de Hit@3."""
 import argparse
 import json
 import os
@@ -33,7 +36,7 @@ SORTIE = RACINE / "benchmark_resultats.json"
 SORTIE_COMPARATIF = RACINE / "benchmark_reranker.json"
 SORTIE_AGENT = RACINE / "benchmark_agent.json"
 TOP = 5
-SEUIL_HIT3 = float(os.environ.get("SEUIL_HIT3", "85"))
+SEUILS = Path(os.environ.get("SEUILS_CI") or RACINE / "seuils_ci.json")
 SURCOUT_CIBLE_MS = 15.0  # surcoût visé de l'agent hors appels au moteur (P95)
 
 # Comparatif : (nom, collection, chunking, reranker). La première sert de référence « avant ».
@@ -118,7 +121,41 @@ def comparatif(questions):
         print(f"{nom:<34}{g['hit1']:>7.1f}%{g['hit3']:>7.1f}%{g['mrr']:>8.3f}{g['ms']:>9.1f}")
     SORTIE_COMPARATIF.write_text(json.dumps(resultats, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nRésultats écrits dans {SORTIE_COMPARATIF.name}")
-    return resultats[CONFIGURATIONS[-1][0]]["global"]
+    return controles_base(charger_seuils(), "hybride", True, resultats[CONFIGURATIONS[-1][0]]["global"])
+
+# --------------------------------------------------------------------------- porte qualité (étape 18)
+
+
+def charger_seuils():
+    return json.loads(SEUILS.read_text(encoding="utf-8"))
+
+
+def controle(nom, valeur, plancher=None, plafond=None):
+    ok = valeur is not None and (plancher is None or valeur >= plancher) and (plafond is None or valeur <= plafond)
+    return {"nom": nom, "valeur": valeur, "exige": f">= {plancher}" if plancher is not None else f"<= {plafond}",
+            "ok": ok}
+
+
+def controles_base(seuils, mode, reranker, global_):
+    """Planchers Hit@1, Hit@3, MRR du mode évalué. Un mode sans plancher est une erreur, jamais un succès."""
+    cle = f"{mode}{'+reranker' if reranker else ''}"
+    s = seuils["base"][cle]
+    hit3 = float(os.environ.get("SEUIL_HIT3") or s["hit3_min"])
+    return [controle(f"{cle} : Hit@1 (%)", global_["hit1"], s["hit1_min"]),
+            controle(f"{cle} : Hit@3 (%)", global_["hit3"], hit3),
+            controle(f"{cle} : MRR", global_["mrr"], s["mrr_min"])]
+
+
+def porte_qualite(controles):
+    """Affiche les contrôles ; code de sortie 1 si un seul échoue (ou s'il n'y en a aucun)."""
+    print(f"\n=== Porte qualité ({SEUILS.name}) ===")
+    for c in controles:
+        print(f"  {'OK   ' if c['ok'] else 'ÉCHEC'} {c['nom']:<52}{c['valeur']!s:>8}  (exigé {c['exige']})")
+    echecs = [c for c in controles if not c["ok"]]
+    if echecs or not controles:
+        print(f"\nALERTE : {len(echecs)} contrôle(s) sous le plancher" if echecs else "\nALERTE : aucun contrôle")
+        sys.exit(1)
+
 
 # --------------------------------------------------------------------------- étape 16 : agent Self-RAG
 
@@ -316,7 +353,15 @@ def evaluation_agent(questions, mode="hybride", reranker=True):
                                         "synthese": synthese, "comportement_agent": comportement, "rgpd": rgpd,
                                         "questions": lignes}, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nRésultats écrits dans {SORTIE_AGENT.name}")
-    return b["agent"]
+    seuils = charger_seuils()
+    s = seuils["agent"]
+    return controles_base(seuils, mode, reranker, b["agent"]) + [
+        controle("agent : Recall@5 multi-parties (%)", m["agent"]["recall5"], s["recall5_multi_min"]),
+        controle("agent : données personnelles en clair", rgpd["fuites_traces"] + rgpd["fuites_bloc_agent"],
+                 plafond=s["fuites_pii_max"]),
+        controle("agent : lignes de trace contrôlées", rgpd["lignes_de_trace"], 1),
+        controle("agent : questions légitimes refusées", b["agent"]["refus"], plafond=s["refus_legitimes_max"]),
+        controle("agent : questions hors base refusées", h["agent"]["refusees"], s["hors_base_refusees_min"])]
 
 
 # --------------------------------------------------------------------------- étape 17 : GraphRAG
@@ -412,7 +457,15 @@ def evaluation_graphe(base, split=None):
     if not split:
         SORTIE_GRAPHE.write_text(json.dumps(sortie, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"\nRésultats écrits dans {SORTIE_GRAPHE.name}")
-    return sortie["non_regression"]["graphe"]
+    seuils = charger_seuils()
+    s = seuils["graphe"]
+    controles = controles_base(seuils, "hybride", RERANKER_PAR_DEFAUT, sortie["non_regression"]["graphe"])
+    controles.append(controle("graphe : questions légitimes refusées",
+                              sortie["non_regression"]["abstentions"][1], plafond=s["refus_legitimes_max"]))
+    if "test" in sortie["transversal"]:  # --split reglage : jeu de réglage seul, pas de plancher
+        controles.append(controle("graphe : Recall@5 transversal, jeu de test (%)",
+                                  sortie["transversal"]["test"]["GraphRAG"]["tous"]["recall5"], s["recall5_test_min"]))
+    return controles
 
 
 def main():
@@ -426,15 +479,15 @@ def main():
     parser.add_argument("--split", choices=("reglage", "test"), help="avec --graphe : un seul jeu, sans écrire")
     args = parser.parse_args()
     questions = json.loads(DATASET.read_text(encoding="utf-8"))
+    reranker = RERANKER_PAR_DEFAUT and not args.sans_reranker
     if args.graphe:
-        principal = evaluation_graphe(questions, args.split)
+        controles = evaluation_graphe(questions, args.split)
     elif args.strategie == "agent":
-        principal = evaluation_agent(questions, args.choix if args.choix in MODES else "hybride",
-                                     RERANKER_PAR_DEFAUT and not args.sans_reranker)
+        controles = evaluation_agent(questions, args.choix if args.choix in MODES else "hybride", reranker)
     elif args.choix == "comparatif":
-        principal = comparatif(questions)
+        controles = comparatif(questions)
     else:
-        reranker = RERANKER_PAR_DEFAUT and not args.sans_reranker
+        seuils = charger_seuils()
         etiquette = "étage 1 + reranker" if reranker else "étage 1 seul"
         modes = MODES if args.choix == "tous" else (args.choix,)
         resultats = {m: bilan(evaluer(questions, mode=m, utiliser_reranker=reranker), f"Mode {m}, {etiquette}")
@@ -442,10 +495,8 @@ def main():
         if args.choix == "tous":
             SORTIE.write_text(json.dumps(resultats, ensure_ascii=False, indent=2), encoding="utf-8")
             print(f"\nRésultats écrits dans {SORTIE.name}")
-        principal = resultats.get("hybride", {}).get("global")
-    if principal and principal["hit3"] < SEUIL_HIT3:
-        print(f"\nALERTE : Hit@3 {principal['hit3']} % < seuil {SEUIL_HIT3} %")
-        sys.exit(1)
+        controles = [c for m in modes for c in controles_base(seuils, m, reranker, resultats[m]["global"])]
+    porte_qualite(controles)
 
 
 if __name__ == "__main__":

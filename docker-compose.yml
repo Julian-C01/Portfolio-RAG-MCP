@@ -18,7 +18,7 @@ x-rag: &rag
     CHUNKING: ${CHUNKING:-parent_enfant}
     RERANKER: ${RERANKER:-1}
     API_TOKEN: ${API_TOKEN:-}
-    SEUIL_HIT3: ${SEUIL_HIT3:-85}
+    SEUIL_HIT3: ${SEUIL_HIT3:-}             # vide : planchers de seuils_ci.json
     CACHE_SEMANTIQUE: ${CACHE_SEMANTIQUE:-1}
     CACHE_SEUIL: ${CACHE_SEUIL:-0.94}
     CACHE_TTL_S: ${CACHE_TTL_S:-86400}
@@ -62,6 +62,10 @@ services:
 
   eval:
     <<: *rag
+    build:
+      context: .
+      target: test                      # prod + tests et jeux d'évaluation
+    image: rag-hybride-mcp:test
     entrypoint: ["python", "eval_rag.py"]
     command: ["hybride"]
     profiles: ["outils"]
