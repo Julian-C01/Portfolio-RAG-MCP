@@ -219,9 +219,10 @@ def test_latence_sous_150_ms():
 
 
 def test_reponse_publiee_sur_le_bus():
-    c, recus = essaim(), []
-    c.bus.abonner(REPONSE, recus.append)
+    c, recus, arrive = essaim(), [], threading.Event()
+    c.bus.abonner(REPONSE, lambda m: (recus.append(m), arrive.set()))
     resultat = c.executer("q ?")
+    assert arrive.wait(1)  # les abonnés sont parallèles : executer() peut rendre la main avant celui-ci
     assert recus[0].id_correlation == resultat["reponse"]["trace_id"]
 
 
