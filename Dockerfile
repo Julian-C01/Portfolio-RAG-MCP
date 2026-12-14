@@ -34,6 +34,9 @@ RUN python -c "import compresseur_ast, routeur_finops, passerelle_locale, filet_
 # v1.14 : jumeau multimodal, adaptateurs locaux seulement (aucune dépendance audio ou vision dans l'image).
 COPY jumeau_multimodal.py ./
 RUN python -c "import jumeau_multimodal"
+# Outil MCP preparer_contexte_minimal.
+COPY outils/bouclier_tokens.py ./outils/
+RUN python -c "import outils.bouclier_tokens"
 COPY data_demo/ ./data/
 # Seuls dossiers inscriptibles (volumes) : index + cache, traces.
 RUN mkdir -p /app/chroma_db /app/logs && chown rag:rag /app/chroma_db /app/logs

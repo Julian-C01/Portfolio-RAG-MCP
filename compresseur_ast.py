@@ -73,7 +73,12 @@ class _Squelette:
         return min([noeud.lineno] + [d.lineno for d in getattr(noeud, "decorator_list", [])])
 
     def _segment(self, noeud):
-        return ast.get_source_segment(self.source, noeud) or ast.unparse(noeud)
+        # Équivaut à ast.get_source_segment, sans redécouper toute la source à chaque appel.
+        debut, fin = noeud.lineno - 1, noeud.end_lineno - 1
+        bloc = [ligne.encode("utf-8") for ligne in self.lignes[debut:fin + 1]]
+        bloc[-1] = bloc[-1][:noeud.end_col_offset]
+        bloc[0] = bloc[0][noeud.col_offset:]
+        return b"\n".join(bloc).decode("utf-8") or ast.unparse(noeud)
 
     def _docstring(self, noeud, retrait):
         texte = (ast.get_docstring(noeud) or "").strip()
