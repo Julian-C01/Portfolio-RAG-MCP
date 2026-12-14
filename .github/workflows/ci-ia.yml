@@ -90,7 +90,7 @@ jobs:
         run: python test_distillation.py
       - name: Tests de l'optimiseur v1.11, de l'enquêteur v1.12, de la boucle LoRA v1.13 et du jumeau v1.14 (sans torch ni matériel)
         # optuna n'est pas installé en CI : les tests qui l'exigent sont sautés (importorskip).
-        run: python -m pytest -q -p no:cacheprovider tests/test_parametres_rag.py tests/test_optim_objectif.py tests/test_optim_livraison.py tests/test_optimiseur_autonome.py tests/test_enqueteur_causal.py tests/test_boucle_lora.py tests/test_jumeau_multimodal.py tests/test_bouclier_tokens.py tests/test_agents_decentralises.py tests/test_mycelium.py tests/test_ruche_hybride.py tests/test_sentinelle_jardin.py tests/test_cellule_rd_finops.py
+        run: python -m pytest -q -p no:cacheprovider tests/test_parametres_rag.py tests/test_optim_objectif.py tests/test_optim_livraison.py tests/test_optimiseur_autonome.py tests/test_enqueteur_causal.py tests/test_boucle_lora.py tests/test_jumeau_multimodal.py tests/test_bouclier_tokens.py tests/test_agents_decentralises.py tests/test_mycelium.py tests/test_ruche_hybride.py tests/test_sentinelle_jardin.py tests/test_cellule_rd_finops.py tests/test_controle_acces.py
       - name: Tests FinOps (pare-feu, routeur, compression, filet)
         run: python tests/test_finops.py
       - name: Porte compression de contexte (réduction de tokens)

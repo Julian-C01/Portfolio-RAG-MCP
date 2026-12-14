@@ -25,6 +25,7 @@ from chromadb.config import Settings
 from rank_bm25 import BM25Okapi
 
 import cache_semantique
+import controle_acces
 import graphe_connaissances
 import observabilite
 import parametres_rag
@@ -186,7 +187,7 @@ def un_par_document(resultats, nombre):
 
 
 def chercher(question, nombre=5, mode="hybride", par_document=True, utiliser_reranker=None, collection=None,
-             vecteur=None, mesures=None, question_reranker=None):
+             vecteur=None, mesures=None, question_reranker=None, identite=None):
     """Les `nombre` passages les plus pertinents, du meilleur au moins bon.
     mode : étage 1, "hybride" (défaut), "semantique" ou "mots".
     utiliser_reranker : étage 2 Cross-Encoder sur les CANDIDATS_RERANK premiers passages
@@ -198,11 +199,17 @@ def chercher(question, nombre=5, mode="hybride", par_document=True, utiliser_rer
     (similarité cosinus entre la question et l'enfant le plus proche).
     question_reranker : question jugée par le Cross-Encoder si elle diffère de la requête de l'étage 1
     (agent, étape 16 : une requête reformulée sert à trouver des candidats, le jugement reste porté sur
-    la question d'origine, ce qui garde les scores comparables d'une tentative à l'autre)."""
+    la question d'origine, ce qui garde les scores comparables d'une tentative à l'autre).
+    identite (v1.21) : passages non autorisés retirés dès l'étage 1, avant le reranking et la similarité
+    (None = pas de contrôle d'accès)."""
     if mode not in MODES:
         raise ValueError(f"mode inconnu : {mode!r} (attendu : {', '.join(MODES)})")
     if utiliser_reranker is None:
         utiliser_reranker = RERANKER_PAR_DEFAUT
+
+    def autorises(passages):
+        return passages if identite is None else controle_acces.GARDIEN.filtrer_passages(identite, passages)
+
     t0 = time.perf_counter()
     col = ouvrir_collection(collection)
     # Assez de morceaux pour qu'il en reste après les regroupements par parent et par document.
@@ -213,6 +220,7 @@ def chercher(question, nombre=5, mode="hybride", par_document=True, utiliser_rer
         resultats = chercher_mots(col, question, profondeur)
     else:
         resultats = fusion_rrf(col, question, profondeur, vecteur)
+    resultats = autorises(resultats)
     reranker = None
     if utiliser_reranker:
         import reranker
@@ -220,7 +228,7 @@ def chercher(question, nombre=5, mode="hybride", par_document=True, utiliser_rer
     if mesures is not None or (reranker and reranker.CASCADE):
         distances = [r["distance"] for r in resultats if r.get("distance") is not None]
         if not distances and col.count():  # mode « mots » : un seul enfant demandé à la recherche sémantique
-            distances = [r["distance"] for r in chercher_semantique(col, question, 1, vecteur)]
+            distances = [r["distance"] for r in autorises(chercher_semantique(col, question, 1, vecteur))]
         similarite = round(1 - min(distances), 3) if distances else None
         if mesures is not None:
             mesures["similarite_max"] = similarite
@@ -326,7 +334,7 @@ def _parametres_modifies(avec_reranker):
 
 def chercher_avec_garde_fous(question, nombre=5, mode="hybride", par_document=True, utiliser_reranker=None,
                              collection=None, utiliser_cache=None, origine="python", question_reranker=None,
-                             trace_parent=None, graphe=False, date_reference=None):
+                             trace_parent=None, graphe=False, date_reference=None, identite=None):
     """Recherche de production : chercher() + cache sémantique + abstention contrôlée + trace.
     Renvoie un dict : trace_id, cache_hit, abstention, message, score_confiance, similarite_max,
     latence_etage1_ms, latence_reranker_ms, latence_totale_ms, resultats (vide si abstention).
@@ -336,11 +344,15 @@ def chercher_avec_garde_fous(question, nombre=5, mode="hybride", par_document=Tr
     écrit (sa clé ne la contient pas). graphe=True (étape 17) : documents ponts du graphe de
     connaissances ajoutés après le cache et après la décision d'abstention, qu'ils ne changent pas
     (clé « graphe » du dict renvoyé). trace_parent : trace de l'agent qui a lancé cette sous-recherche
-    (observabilite la compte alors à part, sans double comptage des requêtes)."""
+    (observabilite la compte alors à part, sans double comptage des requêtes).
+    identite (v1.21) : None = identité courante (contexte, voir controle_acces) ; sans identité, rien n'est
+    filtré. Avec identité, le cache est cloisonné par partition (rôles, locataire, habilitation)."""
     if mode not in MODES:
         raise ValueError(f"mode inconnu : {mode!r} (attendu : {', '.join(MODES)})")
     if question_reranker == question:
         question_reranker = None
+    if identite is None:
+        identite = controle_acces.identite_courante()
     reranker = RERANKER_PAR_DEFAUT if utiliser_reranker is None else bool(utiliser_reranker)
     avec_cache = (cache_semantique.ACTIF if utiliser_cache is None else bool(utiliser_cache)) and not question_reranker
     filtres = {"collection": collection or COLLECTION, "mode": mode, "nombre": nombre, "reranker": reranker,
@@ -349,6 +361,8 @@ def chercher_avec_garde_fous(question, nombre=5, mode="hybride", par_document=Tr
     modifies = _parametres_modifies(reranker)
     if modifies:
         filtres["parametres"] = modifies
+    if identite is not None:
+        filtres["partition"] = controle_acces.cle_partition_cache(identite)
     trace = {"trace_id": observabilite.nouveau_trace_id(), "origine": origine, "mode": mode, "nombre": nombre,
              "reranker": reranker, "cache_hit": False, "similarite_cache": None,
              "latence_etage1_ms": None, "latence_reranker_ms": None}
@@ -364,7 +378,7 @@ def chercher_avec_garde_fous(question, nombre=5, mode="hybride", par_document=Tr
         else:
             mesures = {}
             resultats = chercher(question, nombre, mode, par_document, reranker, collection, vecteur, mesures,
-                                 question_reranker=question_reranker)
+                                 question_reranker=question_reranker, identite=identite)
             donnees = {"resultats": resultats, "similarite_max": mesures["similarite_max"]}
             trace.update(latence_etage1_ms=mesures["latence_etage1_ms"],
                          latence_reranker_ms=mesures["latence_reranker_ms"],

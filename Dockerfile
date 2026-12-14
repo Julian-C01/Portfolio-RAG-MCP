@@ -24,7 +24,7 @@ COPY modeles.py embeddings.py reranker.py parametres_rag.py ./
 RUN python -c "import embeddings, reranker; embeddings.telecharger(); reranker.telecharger()"
 
 # Le code appartient à root : l'utilisateur d'exécution ne peut pas le modifier.
-COPY extracteur_documents.py indexeur.py recherche_hybride.py cache_semantique.py observabilite.py \
+COPY extracteur_documents.py indexeur.py recherche_hybride.py cache_semantique.py observabilite.py controle_acces.py \
      securite.py contrats.py agent_self_rag.py graphe_connaissances.py lexique_graphe.json serveur_mcp.py api_http.py ./
 # v1.11 : hyperparamètres ; placés après les modèles pour qu'un nouveau réglage ne les retélécharge pas.
 COPY parametres_rag.json ./

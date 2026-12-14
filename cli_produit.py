@@ -6,10 +6,10 @@ import importlib.util
 import json
 import sys
 
-VERSION = "1.20"
+VERSION = "1.21"
 MODULES = ("bus_agents", "agents_decentralises", "recherche_hybride", "securite", "contrats", "mycelium",
            "ruche_hybride", "sentinelle_jardin",
-           "cellule_rd_finops")
+           "cellule_rd_finops", "controle_acces")
 
 
 def sante() -> dict:
@@ -26,13 +26,26 @@ def sante() -> dict:
             "morceaux": morceaux, "controles": controles}
 
 
-def demander(question: str, timeout_s: float, coordinateur=None) -> dict:
+def demander(question: str, timeout_s: float, coordinateur=None, identite=None) -> dict:
     if coordinateur is None:
         from agents_decentralises import CoordinateurDecentralise
         from mycelium import ReseauMycelium
 
         coordinateur = CoordinateurDecentralise(mycelium=ReseauMycelium())
-    return coordinateur.executer(question, timeout_s)
+    if identite is None:  # sans option d'identité : appel inchangé (rétrocompatibilité)
+        return coordinateur.executer(question, timeout_s)
+    return coordinateur.executer(question, timeout_s, identite=identite)
+
+
+def identite_depuis_options(locataire: str | None, roles: str | None, habilitation: int | None):
+    """None si aucune option d'accès n'est donnée ; sinon l'identité correspondante (rôles séparés par des virgules)."""
+    if locataire is None and roles is None and habilitation is None:
+        return None
+    from controle_acces import ContexteIdentite
+
+    return ContexteIdentite(id_utilisateur="cli", locataire_id=locataire or "defaut",
+                            roles=[r.strip() for r in roles.split(",") if r.strip()] if roles else ["public"],
+                            niveau_habilitation=1 if habilitation is None else habilitation)
 
 
 def ruche(question: str, effort: str, chef=None) -> dict:
@@ -69,6 +82,9 @@ def main(arguments: list[str] | None = None, *, coordinateur=None, chef=None, ga
     question.add_argument("--json", action="store_true", help="sortie JSON complète")
     # Le premier appel charge les modèles ONNX : le délai est plus large que celui de l'API Python.
     question.add_argument("--timeout", type=float, default=60.0, help="secondes (défaut : 60)")
+    question.add_argument("--locataire", help="locataire (défaut : defaut)")
+    question.add_argument("--roles", help="rôles séparés par des virgules (défaut : public)")
+    question.add_argument("--habilitation", type=int, help="niveau d'habilitation (défaut : 1)")
     hybride = commandes.add_parser("ruche", help="poser une question à la ruche à effort adaptatif")
     hybride.add_argument("question")
     hybride.add_argument("--effort", choices=("auto", "low", "medium", "high"), default="auto")
@@ -122,7 +138,8 @@ def main(arguments: list[str] | None = None, *, coordinateur=None, chef=None, ga
         if args.commande == "ruche":
             resultat = ruche(args.question, args.effort, chef)
         else:
-            resultat = demander(args.question, args.timeout, coordinateur)
+            resultat = demander(args.question, args.timeout, coordinateur,
+                                identite=identite_depuis_options(args.locataire, args.roles, args.habilitation))
     except ValueError as erreur:
         print(erreur, file=sys.stderr)
         return 2

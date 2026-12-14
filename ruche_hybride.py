@@ -5,6 +5,7 @@ vérification et synthèse s'appliquent donc toujours. Seule la recherche change
 low = 2 passages, medium = essaim standard, high = 4 micro-workers cloisonnés en parallèle.
 100 % local, aucun modèle appelé par le routeur.
 """
+import contextvars
 import copy
 import logging
 import re
@@ -23,6 +24,7 @@ from agents_decentralises import (
     retriever_par_defaut,
 )
 from contrats import QUESTION_MAX, securiser_resultats
+from controle_acces import ContexteIdentite, identite_active
 from mycelium import ReseauMycelium, SporeTelemetrie
 from outils.bouclier_tokens import compresser_texte, estimer_jetons
 
@@ -226,7 +228,9 @@ class ChefRucheHybride:
             with places:
                 resultats[rang] = self.worker.executer(tache, memoire)
 
-        fils = [threading.Thread(target=executer, args=(i, t), daemon=True) for i, t in enumerate(taches)]
+        # Chaque worker hérite du contexte (identité) de l'appelant.
+        fils = [threading.Thread(target=contextvars.copy_context().run, args=(executer, i, t), daemon=True)
+                for i, t in enumerate(taches)]
         for fil in fils:
             fil.start()
         limite = time.monotonic() + (self.timeout_s if timeout_s is None else timeout_s)
@@ -276,7 +280,14 @@ class ChefRucheHybride:
         except Exception as erreur:  # noqa: BLE001 - la télémétrie ne bloque jamais la ruche
             journal.warning("spore perdue : %s", type(erreur).__name__)
 
-    def executer(self, question: str, effort_force: NiveauEffort | None = None) -> dict:
+    def executer(self, question: str, effort_force: NiveauEffort | None = None,
+                 identite: ContexteIdentite | None = None) -> dict:
+        """identite (v1.21) : toute la ruche (coordinateur, workers, sources) ne voit que ce que cette identité
+        peut lire. None = pas de contrôle d'accès."""
+        with identite_active(identite):
+            return self._executer(question, effort_force)
+
+    def _executer(self, question: str, effort_force: NiveauEffort | None = None) -> dict:
         debut = time.perf_counter()
         question = (question or "").strip()
         if not 1 <= len(question) <= QUESTION_MAX:

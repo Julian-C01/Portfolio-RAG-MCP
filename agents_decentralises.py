@@ -12,6 +12,7 @@ import uuid
 
 import securite
 from bus_agents import SAUTS_DEFAUT, BusEvenements, MessageAgent
+from controle_acces import ContexteIdentite, identite_active
 from contrats import (
     MESSAGE_BLOCAGE,
     MESSAGE_TOUT_EXCLU,
@@ -37,7 +38,8 @@ MESSAGE_DELAI = "Délai dépassé : aucune réponse fiable"
 
 
 def retriever_par_defaut(question: str) -> dict:
-    """Recherche hybride du projet et mémoire temporelle du graphe (imports lourds à la demande)."""
+    """Recherche hybride du projet et mémoire temporelle du graphe (imports lourds à la demande).
+    L'identité éventuelle est lue dans le contexte (controle_acces.identite_courante)."""
     from recherche_hybride import chercher_avec_garde_fous, etat_temporel
 
     brut = chercher_avec_garde_fous(question, NOMBRE_PASSAGES, origine="essaim")
@@ -198,7 +200,9 @@ class CoordinateurDecentralise:
             attente[1].append(message.charge)
             attente[0].set()
 
-    def executer(self, question: str, timeout_s: float = 5.0) -> dict:
+    def executer(self, question: str, timeout_s: float = 5.0, identite: ContexteIdentite | None = None) -> dict:
+        """identite (v1.21) : les passages visibles par cette identité uniquement, cache compris.
+        None = pas de contrôle d'accès (comportement d'avant la v1.21)."""
         question = (question or "").strip()
         if not 1 <= len(question) <= QUESTION_MAX:
             raise ValueError(f"question de 1 à {QUESTION_MAX} caractères attendue")
@@ -212,7 +216,9 @@ class CoordinateurDecentralise:
 
         def publier():
             try:
-                self.bus.publier(message)
+                # Le fil ne voit pas l'identité de l'appelant : on la pose ici, pour toute la chaîne d'agents.
+                with identite_active(identite):
+                    self.bus.publier(message)
             finally:
                 fini.set()  # chaîne interrompue (anti-boucle) : inutile d'attendre le délai
 

@@ -18,6 +18,7 @@ from pydantic import ValidationError
 
 import securite
 from contrats import STRATEGIES, ReponseRAG, RequeteRecherche, repondre, securiser_nom
+from controle_acces import ContexteIdentite, identite_active
 from recherche_hybride import MODES, ouvrir_collection
 
 serveur = MCPServer("rag-documentaire")
@@ -71,6 +72,28 @@ def chercher_documents(question: str, nombre: int = 5, mode: str = "hybride",
     try:
         return repondre(requete, origine="mcp")
     except Exception as erreur:  # base absente, collection supprimée…
+        raise ToolError(f"Recherche impossible ({_erreur_masquee(erreur)}). "
+                        "Lancer d'abord : python indexeur.py") from erreur
+
+
+@serveur.tool()
+def interroger_rag_securise(question: str, locataire_id: str = "defaut", roles: list[str] | None = None,
+                            habilitation: int = 1) -> ReponseRAG:
+    """Recherche documentaire avec contrôle d'accès (RBAC / ABAC) et isolation par locataire (v1.21).
+    Ne renvoie que les passages autorisés pour (locataire_id, roles, habilitation) ; un document masqué
+    n'est pas signalé. roles absent = rôle « public ». Les mêmes règles s'appliquent au cache sémantique.
+    Mêmes garanties de sécurité et même format de réponse que chercher_documents (abstention, alertes)."""
+    try:
+        identite = ContexteIdentite(id_utilisateur="mcp", locataire_id=locataire_id,
+                                    roles=roles or ["public"], niveau_habilitation=habilitation)
+        requete = RequeteRecherche(question=question)
+    except ValidationError as erreur:
+        champs = ", ".join(sorted({".".join(map(str, e["loc"])) for e in erreur.errors()}))
+        raise ToolError(f"Requête invalide (champ : {champs}).") from None
+    try:
+        with identite_active(identite):
+            return repondre(requete, origine="mcp")
+    except Exception as erreur:
         raise ToolError(f"Recherche impossible ({_erreur_masquee(erreur)}). "
                         "Lancer d'abord : python indexeur.py") from erreur
 
