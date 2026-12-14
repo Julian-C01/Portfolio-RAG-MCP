@@ -47,6 +47,7 @@ CANDIDATS_CASCADE = int(os.environ.get("CASCADE_CANDIDATS", _PARAMETRES["candida
 SHA256_SPECIALISE = None  # empreinte d'un modèle spécialisé adopté ; aucun à ce jour
 
 _session = None  # (tokenizer, session ONNX, noms des entrées, modèle spécialisé ?), chargés une seule fois
+_empreintes = {}  # (chemin, taille, mtime_ns) -> SHA-256 du modèle local
 
 
 def telecharger():
@@ -140,9 +141,21 @@ def mode_modele():
     return "specialise_lora" if charger()[3] else "cross_encoder_rapide"
 
 
+def empreinte_modele():
+    """SHA-256 du modèle effectif. Sans modèle local : la constante de référence, sans rien lire."""
+    demande = os.environ.get("MODELE_RERANKER_CHEMIN", "").strip()
+    if not demande or not Path(demande).is_file():
+        return FICHIERS["model.onnx"][1]
+    etat = os.stat(demande)
+    cle = (demande, etat.st_size, etat.st_mtime_ns)
+    if cle not in _empreintes:
+        _empreintes[cle] = empreinte_fichier(demande)
+    return _empreintes[cle]
+
+
 def signature():
     """Réglages qui changent les réponses (clé du cache sémantique)."""
-    return f"{os.environ.get('MODELE_RERANKER_CHEMIN', '')}|{LOT_RAPIDE}|" + (
+    return f"{os.environ.get('MODELE_RERANKER_CHEMIN', '')}|{empreinte_modele()}|{LOT_RAPIDE}|" + (
         f"{SEUIL_MARGE_RRF}|{CANDIDATS_CASCADE}" if CASCADE else "sans-cascade")
 
 

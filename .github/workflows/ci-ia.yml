@@ -84,9 +84,9 @@ jobs:
           iniconfig==2.3.1 --hash=sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7
           EOF
           pip install --require-hashes --no-deps -r "$RUNNER_TEMP/requirements-pytest.txt"
-      - name: Tests de l'optimiseur v1.11 et de l'enquêteur v1.12 (paramètres, objectif, livraison, orchestrateur, enquête)
+      - name: Tests de l'optimiseur v1.11, de l'enquêteur v1.12 et de la boucle LoRA v1.13 (sans torch ni entraînement)
         # optuna n'est pas installé en CI : les tests qui l'exigent sont sautés (importorskip).
-        run: python -m pytest -q -p no:cacheprovider tests/test_parametres_rag.py tests/test_optim_objectif.py tests/test_optim_livraison.py tests/test_optimiseur_autonome.py tests/test_enqueteur_causal.py
+        run: python -m pytest -q -p no:cacheprovider tests/test_parametres_rag.py tests/test_optim_objectif.py tests/test_optim_livraison.py tests/test_optimiseur_autonome.py tests/test_enqueteur_causal.py tests/test_boucle_lora.py
       - name: Tests FinOps (pare-feu, routeur, compression, filet)
         run: python tests/test_finops.py
       - name: Porte compression de contexte (réduction de tokens)

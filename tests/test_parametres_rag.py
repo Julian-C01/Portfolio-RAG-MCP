@@ -164,14 +164,14 @@ def test_cle_de_cache(monkeypatch):
         rh.chercher_avec_garde_fous("q", utiliser_reranker=avec_reranker, utiliser_cache=True)
         return cles[-1]
 
-    # Aux défauts : exactement la clé d'avant la v1.11.
+    # Aux défauts : la clé d'avant la v1.11, plus l'empreinte du modèle (v1.13).
     avant = {"collection": "documents", "mode": "hybride", "nombre": 5, "reranker": True, "par_document": True,
-             "embedding": "multilingue", "reranking": "|0|sans-cascade"}
+             "embedding": "multilingue", "reranking": f"|{reranker.FICHIERS['model.onnx'][1]}|0|sans-cascade"}
     assert cle() == avant
     assert cle(False) == {**avant, "reranker": False, "reranking": None}
     # Cascade seule : déjà portée par la signature du reranker.
     monkeypatch.setattr(reranker, "CASCADE", True)
-    assert cle() == {**avant, "reranking": "|0|0.322|6"}
+    assert cle() == {**avant, "reranking": f"|{reranker.FICHIERS['model.onnx'][1]}|0|0.322|6"}
     monkeypatch.setattr(rh, "SEUIL_ABSTENTION_SIMILARITE", 0.3)
     assert cle()["parametres"] == {"seuil_abstention_similarite": 0.3}
     # Sans cascade, les seuils d'abstention s'appliquent après le cache : clé inchangée.

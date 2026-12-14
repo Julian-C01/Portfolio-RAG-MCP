@@ -5,7 +5,8 @@
 - ablater() : chaque changement est remis seul à sa valeur de référence, puis le jeu est rejoué
   (test des signes exact sur les questions qui basculent) ;
 - importance() : indice PED-ANOVA sur les essais faisables (facultatif, demande optuna) ;
-- enqueter() : rapport Markdown avec des hypothèses chiffrées et le test qui les réfuterait.
+- enqueter() : rapport Markdown avec des hypothèses chiffrées et le test qui les réfuterait ;
+- exporter_echecs() : échecs persistants en JSON (identifiants et rangs seuls) pour la boucle LoRA.
 
 parametres_rag.json n'est ni lu ni écrit. Import léger : optuna n'est chargé que dans importance()."""
 import argparse
@@ -357,13 +358,13 @@ def rediger(instantane, profil, ablations, hypotheses, indice) -> str:
     return "\n".join(lignes)
 
 
-def deposer(texte, dossier) -> Path:
-    """Écrit le rapport sans jamais écraser un fichier existant."""
+def deposer(texte, dossier, prefixe="enquete-causale", suffixe=".md") -> Path:
+    """Écrit le rapport (ou l'export) sans jamais écraser un fichier existant."""
     dossier = Path(dossier)
     dossier.mkdir(parents=True, exist_ok=True)
-    nom, i = f"enquete-causale-{datetime.now():%Y%m%d-%H%M%S}", 1
+    nom, i = f"{prefixe}-{datetime.now():%Y%m%d-%H%M%S}", 1
     while True:
-        chemin = dossier / f"{nom}{f'-{i}' if i > 1 else ''}.md"
+        chemin = dossier / f"{nom}{f'-{i}' if i > 1 else ''}{suffixe}"
         try:
             with chemin.open("x", encoding="utf-8", newline="\n") as f:
                 f.write(texte)
@@ -372,9 +373,38 @@ def deposer(texte, dossier) -> Path:
             i += 1
 
 
+# --------------------------------------------------------------------------- échecs persistants
+
+def _nature(detail):
+    """(type_erreur, famille) d'un échec de l'optimisé."""
+    if not detail["repondable"]:
+        return "reponse_hors_base", "hors_base"
+    if detail["abstention"]:
+        return "abstention_a_tort", "abstention"
+    rang = detail["rang"]
+    if rang is None:
+        return "classement", "absent_du_classement"
+    return "classement", "rang_2_3" if rang <= 3 else "rang_au_dela_3"
+
+
+def exporter_echecs(instantane, profil, dossier) -> Path:
+    """Ni question, ni réponse, ni document, ni passage : rien du jeu ne doit nourrir l'entraînement."""
+    optimise = {d["id"]: d for d in instantane["questions"]["optimise"]}
+    echecs = []
+    for q in profil["questions"]:
+        if q["statut"] == "echec_persistant":
+            type_erreur, famille = _nature(optimise[q["id"]])
+            echecs.append({**{c: q[c] for c in ("id", "categorie", "rang_reference", "rang_optimise")},
+                           "type_erreur": type_erreur, "famille": famille})
+    contenu = {"version": 1, "type": "echecs_persistants", "date": datetime.now().isoformat(timespec="seconds"),
+               "jeu": {c: instantane["jeu"][c] for c in ("nom", "sha256")}, "echecs": echecs}
+    return deposer(json.dumps(contenu, ensure_ascii=False, indent=2) + "\n", dossier, "echecs", ".json")
+
+
 # --------------------------------------------------------------------------- point d'entrée
 
-def enqueter(chemin_instantane, *, evaluateur=None, dossier_rapports=None, jeu=JEU_AUTORISE) -> Path:
+def enqueter(chemin_instantane, *, evaluateur=None, dossier_rapports=None, jeu=JEU_AUTORISE,
+             dossier_telemetrie=None) -> Path:
     instantane = charger_instantane(chemin_instantane, jeu=jeu)  # avant tout appel à l'évaluateur
     profil = profiler(instantane)
     evaluateur = evaluateur or evaluateur_ablation(jeu)
@@ -391,16 +421,22 @@ def enqueter(chemin_instantane, *, evaluateur=None, dossier_rapports=None, jeu=J
     ecart = sorted(d["id"] for d in rejeu[0] if bool(d["succes"]) != succes.get(d["id"]))
     texte = rediger({**instantane, "ecart_rejeu": ecart}, profil, ablations,
                     generer_hypotheses(ablations, profil), importance(instantane["essais"]))
-    return deposer(texte, dossier_rapports or optim_livraison.dossier_rapports_defaut(RACINE))
+    rapport = deposer(texte, dossier_rapports or optim_livraison.dossier_rapports_defaut(RACINE))
+    if profil["total"]["echec_persistant"]:  # sans échec, rien à transmettre
+        exporter_echecs(instantane, profil, dossier_telemetrie or (
+            Path(dossier_rapports) / "telemetrie" if dossier_rapports else RACINE / "telemetrie"))
+    return rapport
 
 
 def main(argv=None) -> int:
     analyseur = argparse.ArgumentParser(description="Enquête causale sur une optimisation du RAG (0 token).")
     analyseur.add_argument("instantane", help="instantané JSON écrit par l'optimiseur")
     analyseur.add_argument("--dossier-rapports", help="dossier du rapport Markdown")
+    analyseur.add_argument("--dossier-telemetrie", help="dossier des échecs persistants (défaut : telemetrie/)")
     args = analyseur.parse_args(argv)
     try:
-        rapport = enqueter(args.instantane, dossier_rapports=args.dossier_rapports)
+        rapport = enqueter(args.instantane, dossier_rapports=args.dossier_rapports,
+                           dossier_telemetrie=args.dossier_telemetrie or RACINE / "telemetrie")
     except Exception as e:  # noqa: BLE001 : processus détaché, le motif doit finir dans le journal
         print(f"enquête impossible : {type(e).__name__} : {e} (instantané conservé : {args.instantane})",
               file=sys.stderr)

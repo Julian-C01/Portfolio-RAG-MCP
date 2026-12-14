@@ -2,7 +2,8 @@
 
 Positif : la section parente visée ; négatifs difficiles : les meilleurs BM25 et cosinus du même corpus.
 Contrôle anti-fuite contre le jeu de test neuf et les évaluations existantes (fuite.py).
-Usage (venv d'entraînement) : .venv-train/Scripts/python -I entrainement/preparer_donnees.py"""
+Usage (venv d'entraînement) : .venv-train/Scripts/python -I entrainement/preparer_donnees.py
+    [--donnees requetes.txt] [--sortie DOSSIER]"""
 import hashlib
 import json
 import os
@@ -11,7 +12,7 @@ from pathlib import Path
 
 ICI = Path(__file__).resolve().parent
 sys.path[:0] = [str(ICI), str(ICI.parent)]
-from commun import ARTEFACTS, PROFESSEUR, instantane, passages_corpus  # noqa: E402
+from commun import PROFESSEUR, arguments, instantane, passages_corpus  # noqa: E402
 
 import numpy as np  # noqa: E402
 import fuite  # noqa: E402
@@ -19,10 +20,10 @@ import fuite  # noqa: E402
 NEGATIFS = 4  # par méthode (BM25, cosinus)
 
 
-def lire_requetes(passages):
+def lire_requetes(passages, chemin=None):
     """[{requete, corpus, positif (indice du passage ou None si hors sujet), origine}]."""
     requetes, cible = [], None
-    for ligne in (ICI / "requetes_entrainement.txt").read_text(encoding="utf-8").splitlines():
+    for ligne in (chemin or ICI / "requetes_entrainement.txt").read_text(encoding="utf-8").splitlines():
         ligne = ligne.strip()
         if not ligne or ligne.startswith("#"):
             continue
@@ -94,13 +95,14 @@ def noter(paires):
     return scores
 
 
-def main():
+def main(argv=None):
+    args = arguments(argv)
     attendue = (ICI / "EMPREINTE_TEST.txt").read_text(encoding="utf-8").split()[0]
     obtenue = hashlib.sha256((ICI / "jeu_test_reranker.json").read_bytes()).hexdigest()
     if obtenue != attendue:
         raise SystemExit("jeu de test modifié depuis son gel : arrêt")
     passages = passages_corpus()
-    requetes = lire_requetes(passages)
+    requetes = lire_requetes(passages, args.donnees)
     references = [q["question"] for q in fuite.questions_test()] + fuite.questions_evaluation()
     ecartees = {c for c, *_ in fuite.fuites([r["requete"] for r in requetes], references)}
     requetes = [r for r in requetes if r["requete"] not in ecartees]
@@ -113,7 +115,9 @@ def main():
     negatifs(requetes, passages)
     paires = [(r["requete"], passages[i]["texte"]) for r in requetes for i in r["candidats"]]
     scores = iter(noter(paires))
-    with open(ICI / "donnees_entrainement.jsonl", "w", encoding="utf-8", newline="\n") as f:
+    sortie = args.sortie or ICI
+    sortie.mkdir(parents=True, exist_ok=True)
+    with open(sortie / "donnees_entrainement.jsonl", "w", encoding="utf-8", newline="\n") as f:
         for r in requetes:
             exemple = {"requete": r["requete"], "origine": r["origine"], "candidats": [
                 {"passage": passages[i]["texte"], "positif": i == r["positif"], "professeur": round(next(scores), 4)}

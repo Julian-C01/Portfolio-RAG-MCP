@@ -29,6 +29,10 @@ entrainement/artefacts/
 modeles_locaux/
 # v1.10 : aucun poids de modèle dans Git, où qu'il soit posé
 *.gguf
+# v1.13 : boucle LoRA (candidats et télémétrie locaux) ; livraisons_lora/ reste versionné
+*.onnx
+candidats_lora/
+telemetrie/
 
 # Optimiseur (v1.11) : environnement dédié et bases d'études
 .venv-optim/

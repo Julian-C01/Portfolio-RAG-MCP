@@ -1,5 +1,7 @@
 """Chemins, modèles figés, passages du corpus et export ONNX int8 communs aux scripts d'entraînement."""
+import argparse
 import hashlib
+import json
 import os
 import sys
 from pathlib import Path
@@ -41,11 +43,38 @@ def passages_corpus():
     return passages
 
 
-def exporter_int8(modele, nom):
-    """PyTorch -> ONNX -> int8 dynamique ; renvoie (chemin, SHA-256)."""
+def arguments(argv=None):
+    """--donnees et --sortie des scripts d'entraînement ; None : chemins d'origine."""
+    analyseur = argparse.ArgumentParser()
+    analyseur.add_argument("--donnees", type=Path)
+    analyseur.add_argument("--sortie", type=Path, help="dossier de sortie (rien dans artefacts/)")
+    return analyseur.parse_args(argv)
+
+
+def noter_manquants(donnees, sortie):
+    """Fait noter par le professeur les paires à professeur null ; renvoie le fichier à utiliser."""
+    donnees = donnees or ICI / "donnees_entrainement.jsonl"
+    exemples = [json.loads(l) for l in donnees.read_text(encoding="utf-8").splitlines() if l.strip()]
+    manquants = [(e["requete"], c) for e in exemples for c in e["candidats"] if c["professeur"] is None]
+    if not manquants:
+        return donnees
+    if not sortie:
+        raise SystemExit("paires non notées : --sortie est requis pour écrire les données notées")
+    from preparer_donnees import noter
+    for (_, c), score in zip(manquants, noter([(r, c["passage"]) for r, c in manquants])):
+        c["professeur"] = round(score, 4)
+    sortie.mkdir(parents=True, exist_ok=True)
+    notees = sortie / "donnees_notees.jsonl"
+    notees.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in exemples), encoding="utf-8",
+                      newline="\n")
+    return notees
+
+
+def exporter_int8(modele, nom, sortie=None):
+    """PyTorch -> ONNX -> int8 dynamique, dans sortie ou artefacts/nom ; renvoie (chemin, SHA-256)."""
     import torch
     from onnxruntime.quantization import QuantType, quantize_dynamic
-    dossier = ARTEFACTS / nom
+    dossier = Path(sortie) if sortie else ARTEFACTS / nom
     dossier.mkdir(parents=True, exist_ok=True)
     complet, final = dossier / "model_fp32.onnx", dossier / "model.onnx"
 
@@ -74,10 +103,10 @@ def exporter_int8(modele, nom):
 MAX_JETONS = 384
 
 
-def lire_donnees():
+def lire_donnees(chemin=None):
     """(entraînement, validation) : 15 % des requêtes, choisies par empreinte, servent à choisir l'époque."""
-    import json
-    exemples = [json.loads(l) for l in (ICI / "donnees_entrainement.jsonl").read_text(encoding="utf-8").splitlines()]
+    chemin = Path(chemin) if chemin else ICI / "donnees_entrainement.jsonl"
+    exemples = [json.loads(l) for l in chemin.read_text(encoding="utf-8").splitlines() if l.strip()]
     valid = [e for e in exemples if hashlib.sha256(e["requete"].encode()).digest()[0] < 38]
     return [e for e in exemples if e not in valid], valid
 
@@ -95,15 +124,18 @@ def logits(modele, tokenizer, exemple):
     return modele(input_ids=e["input_ids"], attention_mask=e["attention_mask"]).logits[:, 0]
 
 
-def entrainer(modele, tokenizer, perte, epoques, lr, nom):
+def entrainer(modele, tokenizer, perte, epoques, lr, nom, donnees=None):
     """AdamW, 4 requêtes par pas ; garde les poids de la meilleure époque (Top 1 puis perte, en validation)."""
     import random
 
     import torch
     random.seed(19)
     torch.manual_seed(19)
-    torch.set_num_threads(os.cpu_count() // 2)
-    train, valid = lire_donnees()
+    torch.set_num_threads(max(1, os.cpu_count() // 2))
+    train, valid = lire_donnees(donnees)
+    if not train and not valid:
+        raise SystemExit("aucune donnée d'entraînement")
+    train, valid = train or list(valid), valid or list(train)  # petit jeu : un côté peut être vide
     parametres = [p for p in modele.parameters() if p.requires_grad]
     optimiseur = torch.optim.AdamW(parametres, lr=lr, weight_decay=0.01)
     pas = epoques * ((len(train) + 3) // 4)
@@ -120,7 +152,7 @@ def entrainer(modele, tokenizer, perte, epoques, lr, nom):
                 if e["candidats"][0]["positif"]:
                     total += 1
                     justes += int(s.argmax() == 0)
-        return justes / total, somme / len(valid)
+        return justes / max(total, 1), somme / len(valid)
 
     meilleur = (-1.0, 0.0, 0, None)
     for epoque in range(1, epoques + 1):

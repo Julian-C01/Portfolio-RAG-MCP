@@ -2,12 +2,13 @@
 
 Cible : moitié étiquette (passage visé ou non), moitié probabilité du professeur ; plus un terme de classement.
 Exporte aussi le modèle d'origine avec la même chaîne (témoin : effet de la seule quantification).
-Usage : .venv-train/Scripts/python -I entrainement/finetuner_lora.py"""
+Avec --sortie (boucle_lora.py) : pas de témoin, model.onnx et données notées dans ce dossier seulement.
+Usage : .venv-train/Scripts/python -I entrainement/finetuner_lora.py [--donnees F] [--sortie DOSSIER]"""
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from commun import charger_reference, entrainer, exporter_int8  # noqa: E402
+from commun import arguments, charger_reference, entrainer, exporter_int8, noter_manquants  # noqa: E402
 
 import torch  # noqa: E402
 from peft import LoraConfig, TaskType, get_peft_model  # noqa: E402
@@ -22,16 +23,19 @@ def perte(scores, exemple):
     return valeur
 
 
-def main():
+def main(argv=None):
+    args = arguments(argv)
     torch.manual_seed(19)
-    tokenizer, modele = charger_reference()
-    exporter_int8(modele, "temoin_12c")
+    donnees = noter_manquants(args.donnees, args.sortie)
+    if not args.sortie:
+        tokenizer, modele = charger_reference()
+        exporter_int8(modele, "temoin_12c")
     tokenizer, modele = charger_reference()
     modele = get_peft_model(modele, LoraConfig(task_type=TaskType.SEQ_CLS, r=8, lora_alpha=16, lora_dropout=0.05,
                                                target_modules=["query", "key", "value"]))
     modele.print_trainable_parameters()
-    entrainer(modele, tokenizer, perte, epoques=5, lr=2e-4, nom="lora")
-    exporter_int8(modele.merge_and_unload(), "lora_12c")
+    entrainer(modele, tokenizer, perte, epoques=5, lr=2e-4, nom="lora", donnees=donnees)
+    exporter_int8(modele.merge_and_unload(), "lora_12c", args.sortie)
 
 
 if __name__ == "__main__":

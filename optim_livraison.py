@@ -220,11 +220,11 @@ def _contenu_json(worktree: Path, meilleurs: dict) -> bytes:
     return (json.dumps(donnees, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
-def _nom_de_branche(depot, horodatage):
-    nom, i = f"auto-opt/{horodatage}", 1
+def _nom_de_branche(depot, horodatage, prefixe="auto-opt"):
+    nom, i = f"{prefixe}/{horodatage}", 1
     while _git(depot, "show-ref", "--verify", "--quiet", f"refs/heads/{nom}", verifier=False).returncode == 0:
         i += 1
-        nom = f"auto-opt/{horodatage}-{i}"
+        nom = f"{prefixe}/{horodatage}-{i}"
     return nom
 
 
@@ -389,9 +389,9 @@ def _rediger(resultat, depot, base, etat, infos, date):
     return "\n".join(lignes)
 
 
-def _ecrire_rapport(dossier, texte, date) -> Path:
+def _ecrire_rapport(dossier, texte, date, prefixe="auto-opt") -> Path:
     dossier.mkdir(parents=True, exist_ok=True)
-    nom, i = f"auto-opt-{date:%Y%m%d-%H%M%S}", 1
+    nom, i = f"{prefixe}-{date:%Y%m%d-%H%M%S}", 1
     while True:
         chemin = dossier / f"{nom}{f'-{i}' if i > 1 else ''}.md"
         try:
