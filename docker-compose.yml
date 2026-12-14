@@ -60,6 +60,24 @@ services:
       timeout: 5s
       retries: 3
 
+  # Produit prêt à l'emploi : « docker compose up -d rag-mcp ».
+  rag-mcp:
+    <<: *rag
+    command: ["python", "api_http.py"]
+    ports:
+      - "127.0.0.1:${PORT_RAG_MCP:-8001}:8000"  # boucle locale uniquement
+    depends_on:
+      indexeur:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "cli_produit.py", "sante"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    profiles: ["produit"]
+
   eval:
     <<: *rag
     build:

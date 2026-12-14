@@ -111,6 +111,12 @@ def _tronquer(texte: str, caracteres: int) -> tuple[str, bool]:
     return (coupe + _MARQUE)[:max(caracteres, 0)], True
 
 
+def compresser_texte(texte: str, max_tokens: int) -> str:
+    """Passage de prose réduit : blancs superflus retirés, puis coupe au budget (4 caractères par jeton)."""
+    dense = re.sub(r"\n\s*\n+", "\n", re.sub(r"[^\S\n]+", " ", texte)).strip()
+    return _tronquer(dense, max_tokens * 4)[0].strip()
+
+
 def extraire_contexte_chirurgical(chemins: list[str], mode: str = "ast", max_tokens: int = 1800, *,
                                   racine: Path = RACINE,
                                   filtre: Callable[[str], str] | None = None) -> dict:

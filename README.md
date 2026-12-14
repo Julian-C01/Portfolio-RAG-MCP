@@ -42,6 +42,19 @@ Ce que v1.5 change : sans `strategie`, rien ne change (recherche directe, LangGr
 
 Le détail de chaque étape est dans les sections « Résultats du benchmark », « Étape 14 », « Garde-fous Sécurité, Conformité RGPD & Limites connues » et « Étape 16 » ci-dessous.
 
+## Démarrage rapide Open-Source (30 secondes)
+
+```bash
+git clone https://github.com/Julian-C01/Portfolio-RAG-MCP.git && cd Portfolio-RAG-MCP
+docker compose up -d rag-mcp   # API sur 127.0.0.1:8001 uniquement
+docker compose exec rag-mcp python cli_produit.py sante
+docker compose exec rag-mcp python cli_produit.py demander "Combien de jours de télétravail ?" --json
+```
+
+La première construction télécharge l'image et les modèles (quelques minutes) ; les démarrages suivants sont rapides.
+`demander` passe par trois agents découplés (recherche, vérification, synthèse) reliés par un bus d'événements
+(`bus_agents.py`, `agents_decentralises.py`), aussi disponibles en MCP via `interroger_essaim_decentralise`.
+
 ## Le problème
 
 Dans une PME, un cabinet de conseil, juridique ou immobilier, l'information est dispersée dans des dizaines de procédures, grilles tarifaires, contrats et chartes. Les questions sont répétitives (« combien de jours de télétravail ? », « délai de réponse sur un ticket P1 ? ») et une mauvaise réponse coûte cher.

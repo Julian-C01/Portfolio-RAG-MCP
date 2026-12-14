@@ -37,6 +37,9 @@ RUN python -c "import jumeau_multimodal"
 # Outil MCP preparer_contexte_minimal.
 COPY outils/bouclier_tokens.py ./outils/
 RUN python -c "import outils.bouclier_tokens"
+# Étape 27 : bus d'événements, agents décentralisés et ligne de commande du produit.
+COPY bus_agents.py agents_decentralises.py cli_produit.py ./
+RUN python -c "import bus_agents, agents_decentralises, cli_produit"
 COPY data_demo/ ./data/
 # Seuls dossiers inscriptibles (volumes) : index + cache, traces.
 RUN mkdir -p /app/chroma_db /app/logs && chown rag:rag /app/chroma_db /app/logs
