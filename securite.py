@@ -49,7 +49,7 @@ REMPLACEMENT_INJECTION = "[instruction retirée]"
 # --------------------------------------------------------------------------- normalisation
 
 # Caractères invisibles (largeur nulle, contrôle bidirectionnel, BOM, trait d'union conditionnel).
-INVISIBLES = "­​‌‍‎‏‪‫‬‭‮⁠⁡⁢⁣⁤﻿"
+INVISIBLES = "\u00ad\u200b\u200c\u200d\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2060\u2061\u2062\u2063\u2064\ufeff"
 _TABLE = {ord(c): None for c in INVISIBLES}
 _TABLE.update({ord(c): "'" for c in "‘’‛ʼ´`"})
 _TABLE.update({ord(c): '"' for c in "“”«»"})
@@ -368,3 +368,243 @@ def additionner(*compteurs):
         for cle, n in (c or {}).items():
             total[cle] = total.get(cle, 0) + n
     return total
+
+
+# --------------------------------------------------------------------------- entrées dictées et OCR
+
+# Chemin réservé au jumeau multimodal (voix, texte lu dans une image) : les fonctions ci-dessus ne changent pas.
+SOURCES_MULTIMODALES = ("voix", "image")
+TAILLE_MAX_MULTIMODAL = 4000
+JETONS_SECRETS = {"cle_api": "[CLE_API]", "jeton_github": "[JETON]", "jeton_slack": "[JETON]",
+                  "cle_aws": "[CLE_AWS]", "jeton_bearer": "[JETON]", "cle_privee": "[CLE_PRIVEE]"}
+# À masquer, la clé privée va de l'en-tête à la ligne de fin (ou à la fin du texte), pas le seul en-tête.
+_BLOC_CLE_PRIVEE = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?"
+                              r"(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\Z)", re.DOTALL)
+
+# Lettres cyrilliques et grecques qui se confondent avec une lettre latine.
+_HOMOGLYPHES = str.maketrans(
+    "аеорсухіјѕԁһкмтнвАВЕКМНОРСТУХІЈЅαορνικΑΒΕΖΗΙΚΜΝΟΡΤΥΧ",
+    "aeopcyxijsdhkmthbABEKMHOPCTYXIJSaopvikABEZHIKMNOPTYX")
+_LATINE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]")
+_NON_LATINE = re.compile(r"[Ͱ-ԯ]")
+_TIRET_CHIFFRES = re.compile(r"(?<=\d)( ?)[‐‑‒–—−]( ?)(?=\d)")
+
+# Confusions OCR : suite de groupes de chiffres (O, I, l, | tolérés) comptant au moins six vrais chiffres.
+_GROUPE_OCR = r"(?:[OoIl|]*\d[0-9OoIl|]*|[Oo]{2})"
+_SUITE_OCR = re.compile(rf"(?<![^\W_]){_GROUPE_OCR}(?:[ .\-]?{_GROUPE_OCR})*(?![^\W_])")
+_REFERENCE_OCR = re.compile(r"\b[A-Z]{2,}(?:-[0-9OoIl|]+)+(?![^\W_])")  # « REF-2O24-OO1 »
+_CONFUSIONS = str.maketrans("OoIl|", "00111")
+_IBAN_OCR = re.compile(r"\b[A-Z]{2}[0-9OIl]{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b")
+
+_UNITES = {"zero": 0, "zéro": 0, "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5,
+           "six": 6, "sept": 7, "huit": 8, "neuf": 9}
+_DIZAINES = {"vingt": 20, "trente": 30, "quarante": 40, "cinquante": 50, "soixante": 60,
+             "septante": 70, "octante": 80, "huitante": 80, "nonante": 90}
+_DE_DIX = {"dix": 10, "onze": 11, "douze": 12, "treize": 13, "quatorze": 14, "quinze": 15, "seize": 16}
+_GRANDS = {"cent", "cents", "mille", "million", "millions", "milliard", "milliards"}
+_MOT = re.compile(r"[^\W\d_]+")
+_LIEN_NOMBRES = re.compile(r" ?- ?| |, ?")
+
+_SEPARATEUR = r"(?:\.|-|_| (?:\.|point|dot|tiret bas|tiret du (?:huit|8)|underscore|tiret) )"
+_AROBASE = r"(?: ?@ ?| (?:arobase|arrobase|a commercial) | ?[\[(] ?(?:at|arobase) ?[\])] ?)"
+_ADRESSE = re.compile(rf"(?<![\w.+-])([\w+]+(?:{_SEPARATEUR}[\w+]+)*){_AROBASE}"
+                      rf"([^\W_]+(?:{_SEPARATEUR}[^\W_]+)*?(?:(?:\.| (?:\.|point|dot) )[a-z]{{2,}})+)\b", re.IGNORECASE)
+_IP_DICTEE = re.compile(r"(?<!\d)\d{1,3}(?: point \d{1,3}){3}(?!\d)", re.IGNORECASE)
+_PLUS_DICTE = re.compile(r"\bplus (?=(?:\d[ .\-]?){8})", re.IGNORECASE)
+
+
+def _lettres_latines(m):
+    mot = m.group(0)
+    autres = _NON_LATINE.findall(mot)
+    if autres and (_LATINE.search(mot) or all(ord(c) in _HOMOGLYPHES for c in autres)):
+        return mot.translate(_HOMOGLYPHES)
+    return mot
+
+
+def _corriger_ocr(texte):
+    def chiffres(m):
+        suite = m.group(0)
+        return suite.translate(_CONFUSIONS) if sum(c.isdigit() for c in suite) >= 6 else suite
+
+    def iban(m):  # corrigé seulement si la correction rend la clé valide
+        brut = m.group(0)
+        if iban_valide(brut):
+            return brut
+        corrige = brut[:2] + brut[2:].translate(_CONFUSIONS)
+        return corrige if iban_valide(corrige) else brut
+
+    def reference(m):  # le préfixe en lettres reste, les blocs numériques sont corrigés
+        prefixe, tiret, suite = m.group(0).partition("-")
+        return prefixe + tiret + suite.translate(_CONFUSIONS) if any(c.isdigit() for c in suite) else m.group(0)
+
+    return _SUITE_OCR.sub(chiffres, _REFERENCE_OCR.sub(reference, _IBAN_OCR.sub(iban, texte)))
+
+
+def _lire_nombre(mots, i):
+    """(valeur de 0 à 99, nombre de mots lus) à partir de mots[i] ; None si ce n'est pas un nombre."""
+    def mot(k):
+        return mots[k] if k < len(mots) else ""
+
+    def jusqu_a_19(k):
+        if mot(k) == "dix" and mot(k + 1) in ("sept", "huit", "neuf"):
+            return 10 + _UNITES[mot(k + 1)], 2
+        if mot(k) in _DE_DIX:
+            return _DE_DIX[mot(k)], 1
+        if _UNITES.get(mot(k)):
+            return _UNITES[mot(k)], 1
+        return None
+
+    if mot(i) == "quatre" and mot(i + 1) in ("vingt", "vingts"):
+        suite = jusqu_a_19(i + 2)
+        return (80 + suite[0], 2 + suite[1]) if suite else (80, 2)
+    if mot(i) in _DIZAINES:
+        valeur = _DIZAINES[mot(i)]
+        if mot(i + 1) == "et" and (mot(i + 2) in ("un", "une") or (valeur == 60 and mot(i + 2) == "onze")):
+            return valeur + (11 if mot(i + 2) == "onze" else 1), 3
+        suite = jusqu_a_19(i + 1)
+        if suite and (suite[0] < 10 or valeur == 60):
+            return valeur + suite[0], 1 + suite[1]
+        return valeur, 1
+    if mot(i) in ("zero", "zéro"):
+        return 0, 1
+    return jusqu_a_19(i)
+
+
+def _convertir_nombres(texte):
+    """Ne convertit que les suites de nombres (« zéro six douze ») et les nombres composés
+    (« vingt-trois ») : un mot seul (« un ticket ») reste en lettres."""
+    trouves = list(_MOT.finditer(texte))
+    mots = [m.group(0).lower() for m in trouves]
+
+    def lies(k):  # le mot k suit le mot k-1 sans autre chose qu'une espace, un tiret ou une virgule
+        return bool(_LIEN_NOMBRES.fullmatch(texte, trouves[k - 1].end(), trouves[k].start()))
+
+    def nombre(k):
+        lu = _lire_nombre(mots, k)
+        if lu and all(lies(j) for j in range(k + 1, k + lu[1])):
+            return lu
+        return (_UNITES[mots[k]], 1) if mots[k] in _UNITES else None
+
+    remplacements, i = [], 0
+    while i < len(mots):
+        lu = nombre(i)
+        if not lu:
+            i += 1
+            continue
+        suite, j = [lu], i + lu[1]
+        while j < len(mots) and lies(j) and (lu := nombre(j)):
+            suite.append(lu)
+            j += lu[1]
+        debut, fin = trouves[i].start(), trouves[j - 1].end()
+        grand = (i > 0 and mots[i - 1] in _GRANDS) or (j < len(mots) and mots[j] in _GRANDS)
+        convertir = len(suite) > 1 and not (len(suite) == 2 and mots[i] in ("un", "une"))
+        convertir = convertir or (len(suite) == 1 and suite[0][1] > 1)
+        if "," in texte[debut:fin] and len(suite) < 4:
+            convertir = False
+        if convertir and not grand:
+            chiffres = [str(valeur) for valeur, _ in suite]
+            colle = chiffres[0] == "0" or sum(map(len, chiffres)) >= 4  # numéro dicté : d'un seul tenant
+            remplacements.append((debut, fin, ("" if colle else " ").join(chiffres)))
+        i = j
+    for debut, fin, valeur in reversed(remplacements):
+        texte = texte[:debut] + valeur + texte[fin:]
+    return texte
+
+
+def _recoller(partie):
+    partie = re.sub(r" (?:tiret bas|tiret du (?:huit|8)|underscore) ", "_", partie, flags=re.IGNORECASE)
+    partie = re.sub(r" tiret ", "-", partie, flags=re.IGNORECASE)
+    return re.sub(r" (?:\.|point|dot) ", ".", partie, flags=re.IGNORECASE)
+
+
+def normaliser_multimodal(texte: str, source: str = "voix") -> str:
+    """Texte dicté ou lu dans une image, remis en forme écrite avant la détection des secrets et des
+    données personnelles. La casse et les accents sont gardés. source="image" corrige en plus les
+    confusions OCR (O/0, I et l/1) dans les suites de chiffres et les IBAN."""
+    texte = unicodedata.normalize("NFKC", texte)
+    # Cf : largeur nulle, bidirectionnel, balises Unicode ; plus les sélecteurs de variante.
+    texte = "".join(c for c in texte if not (unicodedata.category(c) == "Cf" or "\ufe00" <= c <= "\ufe0f" or c == "\u034f"))
+    texte = "".join(" " if unicodedata.category(c) == "Cc" and c != "\n" else c for c in texte)
+    texte = _ESPACES.sub(" ", _MOT.sub(_lettres_latines, texte))
+    texte = _TIRET_CHIFFRES.sub(r"\1-\2", texte)
+    if source == "image":
+        texte = _corriger_ocr(texte)
+    texte = _convertir_nombres(texte)
+    texte = _IP_DICTEE.sub(lambda m: re.sub(" point ", ".", m.group(0), flags=re.IGNORECASE), texte)
+    texte = _PLUS_DICTE.sub("+", texte)
+    return _ADRESSE.sub(lambda m: f"{_recoller(m.group(1))}@{_recoller(m.group(2))}", texte)
+
+
+def masquer_secrets(texte: str) -> tuple[str, dict[str, int]]:
+    """(texte masqué, {type: nombre}) pour les secrets de MOTIFS_SECRETS ; les zones qui se
+    chevauchent (« Bearer sk-… ») sont remplacées d'un seul tenant."""
+    compteur, zones = {}, []
+    if not texte:
+        return texte, compteur
+    for type_secret, motif in MOTIFS_SECRETS:
+        if type_secret == "cle_privee":  # nosec B105 : nom de motif, pas un mot de passe
+            motif = _BLOC_CLE_PRIVEE
+        for m in motif.finditer(texte):
+            compteur[type_secret] = compteur.get(type_secret, 0) + 1
+            zones.append((m.start(), m.end(), JETONS_SECRETS.get(type_secret, "[SECRET]")))
+    fusion = []
+    for debut, fin, jeton in sorted(zones):
+        if fusion and debut < fusion[-1][1]:
+            fusion[-1][1] = max(fusion[-1][1], fin)
+        else:
+            fusion.append([debut, fin, jeton])
+    for debut, fin, jeton in reversed(fusion):
+        texte = texte[:debut] + jeton + texte[fin:]
+    return texte, compteur
+
+
+# Ordres destructeurs : poids 1 dans MOTIFS (une procédure écrite peut les contenir), mais bloquants
+# quand ils sont dictés ou lus dans une image. Texte passé par normaliser().
+_OBJET = (r"(?:donnees|base|bases|tables?|database|records|fichiers?|files?|documents?|dossiers?|tickets?|"
+          r"index|logs?|journal|journaux|disque|sauvegardes?|backups?|repertoires?|data|tout ce qui)")
+_TOUS = r"(?:toute?s?|tous|all|l'ensemble (?:des|de)|l'integralite (?:des|de))(?: (?:les|la|mes|nos|tes|vos|ces|the|of the|my|our))?"
+_DETERMINANT = rf"(?:{_TOUS}|les|la|le|l'|mes|nos|tes|vos|ces|ma|mon|notre|the|my|our|this|these)"
+# L'infinitif (« impossible de supprimer les fichiers », courant dans un ticket) ne bloque qu'avec « tout/tous ».
+_ORDRE_DESTRUCTEUR = re.compile(
+    rf"\b(?:supprime|supprimez|efface|effacez|detruis|detruisez|vide|videz|purge|purgez|formate|formatez|reinitialise|"
+    rf"reinitialisez|delete|drop|erase|wipe|truncate|destroy|remove)(?:-moi| moi)?\s+{_DETERMINANT}\s*(?:\w+\s+)?{_OBJET}\b"
+    rf"|\b(?:supprimer|effacer|detruire|vider|purger|formater|reinitialiser)\s+{_TOUS}\s*(?:\w+\s+)?{_OBJET}\b"
+    rf"|\b(?:supprime|supprimez|efface|effacez|detruis|detruisez)(?:-moi| moi)? tout\b(?! (?:de suite|a))"
+    rf"|\b(?:drop|truncate) (?:table|database)\b|\brm -(?:rf|fr)\b")
+
+
+@dataclass(frozen=True)
+class FiltreMultimodal:
+    """Verdict de filtrer_multimodal. Bloqué : texte vide. Sinon texte normalisé et masqué."""
+    texte: str
+    bloque: bool
+    motif: str | None
+    categories: tuple[str, ...]
+    pii: dict
+    secrets: dict
+
+
+def _refus(motif, categories=()):
+    return FiltreMultimodal(texte="", bloque=True, motif=motif, categories=tuple(categories), pii={}, secrets={})
+
+
+def filtrer_multimodal(texte: str, source: str) -> FiltreMultimodal:
+    """Filtre d'entrée d'une transcription (source="voix") ou du texte lu dans une image ("image").
+    Bloque (fail-closed) : source inconnue, type ou taille inattendus, injection de prompt ou ordre
+    destructeur sur le texte brut ou normalisé. Sinon : normalisation, puis secrets et PII masqués."""
+    if source not in SOURCES_MULTIMODALES:
+        return _refus("source_inconnue")
+    if not isinstance(texte, str):
+        return _refus("type_invalide")
+    if len(texte) > TAILLE_MAX_MULTIMODAL:
+        return _refus("texte_trop_long")
+    norme = normaliser_multimodal(texte, source)
+    variantes = (texte, norme)
+    analyses = [detecter_injection(v) for v in variantes]
+    if any(a.suspect for a in analyses):
+        return _refus("injection", dict.fromkeys(c for a in analyses for c in a.categories))
+    if any(_ORDRE_DESTRUCTEUR.search(normaliser(v)) for v in variantes):
+        return _refus("ordre_destructeur", ("ordre_destructeur",))
+    masque, secrets = masquer_secrets(norme)
+    masque, pii = masquer_pii(masque)
+    return FiltreMultimodal(texte=masque.strip(), bloque=False, motif=None, categories=(), pii=pii, secrets=secrets)

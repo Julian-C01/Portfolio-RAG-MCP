@@ -31,6 +31,9 @@ COPY parametres_rag.json ./
 # v1.10 : passerelle local-first. Ni poids ni binaire llama-server dans l'image ; l'import vérifie les modules au build.
 COPY compresseur_ast.py routeur_finops.py passerelle_locale.py filet_securite_pytest.py ./
 RUN python -c "import compresseur_ast, routeur_finops, passerelle_locale, filet_securite_pytest"
+# v1.14 : jumeau multimodal, adaptateurs locaux seulement (aucune dépendance audio ou vision dans l'image).
+COPY jumeau_multimodal.py ./
+RUN python -c "import jumeau_multimodal"
 COPY data_demo/ ./data/
 # Seuls dossiers inscriptibles (volumes) : index + cache, traces.
 RUN mkdir -p /app/chroma_db /app/logs && chown rag:rag /app/chroma_db /app/logs

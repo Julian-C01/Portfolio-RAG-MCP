@@ -1,0 +1,11 @@
+# Briques optionnelles du jumeau multimodal (jumeau_multimodal.py, v1.14).
+# Ni verrouillées (absentes de requirements.lock) ni installées en CI ou dans l'image Docker.
+# Le jumeau s'importe et se teste sans elles. À installer à la main, dans un venv dédié.
+# Seuls elevenlabs et sounddevice sont utilisés par le code (SyntheseVocaleElevenLabs, service cloud,
+# sur consentement). Les autres serviront à des adaptateurs micro, caméra et OCR, pas encore écrits.
+faster-whisper
+pytesseract          # demande aussi le binaire Tesseract sur la machine
+Pillow
+sounddevice
+opencv-python-headless
+elevenlabs
