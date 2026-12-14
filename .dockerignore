@@ -16,3 +16,6 @@ benchmark_*.json
 entrainement/artefacts
 modeles_locaux
 **/*.gguf
+
+.venv-optim/
+**/*.db

@@ -20,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
+import parametres_rag
 from modeles import empreinte_fichier, telecharger_verifie
 
 DEPOT = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
@@ -37,9 +38,12 @@ LONGUEUR_MAX = 512  # jetons pour la paire : une section parente tient en entier
 # 0 = un seul lot de 16, comportement de la v1.7.
 LOT_RAPIDE = int(os.environ.get("RERANKER_LOT", "0"))
 # v1.8, cascade adaptative : réglée par entrainement/calibrer_cascade.py sur eval_dataset.json seulement.
-CASCADE = os.environ.get("RERANKER_CASCADE", "0").strip().lower() in ("1", "true", "oui", "on")
-SEUIL_MARGE_RRF = float(os.environ.get("CASCADE_SEUIL_MARGE", "0.322"))
-CANDIDATS_CASCADE = int(os.environ.get("CASCADE_CANDIDATS", "6"))
+# v1.11 : valeurs lues dans parametres_rag.json ; la variable d'environnement l'emporte.
+_PARAMETRES = parametres_rag.charger()
+CASCADE = os.environ.get("RERANKER_CASCADE", str(int(_PARAMETRES["cascade"]))).strip().lower() in (
+    "1", "true", "oui", "on")
+SEUIL_MARGE_RRF = float(os.environ.get("CASCADE_SEUIL_MARGE", _PARAMETRES["marge_sortie_anticipee"]))
+CANDIDATS_CASCADE = int(os.environ.get("CASCADE_CANDIDATS", _PARAMETRES["candidats_cascade"]))
 SHA256_SPECIALISE = None  # empreinte d'un modèle spécialisé adopté ; aucun à ce jour
 
 _session = None  # (tokenizer, session ONNX, noms des entrées, modèle spécialisé ?), chargés une seule fois

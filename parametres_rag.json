@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "poids_semantique": 0.5,
+  "k_rrf": 60,
+  "bonus_titre": 0.5,
+  "candidats_rerank": 15,
+  "cascade": false,
+  "marge_sortie_anticipee": 0.322,
+  "candidats_cascade": 6,
+  "seuil_abstention_similarite": 0.4,
+  "seuil_abstention_confiance": 0.5
+}

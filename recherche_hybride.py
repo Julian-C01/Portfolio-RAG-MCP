@@ -27,23 +27,29 @@ from rank_bm25 import BM25Okapi
 import cache_semantique
 import graphe_connaissances
 import observabilite
+import parametres_rag
 from embeddings import fonction_embedding
 
 RACINE = Path(__file__).resolve().parent
 BASE = Path(os.environ.get("CHROMA_DIR", RACINE / "chroma_db")).resolve()
 COLLECTION = os.environ.get("COLLECTION", "documents")
 RERANKER_PAR_DEFAUT = os.environ.get("RERANKER", "1").lower() not in ("0", "false", "non", "off")
-POIDS_SEMANTIQUE = 0.50  # poids de chaque liste dans la fusion : les mots exacts pèsent autant que le sens
-POIDS_MOTS = 0.50
-K_RRF = 60               # constante classique de RRF (Cormack et al., 2009) : amortit l'écart entre rangs
-BONUS_TITRE = 0.5        # bonus maximal quand un mot rare de la question figure dans le titre du document
-CANDIDATS_RERANK = 15    # passages de l'étage 1 soumis au Cross-Encoder
+# Hyperparamètres (v1.11) : parametres_rag.json, voir parametres_rag.py pour les défauts et la validation.
+_PARAMETRES = parametres_rag.charger()
+POIDS_SEMANTIQUE = _PARAMETRES["poids_semantique"]  # poids de chaque liste dans la fusion (0,5 : à égalité)
+POIDS_MOTS = 1 - POIDS_SEMANTIQUE
+K_RRF = _PARAMETRES["k_rrf"]  # 60 = constante classique de RRF (Cormack et al., 2009) : amortit l'écart entre rangs
+BONUS_TITRE = _PARAMETRES["bonus_titre"]  # bonus maximal quand un mot rare de la question figure dans le titre
+CANDIDATS_RERANK = _PARAMETRES["candidats_rerank"]  # passages de l'étage 1 soumis au Cross-Encoder
 MODES = ("hybride", "semantique", "mots")
 # Abstention contrôlée : refus si AUCUN passage n'est proche de la question (similarité cosinus de
 # l'enfant le plus proche) ET si le Cross-Encoder ne juge pas le Top 1 pertinent (sigmoïde de son logit).
 # Calibrés sur le jeu de démonstration : 0 refus sur les 22 questions d'évaluation (voir README).
-SEUIL_ABSTENTION_SIMILARITE = float(os.environ.get("SEUIL_ABSTENTION_SIMILARITE", "0.40"))
-SEUIL_ABSTENTION_CONFIANCE = float(os.environ.get("SEUIL_ABSTENTION_CONFIANCE", "0.5"))
+# La variable d'environnement l'emporte sur le fichier de paramètres.
+SEUIL_ABSTENTION_SIMILARITE = float(os.environ.get("SEUIL_ABSTENTION_SIMILARITE")
+                                   or _PARAMETRES["seuil_abstention_similarite"])
+SEUIL_ABSTENTION_CONFIANCE = float(os.environ.get("SEUIL_ABSTENTION_CONFIANCE")
+                                   or _PARAMETRES["seuil_abstention_confiance"])
 MESSAGE_ABSTENTION = "Aucune source fiable trouvée dans la base documentaire"
 
 MOTS_VIDES = set("""le la les un une des de du d l et ou a au aux en dans sur pour par avec sans
@@ -300,6 +306,24 @@ def _signature_reranking():
     return reranker.signature()
 
 
+def _parametres_modifies(avec_reranker):
+    """Hyperparamètres effectifs qui changent les résultats mis en cache et diffèrent des défauts.
+    Vide aux défauts : la clé du cache reste alors celle d'avant. La marge et le nombre de candidats de
+    la cascade sont déjà dans reranker.signature()."""
+    d = parametres_rag.DEFAUTS
+    valeurs = [("poids_semantique", POIDS_SEMANTIQUE, d["poids_semantique"]),
+               ("poids_mots", POIDS_MOTS, 1 - d["poids_semantique"]),
+               ("k_rrf", K_RRF, d["k_rrf"]),
+               ("bonus_titre", BONUS_TITRE, d["bonus_titre"])]
+    if avec_reranker:
+        import reranker
+        valeurs.append(("candidats_rerank", CANDIDATS_RERANK, d["candidats_rerank"]))
+        if reranker.CASCADE:  # le seuil de similarité conditionne la sortie anticipée
+            valeurs.append(("seuil_abstention_similarite", SEUIL_ABSTENTION_SIMILARITE,
+                            d["seuil_abstention_similarite"]))
+    return {nom: valeur for nom, valeur, defaut in valeurs if valeur != defaut}
+
+
 def chercher_avec_garde_fous(question, nombre=5, mode="hybride", par_document=True, utiliser_reranker=None,
                              collection=None, utiliser_cache=None, origine="python", question_reranker=None,
                              trace_parent=None, graphe=False, date_reference=None):
@@ -322,6 +346,9 @@ def chercher_avec_garde_fous(question, nombre=5, mode="hybride", par_document=Tr
     filtres = {"collection": collection or COLLECTION, "mode": mode, "nombre": nombre, "reranker": reranker,
                "par_document": par_document, "embedding": os.environ.get("EMBEDDING_MODEL", "multilingue"),
                "reranking": _signature_reranking() if reranker else None}
+    modifies = _parametres_modifies(reranker)
+    if modifies:
+        filtres["parametres"] = modifies
     trace = {"trace_id": observabilite.nouveau_trace_id(), "origine": origine, "mode": mode, "nombre": nombre,
              "reranker": reranker, "cache_hit": False, "similarite_cache": None,
              "latence_etage1_ms": None, "latence_reranker_ms": None}

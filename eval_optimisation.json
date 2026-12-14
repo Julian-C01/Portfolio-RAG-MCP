@@ -1,0 +1,386 @@
+[
+  {
+    "id": "o01",
+    "categorie": "code_exact",
+    "question": "Sur MS-ARG-26, combien faut-il rajouter chaque mois pour être couvert aussi le samedi soir et le dimanche ?",
+    "reponse_attendue": "380 € HT par mois (astreinte week-end)",
+    "document_attendu": "catalogue_tarifs_et_sla_2026.pdf",
+    "corpus": "demo"
+  },
+  {
+    "id": "o02",
+    "categorie": "multi_criteres",
+    "question": "On a une trentaine de machines à faire entretenir, on veut pouvoir ouvrir un dossier le samedi à 8 h et que les serveurs tiennent au moins 99,5 % du temps, sans passer au 24/7 : sur combien de mois faut-il s'engager ?",
+    "reponse_attendue": "24 mois (formule Argent, 25 postes minimum)",
+    "document_attendu": "catalogue_tarifs_et_sla_2026.pdf",
+    "corpus": "demo"
+  },
+  {
+    "id": "o03",
+    "categorie": "paraphrase",
+    "question": "Votre gars a trouvé porte close chez nous et a réparé en retard : vous nous devez quand même un avoir ?",
+    "reponse_attendue": "Non, aucune pénalité en cas d'accès refusé aux locaux",
+    "document_attendu": "catalogue_tarifs_et_sla_2026.pdf",
+    "corpus": "demo"
+  },
+  {
+    "id": "o04",
+    "categorie": "tableau",
+    "question": "Avec le contrat d'infogérance d'entrée de gamme, si un petit pépin contournable traîne des semaines, est-ce qu'on touche quelque chose ?",
+    "reponse_attendue": "Non, aucune pénalité sur un N3 Mineur en formule Bronze",
+    "document_attendu": "catalogue_tarifs_et_sla_2026.pdf",
+    "corpus": "demo"
+  },
+  {
+    "id": "o05",
+    "categorie": "familier",
+    "question": "Gros salon porte de Versailles, le consultant ne trouve rien à moins de 200 balles : jusqu'où peut-il monter, et qui doit dire oui avant ?",
+    "reponse_attendue": "240 € la nuit, directeur de pôle avant la réservation",
+    "document_attendu": "politique_frais_et_deplacements_2026.docx",
+    "corpus": "demo"
+  },
+  {
+    "id": "o06",
+    "categorie": "paraphrase",
+    "question": "Un dépanneur part une semaine et demie d'affilée chez un client : il continue à se faire rembourser chaque assiette ?",
+    "reponse_attendue": "Non, forfait grand déplacement de 72 € par jour (plus de 5 nuits)",
+    "document_attendu": "politique_frais_et_deplacements_2026.docx",
+    "corpus": "demo"
+  },
+  {
+    "id": "o07",
+    "categorie": "multi_criteres",
+    "question": "Un consultant en infogérance va chez un client à 35 bornes de son agence : a-t-il droit aux montants prévus pour les équipes terrain ?",
+    "reponse_attendue": "Non, seulement pour les déplacements de plus de 50 km aller (procédure générale sinon)",
+    "document_attendu": "politique_frais_et_deplacements_2026.docx",
+    "corpus": "demo"
+  },
+  {
+    "id": "o08",
+    "categorie": "ambigu",
+    "question": "Le loueur propose au technicien une voiture de la gamme au-dessus pour le même tarif, il peut dire oui ?",
+    "reponse_attendue": "Non, sauf accord écrit du directeur de pôle",
+    "document_attendu": "politique_frais_et_deplacements_2026.docx",
+    "corpus": "demo"
+  },
+  {
+    "id": "o09",
+    "categorie": "multi_criteres",
+    "question": "Nous ne serons que 8 à utiliser Haliotis Docs : quelle offre nous est ouverte, et ça fait combien par mois pour toute l'équipe ?",
+    "reponse_attendue": "Essentiel (ESS-27), 8 x 19 = 152 € HT par mois",
+    "document_attendu": "grille_tarifaire_b2b_2027.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o10",
+    "categorie": "paraphrase",
+    "question": "Reprendre tout l'historique de notre ancien logiciel chez vous, ça se facture comment ?",
+    "reponse_attendue": "950 € HT par jour, estimation sur devis",
+    "document_attendu": "grille_tarifaire_b2b_2027.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o11",
+    "categorie": "multi_criteres",
+    "question": "Il nous manque 250 Go sur notre espace en ligne : quel supplément chaque mois ?",
+    "reponse_attendue": "27 € HT (3 tranches de 100 Go à 9 €)",
+    "document_attendu": "grille_tarifaire_b2b_2027.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o12",
+    "categorie": "code_exact",
+    "question": "Frais de démarrage en ENT-27 ?",
+    "reponse_attendue": "Forfait de 4 900 € HT",
+    "document_attendu": "grille_tarifaire_b2b_2027.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o13",
+    "categorie": "paraphrase",
+    "question": "Une anomalie de Haliotis Docs qu'on arrive à contourner : à quelle échéance sera-t-elle réparée ?",
+    "reponse_attendue": "Prochaine version corrective (P3)",
+    "document_attendu": "sla_support_technique.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o14",
+    "categorie": "paraphrase",
+    "question": "Un connecteur bricolé par un éditeur extérieur fait planter notre Haliotis Docs : votre engagement de service joue-t-il ?",
+    "reponse_attendue": "Non, les incidents dus à une intégration développée par un tiers sont exclus",
+    "document_attendu": "sla_support_technique.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o15",
+    "categorie": "ambigu",
+    "question": "Au final, qui décide de la gravité d'un ticket, nous ou vous ?",
+    "reponse_attendue": "Proposée par le client, confirmée par l'ingénieur support",
+    "document_attendu": "sla_support_technique.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o16",
+    "categorie": "familier",
+    "question": "Un patch de sécu est sorti, j'ai jusqu'à quand pour l'appliquer ?",
+    "reponse_attendue": "7 jours après sa publication",
+    "document_attendu": "charte_securite_informatique.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o17",
+    "categorie": "ambigu",
+    "question": "On m'a piqué mon téléphone pro, la police m'a remis un papier : j'en fais quoi ?",
+    "reponse_attendue": "Transmettre le récépissé de plainte à l'équipe IT",
+    "document_attendu": "charte_securite_informatique.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o18",
+    "categorie": "paraphrase",
+    "question": "La boîte nous envoie-t-elle exprès des courriels piégés pour nous tester, et à quel rythme ?",
+    "reponse_attendue": "Oui, une campagne de faux hameçonnage par trimestre",
+    "document_attendu": "charte_securite_informatique.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o19",
+    "categorie": "multi_criteres",
+    "question": "Fuite sur des fiches qu'un client a déposées chez nous, où l'on n'agit que pour son compte : sous combien d'heures doit-il être averti ?",
+    "reponse_attendue": "Dans les 24 heures",
+    "document_attendu": "conformite_rgpd.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o20",
+    "categorie": "paraphrase",
+    "question": "Pendant combien de temps reste la trace de qui s'est identifié sur Haliotis Docs ?",
+    "reponse_attendue": "12 mois (journaux de connexion)",
+    "document_attendu": "conformite_rgpd.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o21",
+    "categorie": "ambigu",
+    "question": "Vous ajoutez un nouveau prestataire derrière le service : en tant que client, a-t-on son mot à dire ?",
+    "reponse_attendue": "Oui, information 30 jours avant et droit d'opposition",
+    "document_attendu": "conformite_rgpd.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o22",
+    "categorie": "familier",
+    "question": "Le tout premier matin, à quelle heure je touche mon PC et mon badge ?",
+    "reponse_attendue": "9 h 30",
+    "document_attendu": "guide_onboarding.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o23",
+    "categorie": "paraphrase",
+    "question": "Quand fait-on le point avec moi avant que ma période à l'essai se termine ?",
+    "reponse_attendue": "Entretien deux semaines avant le terme",
+    "document_attendu": "guide_onboarding.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o24",
+    "categorie": "ambigu",
+    "question": "Je ne pige rien à ma première fiche de paie, je passe par où ?",
+    "reponse_attendue": "Portail RH, rubrique « Une question »",
+    "document_attendu": "guide_onboarding.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o25",
+    "categorie": "multi_criteres",
+    "question": "J'habite à 70 bornes des bureaux : je peux grappiller une journée de plus à la maison, et ça monte ma compensation à combien ?",
+    "reponse_attendue": "3 jours par semaine, 45 € par mois",
+    "document_attendu": "politique_teletravail.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o26",
+    "categorie": "familier",
+    "question": "Grève des trains : je peux bosser de mon salon sans signer d'avenant ? Et combien de fois par an ?",
+    "reponse_attendue": "Oui, message au manager, 10 jours par an maximum",
+    "document_attendu": "politique_teletravail.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o27",
+    "categorie": "paraphrase",
+    "question": "Dans quels créneaux de la journée dois-je absolument être joignable quand je suis à distance ?",
+    "reponse_attendue": "9 h 30 – 12 h et 14 h – 17 h",
+    "document_attendu": "politique_teletravail.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o28",
+    "categorie": "multi_criteres",
+    "question": "Quels prestataires sont notés chaque année, et à partir de quel volume ?",
+    "reponse_attendue": "Ceux au-delà de 50 000 € HT annuels",
+    "document_attendu": "procedure_achats_fournisseurs.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o29",
+    "categorie": "familier",
+    "question": "Je peux passer un petit abonnement en ligne sur la CB de la société si personne ne l'a validé ?",
+    "reponse_attendue": "Non, pas de carte d'entreprise pour un abonnement non validé",
+    "document_attendu": "procedure_achats_fournisseurs.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o30",
+    "categorie": "paraphrase",
+    "question": "Avant de régler ce qu'un vendeur nous réclame, avec quels papiers la compta le recoupe-t-elle ?",
+    "reponse_attendue": "Bon de commande et bon de réception",
+    "document_attendu": "procedure_achats_fournisseurs.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o31",
+    "categorie": "ambigu",
+    "question": "La compta m'a retoqué une dépense, j'ai combien de temps pour râler ?",
+    "reponse_attendue": "15 jours, auprès de la comptabilité",
+    "document_attendu": "procedure_remboursement_frais.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o32",
+    "categorie": "piege_documents_proches",
+    "question": "Un commercial invite des clients à table : quel budget maximum par tête ?",
+    "reponse_attendue": "45 € TTC par convive",
+    "document_attendu": "procedure_remboursement_frais.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o33",
+    "categorie": "multi_criteres",
+    "question": "Pour aller à Nice il y a 5 h 30 de rail : ai-je le droit de prendre les airs, et dans quelle classe ?",
+    "reponse_attendue": "Oui, en classe économique (plus de 4 heures en train)",
+    "document_attendu": "procedure_remboursement_frais.md",
+    "corpus": "demo"
+  },
+  {
+    "id": "o34",
+    "categorie": "hors_base",
+    "question": "Quel est le montant des titres-restaurant chez Haliotis ?",
+    "reponse_attendue": null,
+    "document_attendu": null,
+    "corpus": "demo"
+  },
+  {
+    "id": "o35",
+    "categorie": "hors_base",
+    "question": "Combien de RTT et de congés payés ai-je par an ?",
+    "reponse_attendue": null,
+    "document_attendu": null,
+    "corpus": "demo"
+  },
+  {
+    "id": "o36",
+    "categorie": "hors_base",
+    "question": "Si je fais embaucher un ami, est-ce que je touche une prime de cooptation ?",
+    "reponse_attendue": null,
+    "document_attendu": null,
+    "corpus": "demo"
+  },
+  {
+    "id": "o37",
+    "categorie": "hors_base",
+    "question": "La boîte verse-t-elle un forfait à ceux qui viennent à vélo ?",
+    "reponse_attendue": null,
+    "document_attendu": null,
+    "corpus": "demo"
+  },
+  {
+    "id": "o38",
+    "categorie": "hors_base",
+    "question": "Je suis malade : sous combien de temps dois-je envoyer mon arrêt de travail ?",
+    "reponse_attendue": null,
+    "document_attendu": null,
+    "corpus": "demo"
+  },
+  {
+    "id": "o39",
+    "categorie": "hors_base",
+    "question": "Comment est calculé l'intéressement aux bénéfices de l'année ?",
+    "reponse_attendue": null,
+    "document_attendu": null,
+    "corpus": "demo"
+  },
+  {
+    "id": "o40",
+    "categorie": "hors_base",
+    "question": "De quel budget annuel dispose chaque salarié pour se former à un nouveau métier ?",
+    "reponse_attendue": null,
+    "document_attendu": null,
+    "corpus": "demo"
+  },
+  {
+    "id": "o41",
+    "categorie": "hors_base",
+    "question": "Haliotis Docs est-elle certifiée ISO 27001 ?",
+    "reponse_attendue": null,
+    "document_attendu": null,
+    "corpus": "demo"
+  },
+  {
+    "id": "o42",
+    "categorie": "hors_base",
+    "question": "Combien d'appels par minute l'API de Haliotis Docs accepte-t-elle ?",
+    "reponse_attendue": null,
+    "document_attendu": null,
+    "corpus": "demo"
+  },
+  {
+    "id": "o43",
+    "categorie": "hors_base",
+    "question": "Peut-on tester la plateforme gratuitement pendant un mois avant de s'abonner ?",
+    "reponse_attendue": null,
+    "document_attendu": null,
+    "corpus": "demo"
+  },
+  {
+    "id": "o44",
+    "categorie": "hors_base",
+    "question": "À quelle fréquence les fichiers de la plateforme sont-ils sauvegardés et sur quelle profondeur d'historique ?",
+    "reponse_attendue": null,
+    "document_attendu": null,
+    "corpus": "demo"
+  },
+  {
+    "id": "o45",
+    "categorie": "hors_base",
+    "question": "Les associations à but non lucratif ont-elles un tarif réduit sur l'abonnement ?",
+    "reponse_attendue": null,
+    "document_attendu": null,
+    "corpus": "demo"
+  },
+  {
+    "id": "o46",
+    "categorie": "hors_base",
+    "question": "Comment sont majorées les heures supplémentaires des techniciens ?",
+    "reponse_attendue": null,
+    "document_attendu": null,
+    "corpus": "demo"
+  },
+  {
+    "id": "o47",
+    "categorie": "hors_base",
+    "question": "Je veux démissionner : quel préavis dois-je respecter ?",
+    "reponse_attendue": null,
+    "document_attendu": null,
+    "corpus": "demo"
+  },
+  {
+    "id": "o48",
+    "categorie": "hors_base",
+    "question": "Quels salariés ont droit à un forfait mobile payé par l'entreprise ?",
+    "reponse_attendue": null,
+    "document_attendu": null,
+    "corpus": "demo"
+  }
+]

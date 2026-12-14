@@ -2,6 +2,8 @@
 # Lus par des conteneurs Linux : fins de ligne LF même sous Windows.
 Caddyfile text eol=lf
 *.yml text eol=lf
+# Écrit par l'optimiseur au format canonique.
+parametres_rag.json text eol=lf
 *.docx binary
 *.png binary
 # Jeu de test haché et données versionnées : octets identiques sur toutes les plateformes.

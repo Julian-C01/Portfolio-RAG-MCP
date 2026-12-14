@@ -29,6 +29,7 @@ Chaque version ajoute une étape du projet. Les chiffres ne se comparent qu'à *
 | **v1.8** distillation, LoRA et reranking adaptatif | Jeu de test neuf de 63 questions ; élève et LoRA non adoptés ; profil accéléré facultatif (P50 891 → 121 ms, mais Hit@1 68,3 → 66,7 % sur le jeu neuf), désactivé par défaut ; reranker local vérifié par SHA-256 ([détails](entrainement/RESULTATS_DISTILLATION.md)) | 22 | 86,4 % | 100 % | 0,932 | inchangée par défaut |
 | **v1.9** mémoire temporelle et contradictions | Arêtes datées (`valide_depuis`, `valide_jusqua`, `ACTIF` / `REMPLACE` / `CONTESTE`) ; remplacements annoncés, conflits silencieux, sources périmées ; `date_reference` (voyage dans le temps) ; validation humaine LangGraph sur contradiction | 22 (+ 21 questions temporelles, jeux séparés) | 86,4 % | 100 % | 0,932 | inchangée |
 | **v1.10** routeur souverain local-first et compresseur de contexte AST | Passerelle locale vers `llama-server`, squelettes AST du code, pare-feu contre l'envoi de secrets, cloud désactivé par défaut, filet pytest sur le code généré ([détails](#v110--routeur-souverain-local-first-et-compresseur-de-contexte-ast)) | non rejoué | non rejoué | non rejoué | non rejoué | non rejoué |
+| **v1.11** optimiseur autonome 0 token | Étude bayésienne Optuna (TPE, graine fixe) sur les hyperparamètres de la recherche, réglages externalisés dans `parametres_rag.json` (valeurs inchangées), juges aveugles, livraison sur branche `auto-opt/<horodatage>` par worktree, sans push ni modification de `main` ([détails](#v111--optimiseur-autonome-0-token)) | 22 (inchangé) | 86,4 % | 100 % | 0,932 | non rejoué |
 
 Ce que v1.3 change, et ce qu'elle ne change pas :
 - **Recherche inchangée** : les scores de la v1.3 sont ceux de la v1.2. Le cache et l'abstention ne touchent pas au classement.
@@ -738,6 +739,35 @@ La CI lance les deux et échoue si la réduction totale de tokens est sous `fino
 | Réduction totale de tokens (squelettes sans cibles) | 84,4 % (tokenizer du modèle, 37 fichiers, 141 543 → 22 135 jetons) ; 82,9 % sans les fichiers de tests |
 | Latence et débit du modèle local | environ 63 jetons/s en génération (RX 6700 XT, un essai) ; démarrage 8,8 s |
 | Qualité des réponses du modèle local | non évaluée (un seul essai de correction réussi) |
+
+---
+
+## v1.11 : optimiseur autonome 0 token
+
+Un optimiseur qui cherche de meilleurs réglages de la recherche, sans aucun appel à un modèle de langage. Il ne livre rien sans preuve : un gain doit être mesuré, remesuré, passer les juges aveugles et les portes de la CI, avant qu'une branche locale soit créée.
+
+```mermaid
+flowchart LR
+    E[Étude Optuna TPE<br/>eval_optimisation.json] --> G{Gain réel ?<br/>remesure}
+    G -- non --> R[Rapport Markdown]
+    G -- oui --> J[Juges aveugles<br/>eval_dataset, jeu_test_reranker]
+    J --> W[Worktree<br/>branche auto-opt/horodatage]
+    W --> P[Portes : ruff, bandit,<br/>indexation, pytest, évaluations]
+    P --> C[Commit local<br/>parametres_rag.json seul]
+    C --> R
+```
+
+| Fichier | Rôle |
+|---|---|
+| `optimiseur_autonome.py` | Point d'entrée : `python optimiseur_autonome.py --essais 30` (dans `.venv-optim`). |
+| `optim_objectif.py` | Espace de recherche, score `0,6·MRR + 0,4·Hit@1 − 0,05·(p50/p50_réf − 1)`, contraintes dures, remesure. |
+| `optim_livraison.py` | Worktree temporaire, portes, commit local, nettoyage, rapport. `main` et le répertoire de travail ne sont jamais modifiés. |
+| `parametres_rag.py` / `.json` | Hyperparamètres de la recherche. Priorité : variable d'environnement, fichier, défaut. |
+| `eval_optimisation.json` | Jeu de réglage : 33 questions dans la base et 15 hors base, distinct des juges. |
+
+**Mesuré à ce jour :** un essai de 5 essais, sans gain réel, donc aucune branche créée. Avec les réglages actuels, le jeu de réglage donne Hit@1 60,6 %, Hit@3 84,8 %, MRR 0,739, et refuse 3 questions hors base sur 15 (6 questions légitimes sur 33 sont refusées à tort). Le « 0 hallucination » n'est donc pas atteint par l'abstention. Une étude de 30 essais n'a pas encore été lancée.
+
+**Limites :** jeu de réglage petit (un écart d'une question pèse environ 3 points de Hit@1) ; latence bruitée ; `ruff` et `bandit` ne vérifient que le seul JSON modifié, pas le code existant. Les fichiers Compose ne fixent plus les seuils d'abstention : une variable d'environnement, si elle est définie, l'emporte sur le fichier.
 
 ---
 

@@ -29,3 +29,7 @@ entrainement/artefacts/
 modeles_locaux/
 # v1.10 : aucun poids de modèle dans Git, où qu'il soit posé
 *.gguf
+
+# Optimiseur (v1.11) : environnement dédié et bases d'études
+.venv-optim/
+*.db
