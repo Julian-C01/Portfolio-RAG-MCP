@@ -9,6 +9,8 @@
 2. Données personnelles (RGPD) : masque e-mails, téléphones (FR et internationaux en +), IBAN, NIR
    et adresses IP. IBAN (clé ISO 13616 mod 97), NIR (clé 97, Corse comprise) et IP (module ipaddress)
    sont validés avant masquage pour ne pas toucher aux montants, dates ou références.
+3. Secrets : detecter_secrets compte les clés d'API, jetons et clés privées reconnaissables à leur
+   préfixe (un secret sans format connu, un mot de passe par exemple, n'est pas repéré).
 
 C'est une défense en profondeur, pas une garantie : une injection reformulée ou écrite dans une
 autre langue peut passer ; les noms et adresses postales ne sont pas masqués (il faudrait un NER).
@@ -251,6 +253,35 @@ def _ip_valide(candidat):
         return False
 
 
+def _est_tranche_python(m):
+    """« x[::2] », « x[::-1] », « a[1::3] » ont la forme d'une IPv6 : vrai si le candidat est dans les
+    crochets d'indexation d'une expression (nom, appel, chaîne), sans guillemet entre les deux."""
+    if not re.fullmatch(r"[0-9a-f]{0,4}::[0-9a-f]{0,4}", m.group(0), re.I):
+        return False
+    texte = m.string
+    debut_ligne = texte.rfind("\n", 0, m.start()) + 1
+    profondeur = 0
+    for i in range(m.start() - 1, debut_ligne - 1, -1):
+        c = texte[i]
+        if c == "]":
+            profondeur += 1
+        elif c == "[":
+            if profondeur:
+                profondeur -= 1
+                continue
+            avant = texte[i - 1] if i > debut_ligne else ""
+            if avant and avant in "\"'":  # "abc"[::-1] oui (guillemet fermant), "[::1]" non
+                return texte.count(avant, debut_ligne, i) % 2 == 0
+            return avant.isalnum() or (avant != "" and avant in "_)]}")
+        elif c in "\"'" and not profondeur:
+            return False
+    return False
+
+
+def _ipv6_valide(m):
+    return _ip_valide(m.group(0)) and not _est_tranche_python(m)
+
+
 def _telephone_international_valide(candidat):
     return 8 <= sum(c.isdigit() for c in candidat) <= 15
 
@@ -278,7 +309,7 @@ MOTIFS_PII = [
     ("telephone", re.compile(r"(?<![\w+])\+(?!33)\d{1,3}(?:[ .\-]?\(?\d{1,4}\)?){2,5}(?![\d])"),
      _telephone_international_valide),
     ("ip", re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.]*\d)"), _ip_valide),
-    ("ip", re.compile(r"(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:])", re.I), _ip_valide),
+    ("ip", re.compile(r"(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:])", re.I), _ipv6_valide),
 ]
 JETONS_PII = {"email": "[EMAIL]", "iban": "[IBAN]", "nir": "[NIR]", "telephone": "[TEL]", "ip": "[IP]"}
 
@@ -294,6 +325,10 @@ def masquer_pii(texte):
                 sortie = _iban(m)
                 if sortie is None:
                     return m.group(0)
+            elif validation is _ipv6_valide:  # regarde aussi le contexte, pas le seul candidat
+                if not _ipv6_valide(m):
+                    return m.group(0)
+                sortie = JETONS_PII[type_pii]
             elif validation is not None and not validation(m.group(0)):
                 return m.group(0)
             else:
@@ -302,6 +337,29 @@ def masquer_pii(texte):
             return sortie
         texte = motif.sub(remplacer, texte)
     return texte, compteur
+
+
+# --------------------------------------------------------------------------- secrets
+
+_DEBUT = r"(?<![A-Za-z0-9])"
+MOTIFS_SECRETS = [
+    ("cle_api", re.compile(_DEBUT + r"sk-[A-Za-z0-9_-]{12,}")),
+    ("jeton_github", re.compile(_DEBUT + r"(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,})")),
+    ("jeton_slack", re.compile(_DEBUT + r"xox[abeoprs]-[A-Za-z0-9-]{10,}")),
+    ("cle_aws", re.compile(_DEBUT + r"AKIA[0-9A-Z]{16}(?![0-9A-Z])")),
+    ("jeton_bearer", re.compile(_DEBUT + r"(?i:bearer)[ \t]+[A-Za-z0-9._~+/=-]{16,}")),
+    ("cle_privee", re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")),
+]
+
+
+def detecter_secrets(texte):
+    """{type: nombre} des secrets reconnus ; dictionnaire vide si rien."""
+    trouves = {}
+    for type_secret, motif in MOTIFS_SECRETS:
+        n = len(motif.findall(texte or ""))
+        if n:
+            trouves[type_secret] = n
+    return trouves
 
 
 def additionner(*compteurs):

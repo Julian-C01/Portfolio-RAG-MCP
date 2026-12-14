@@ -26,6 +26,9 @@ RUN python -c "import embeddings, reranker; embeddings.telecharger(); reranker.t
 # Le code appartient à root : l'utilisateur d'exécution ne peut pas le modifier.
 COPY extracteur_documents.py indexeur.py recherche_hybride.py cache_semantique.py observabilite.py \
      securite.py contrats.py agent_self_rag.py graphe_connaissances.py lexique_graphe.json serveur_mcp.py api_http.py ./
+# v1.10 : passerelle local-first. Ni poids ni binaire llama-server dans l'image ; l'import vérifie les modules au build.
+COPY compresseur_ast.py routeur_finops.py passerelle_locale.py filet_securite_pytest.py ./
+RUN python -c "import compresseur_ast, routeur_finops, passerelle_locale, filet_securite_pytest"
 COPY data_demo/ ./data/
 # Seuls dossiers inscriptibles (volumes) : index + cache, traces.
 RUN mkdir -p /app/chroma_db /app/logs && chown rag:rag /app/chroma_db /app/logs

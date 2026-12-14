@@ -16,5 +16,9 @@
   "graphe": {
     "recall5_test_min": 93.0,
     "refus_legitimes_max": 0
+  },
+  "finops": {
+    "secrets_envoyes_max": 0,
+    "reduction_tokens_min_pct": 50.0
   }
 }

@@ -28,6 +28,7 @@ Chaque version ajoute une étape du projet. Les chiffres ne se comparent qu'à *
 | **v1.7** CI/CD IA et production durcie | GitHub Actions (tests, planchers d'évaluation, fumée de la pile), dépendances et modèles verrouillés par empreinte, Caddy HTTPS devant une API sans port publié ni accès sortant ; moteur inchangé | 22 | 86,4 % | 100 % | 0,932 | inchangée |
 | **v1.8** distillation, LoRA et reranking adaptatif | Jeu de test neuf de 63 questions ; élève et LoRA non adoptés ; profil accéléré facultatif (P50 891 → 121 ms, mais Hit@1 68,3 → 66,7 % sur le jeu neuf), désactivé par défaut ; reranker local vérifié par SHA-256 ([détails](entrainement/RESULTATS_DISTILLATION.md)) | 22 | 86,4 % | 100 % | 0,932 | inchangée par défaut |
 | **v1.9** mémoire temporelle et contradictions | Arêtes datées (`valide_depuis`, `valide_jusqua`, `ACTIF` / `REMPLACE` / `CONTESTE`) ; remplacements annoncés, conflits silencieux, sources périmées ; `date_reference` (voyage dans le temps) ; validation humaine LangGraph sur contradiction | 22 (+ 21 questions temporelles, jeux séparés) | 86,4 % | 100 % | 0,932 | inchangée |
+| **v1.10** routeur souverain local-first et compresseur de contexte AST | Passerelle locale vers `llama-server`, squelettes AST du code, pare-feu contre l'envoi de secrets, cloud désactivé par défaut, filet pytest sur le code généré ([détails](#v110--routeur-souverain-local-first-et-compresseur-de-contexte-ast)) | non rejoué | non rejoué | non rejoué | non rejoué | non rejoué |
 
 Ce que v1.3 change, et ce qu'elle ne change pas :
 - **Recherche inchangée** : les scores de la v1.3 sont ceux de la v1.2. Le cache et l'abstention ne touchent pas au classement.
@@ -666,6 +667,80 @@ une phrase ambiguë, valeurs des tableaux non suivies, jeu de test écrit par l'
 
 ---
 
+## v1.10 : routeur souverain local-first et compresseur de contexte AST
+
+Une passerelle locale pour l'assistance au code : la requête reste sur le poste, et le code joint est réduit avant d'arriver au modèle. Elle s'ajoute au RAG documentaire sans le remplacer. Plan : [PLAN_v1.10.md](PLAN_v1.10.md).
+
+```mermaid
+flowchart LR
+    CL[Client HTTP] --> P[passerelle_locale.py<br/>127.0.0.1:8765]
+    P --> R[routeur_finops.py<br/>cache, local d'abord, budget]
+    PY[Appel Python<br/>avec fichiers] --> R
+    R --> C[compresseur_ast.py<br/>squelettes AST]
+    R --> L[llama-server Vulkan<br/>Qwen2.5-Coder-7B]
+    R -.-> PF[Pare-feu<br/>securite.detecter_secrets]
+    PF -.-> CD[Cloud : désactivé par défaut,<br/>aucun fournisseur branché]
+    L --> F[filet_securite_pytest.py<br/>appel Python seulement]
+```
+
+### Les quatre briques
+
+| Fichier | Rôle |
+|---|---|
+| `compresseur_ast.py` | Réduit le code Python à des squelettes (AST) ; les symboles cibles gardent leur corps. |
+| `routeur_finops.py` | Choisit le chemin de la requête, local d'abord, sous un budget (`FINOPS_BUDGET_LOCAL`). |
+| `passerelle_locale.py` | Passerelle HTTP locale devant `llama-server`. |
+| `filet_securite_pytest.py` | Vérifie le code généré en l'exécutant sous pytest. |
+
+### Pare-feu, cache et filet
+
+- **Pare-feu** : `securite.detecter_secrets` cherche les secrets avant tout envoi hors du poste ; le seuil `finops.secrets_envoyes_max` de `seuils_ci.json` vaut 0. Une détection par motifs n'est pas une garantie.
+- **Cloud** : désactivé par défaut, et aucun fournisseur n'est branché.
+- **Cache** : SQLite dédié (`logs/cache_finops.sqlite`), clé exacte sur l'empreinte du modèle, la question et le contexte. Aucune réponse vide, non vérifiée ou contenant un secret ou une donnée personnelle n'y entre.
+- **Limite de la passerelle HTTP** : elle reçoit des messages, sans fichiers. La compression et le filet pytest ne s'appliquent qu'à l'appel Python `routeur_finops.executer`.
+- **llama-server** : lancé avec une clé aléatoire (ou `LLAMA_API_KEY`), car il autorise toutes les origines web.
+- **Filet** : **il exécute du code généré, ce n'est pas un bac à sable.** Le code s'exécute avec les droits de l'utilisateur : ne l'utiliser que dans un environnement dont la perte ou la fuite est acceptable (conteneur ou machine jetable).
+
+### Installation locale
+
+Ni le moteur ni le modèle ne sont dans le dépôt ou dans l'image (`modeles_locaux/` et `*.gguf` sont ignorés). Placer dans `modeles_locaux/` :
+
+1. le binaire officiel `llama-server` de llama.cpp, version **Vulkan** ;
+2. le modèle `Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf` ;
+3. le manifeste `modeles_locaux/manifeste_sha256.json` (empreintes SHA-256 de ces fichiers).
+
+```bash
+python passerelle_locale.py --verifier-seulement   # contrôle l'installation sans servir
+python passerelle_locale.py                        # sert sur 127.0.0.1:8765
+```
+
+Options : `--port`, `--port-moteur`, `--contexte`, `--verifier-seulement`. Variables d'environnement : `PASSERELLE_JETON`, `FINOPS_BUDGET_LOCAL`.
+
+| Route | Rôle |
+|---|---|
+| `GET /sante` | État de la passerelle |
+| `GET /v1/finops` | Bilan FinOps |
+| `POST /v1/chat/completions` | Complétion de conversation |
+
+### Mesures
+
+```bash
+python tests/test_finops.py                                              # pytest requis pour les tests du filet
+python compresseur_ast.py --benchmark-compression --json compression.json
+```
+
+La CI lance les deux et échoue si la réduction totale de tokens est sous `finops.reduction_tokens_min_pct` (50 %).
+
+**Portée de cette mesure :** elle porte sur la compression en squelettes **sans symboles cibles** (meilleur cas), avec une estimation des tokens par `len/4` par défaut. Une requête qui cible des symboles conserve leur corps et réduit moins.
+
+| Indicateur | Résultat |
+|---|---|
+| Réduction totale de tokens (squelettes sans cibles) | 84,4 % (tokenizer du modèle, 37 fichiers, 141 543 → 22 135 jetons) ; 82,9 % sans les fichiers de tests |
+| Latence et débit du modèle local | environ 63 jetons/s en génération (RX 6700 XT, un essai) ; démarrage 8,8 s |
+| Qualité des réponses du modèle local | non évaluée (un seul essai de correction réussi) |
+
+---
+
 ## Démarrage rapide (3 commandes)
 
 Prérequis : Docker Desktop (ou Docker Engine + Compose v2).
@@ -750,5 +825,6 @@ python recherche_hybride.py "plafond hôtel à Paris" 3 hybride --sans-reranker
 - **Local GraphRAG (step 17):** opt-in `"graphe": true`. A deterministic knowledge graph (networkx, closed lexicon, no LLM) is built at indexing time; up to 2 bridge documents reached within 2 relations are added after the top 3, which never move. On 12 held-out multi-document questions, all expected sources in the top 5 went from 4/12 to 11/12 (recall@5 67.7 % → 96.8 %) for ~1.3 ms (P50); identical top 5 on the 22 base questions. Corpus, lexicon and questions share one author: indicative, not a general claim.
 - **Deployment:** `docker compose up --build` indexes the documents, then serves the API on localhost. Embedding and reranker models baked into the image, runs offline, non-root, read-only document mount.
 - **CI and hardened production (step 18):** GitHub Actions runs the tests and fails the build when retrieval, multi-part recall, PII or abstention metrics drop below `seuils_ci.json`; dependencies and ONNX models are hash-locked. `docker-compose.prod.yml` puts Caddy (HTTPS, security headers, route allow-list) in front of an API with no published port and no outbound network, in read-only, capability-free containers. Validated locally, not yet on a VPS.
+- **Sovereign local-first router (v1.10):** a local gateway (`127.0.0.1:8765`, OpenAI-style `POST /v1/chat/completions`) in front of `llama-server` (Vulkan, Qwen2.5-Coder-7B), AST code skeletons to shrink context, a secret-detection firewall, cloud disabled by default with no provider wired in, and a pytest safety net that executes generated code (not a sandbox). Measured: 84.4% token reduction on this repo's Python files (skeletons without target symbols, best case); local model quality not evaluated.
 
 *All company data in `data_demo/` is fictional and for demonstration only.*

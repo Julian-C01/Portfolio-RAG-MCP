@@ -75,6 +75,28 @@ jobs:
         run: python test_graph_temporel.py
       - name: Tests distillation et chargement du reranker
         run: python test_distillation.py
+      - name: Installation de pytest (épinglé par empreinte, pour les tests du filet de sécurité)
+        # packaging et pygments viennent déjà de requirements.lock : --no-deps évite de les redéclarer.
+        run: |
+          cat > "$RUNNER_TEMP/requirements-pytest.txt" <<'EOF'
+          pytest==9.2.0 --hash=sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588
+          pluggy==1.7.0 --hash=sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec
+          iniconfig==2.3.1 --hash=sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7
+          EOF
+          pip install --require-hashes --no-deps -r "$RUNNER_TEMP/requirements-pytest.txt"
+      - name: Tests FinOps (pare-feu, routeur, compression, filet)
+        run: python tests/test_finops.py
+      - name: Porte compression de contexte (réduction de tokens)
+        run: |
+          rapport="$RUNNER_TEMP/compression.json"
+          python compresseur_ast.py --benchmark-compression --json "$rapport"
+          python - "$rapport" <<'PY'
+          import json, sys
+          mesure = json.load(open(sys.argv[1], encoding="utf-8"))["reduction_pct"]
+          mini = json.load(open("seuils_ci.json", encoding="utf-8"))["finops"]["reduction_tokens_min_pct"]
+          print(f"Réduction totale : {mesure} % (exigé >= {mini} %)")
+          sys.exit(0 if mesure >= mini else 1)
+          PY
       - name: Évaluation du jeu de base
         run: python eval_rag.py hybride
       - name: Évaluation de l'agent
