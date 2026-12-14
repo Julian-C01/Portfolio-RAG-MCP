@@ -3,13 +3,16 @@
 - score / contraintes / gain_reel : ce qu'on maximise, ce qu'il est interdit de dégrader, et ce qui compte
   comme un vrai gain (au moins une question de plus, un refus de mieux, ou 20 % de latence en moins).
 - evaluateur_reel(jeu) : mesure un jeu de questions avec le vrai moteur (chercher(), sans cache sémantique ni
-  trace), dans une base ChromaDB temporaire : le chroma_db du projet n'est jamais lu ni écrit.
+  trace), dans une base ChromaDB temporaire : le chroma_db du projet n'est jamais lu ni écrit. Son attribut
+  .detailler donne le détail par question, sur le même calcul et la même mémoire de recherche.
 - optimiser() : étude Optuna TPE à graine fixe, la configuration de référence en premier essai.
 - juger() : jeux aveugles, jamais dans l'objectif, à appeler une seule fois après l'étude.
+- ecrire_instantane() : fige en JSON, hors dépôt, ce que l'enquêteur causal (v1.12) analysera après livraison.
 
 Import léger : chromadb, les modèles et optuna ne sont chargés qu'à l'intérieur des fonctions."""
 import atexit
 import contextlib
+import hashlib
 import json
 import os
 import shutil
@@ -20,6 +23,7 @@ import uuid
 import warnings
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -62,6 +66,7 @@ class Resultat:
     duree_s: float
     historique: list[dict] = field(default_factory=list)  # numero, parametres, score, faisable, mesures
     juges: list[dict] = field(default_factory=list)       # nom, ok, reference, candidat
+    details: dict = field(default_factory=dict)           # "reference" et "optimise" : détail par question
 
 
 # --------------------------------------------------------------------------- objectif
@@ -181,7 +186,7 @@ def evaluateur_reel(chemin_jeu):
     """Évaluateur d'un jeu (liste, ou {"questions": [...]}) sur le vrai moteur. Sans document_attendu, la
     question est hors base. Les recherches sont mémorisées par paramètres de classement, une passe
     chronométrée chacune ; après .confirmer(), la mémoire est vidée et chaque mesure en fait
-    PASSES_CONFIRMATION."""
+    PASSES_CONFIRMATION. .detailler(parametres) rend le détail par question."""
     jeu = json.loads(Path(chemin_jeu).read_text(encoding="utf-8"))
     questions = jeu["questions"] if isinstance(jeu, dict) else jeu
     memoire, chaud, passes = {}, False, 1
@@ -211,7 +216,8 @@ def evaluateur_reel(chemin_jeu):
         latences = [statistics.median(d) for d, q in zip(durees, questions) if q.get("document_attendu")]
         return trouves, statistics.median(latences) if latences else 0.0
 
-    def evaluer(parametres):
+    def mesurer(parametres):
+        """(détail par question, p50) : le chemin de calcul commun à evaluer et detailler."""
         _preparer()
         import eval_rag
         from recherche_hybride import doit_s_abstenir, score_confiance
@@ -221,21 +227,29 @@ def evaluateur_reel(chemin_jeu):
             if cle not in memoire:
                 memoire[cle] = rechercher()
             trouves, p50 = memoire[cle]
-            rangs, refusees, faux_refus, hors = [], 0, 0, 0
-            for q, (resultats, similarite) in zip(questions, trouves):
-                refus = doit_s_abstenir(resultats, score_confiance(resultats), similarite)
-                if q.get("document_attendu"):
-                    rangs.append(eval_rag.rang_document(resultats, eval_rag.norm(q["document_attendu"])))
-                    faux_refus += refus
-                else:
-                    hors += 1
-                    refusees += refus
+            details = []
+            for index, (q, (resultats, similarite)) in enumerate(zip(questions, trouves)):
+                refus = bool(doit_s_abstenir(resultats, score_confiance(resultats), similarite))
+                attendu = q.get("document_attendu")
+                rang = eval_rag.rang_document(resultats, eval_rag.norm(attendu)) if attendu else None
+                details.append({"id": str(q.get("id", index)), "index": index,
+                                "categorie": str(q.get("categorie", "")), "repondable": bool(attendu),
+                                "document_attendu": attendu or None, "rang": rang,
+                                "similarite": 0.0 if similarite is None else float(similarite),
+                                "abstention": refus, "succes": rang == 1 and not refus if attendu else refus})
+        return details, p50
+
+    def evaluer(parametres):
+        details, p50 = mesurer(parametres)
+        rangs = [x["rang"] for x in details if x["repondable"]]
+        faux_refus = sum(x["abstention"] for x in details if x["repondable"])
+        refusees = sum(x["abstention"] for x in details if not x["repondable"])
         n = len(rangs)
         d = n or 1  # valeurs non arrondies : gain_reel compare à une question près
         return Mesures(hit1=100 * sum(r == 1 for r in rangs) / d,
                        hit3=100 * sum(bool(r) and r <= 3 for r in rangs) / d,
                        mrr=sum(1 / r for r in rangs if r) / d, p50_ms=round(p50, 2),
-                       hors_base_refusees=refusees, hors_base_total=hors, faux_refus=faux_refus, n=n)
+                       hors_base_refusees=refusees, hors_base_total=len(details) - n, faux_refus=faux_refus, n=n)
 
     def confirmer():
         nonlocal passes
@@ -243,6 +257,7 @@ def evaluateur_reel(chemin_jeu):
         memoire.clear()
 
     evaluer.confirmer = confirmer
+    evaluer.detailler = lambda parametres: mesurer(parametres)[0]
     return evaluer
 
 
@@ -271,7 +286,7 @@ def _proposer(essai, reference):
 def optimiser(evaluateur, *, essais, graine=42, reference, stockage=None):
     """Étude TPE de `essais` essais (référence comprise). stockage : URL Optuna facultative.
     Un gain trouvé est remesuré (référence puis candidat, à la suite) et doit tenir : une latence
-    chanceuse ne suffit pas."""
+    chanceuse ne suffit pas. Gain confirmé et évaluateur doté de .detailler : Resultat.details est rempli."""
     import optuna
 
     if essais < 1:
@@ -321,10 +336,13 @@ def optimiser(evaluateur, *, essais, graine=42, reference, stockage=None):
             motif = f"gain non confirmé à la remesure ({motif})"
     if not gain:
         parametres, m = reference, ref
+    detailler, details = getattr(evaluateur, "detailler", None), {}
+    if gain and detailler:  # recherches déjà en mémoire depuis la confirmation
+        details = {"reference": detailler(dict(reference)), "optimise": detailler(dict(parametres))}
     return Resultat(parametres_reference=reference, mesures_reference=ref, score_reference=score(ref, ref),
                     meilleurs_parametres=dict(parametres), meilleures_mesures=m, score_meilleur=score(m, ref),
                     essais=len(historique), essais_faisables=len(faisables), gain_reel=gain, motif=motif,
-                    duree_s=round(time.perf_counter() - debut, 1), historique=historique)
+                    duree_s=round(time.perf_counter() - debut, 1), historique=historique, details=details)
 
 
 def juger(reference, candidat, jeux):
@@ -337,3 +355,32 @@ def juger(reference, candidat, jeux):
               and b.faux_refus <= a.faux_refus)
         verdicts.append({"nom": Path(jeu).name, "ok": ok, "reference": asdict(a), "candidat": asdict(b)})
     return verdicts
+
+
+# --------------------------------------------------------------------------- instantané pour l'enquête
+
+def ecrire_instantane(resultat, chemin_jeu, *, variables=(), contexte=None, chemin=None) -> Path:
+    """Écrit l'instantané JSON d'un gain (défaut : fichier temporaire rag_enquete_*.json) et rend son chemin.
+    ValueError sans détail par question."""
+    if not resultat.details:
+        raise ValueError("instantané impossible : aucun détail par question")
+    jeu = Path(chemin_jeu)
+    texte = json.dumps({
+        "version_instantane": 1,
+        "date": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "jeu": {"nom": jeu.name, "chemin": str(jeu.resolve()),
+                "sha256": hashlib.sha256(jeu.read_bytes()).hexdigest()},
+        "parametres_reference": resultat.parametres_reference,
+        "parametres_optimises": resultat.meilleurs_parametres,
+        "questions": resultat.details,
+        "essais": [{cle: h[cle] for cle in ("numero", "parametres", "score", "faisable")}
+                   for h in resultat.historique],
+        "environnement": {nom: os.environ[nom] for nom in variables if nom in os.environ},
+        "contexte": contexte or {},
+    }, ensure_ascii=False, indent=2)
+    if chemin is None:
+        descripteur, chemin = tempfile.mkstemp(prefix="rag_enquete_", suffix=".json")
+        os.close(descripteur)
+    chemin = Path(chemin)
+    chemin.write_text(texte, encoding="utf-8")
+    return chemin

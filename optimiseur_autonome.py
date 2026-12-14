@@ -4,6 +4,8 @@
 2. Si le gain est réel, juges aveugles (eval_dataset.json, jeu_test_reranker.json), jamais vus par l'étude.
 3. Livraison isolée (optim_livraison.py) : worktree, branche auto-opt/<horodatage>, portes, commit local
    de parametres_rag.json seul, rapport Markdown. Ni main ni le répertoire de travail ne sont modifiés.
+4. Branche livrée : enquête causale (enqueteur_causal.py, v1.12) dans un processus détaché, jamais attendu ;
+   son échec de lancement ne change pas le code de sortie. Journal dans logs/enqueteur-*.log.
 
 Usage (dans .venv-optim, voir requirements-optim.txt) : python optimiseur_autonome.py [--essais 30]
 Code de sortie : 0 = branche livrée ou aucun gain ; 1 = gain trouvé mais non livré ; 2 = erreur."""
@@ -11,6 +13,7 @@ import argparse
 import os
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import optim_livraison
@@ -54,8 +57,29 @@ def lire_arguments(argv=None):
     return args
 
 
-def main(argv=None, *, evaluateur=None, optimiser=None, juger=None, livrer=None):
-    """Les quatre dépendances sont injectables pour les tests."""
+def lancer_enqueteur(chemin_instantane, *, dossier_rapports=None):
+    """Lance enqueteur_causal.py sur l'instantané, détaché : ni attente ni tube, sorties dans logs/."""
+    commande = [sys.executable, str(RACINE / "enqueteur_causal.py"), str(chemin_instantane)]
+    if dossier_rapports is not None:  # absolu : le processus fils démarre dans RACINE
+        commande += ["--dossier-rapports", str(Path(dossier_rapports).absolute())]
+    journaux = RACINE / "logs"
+    journaux.mkdir(exist_ok=True)
+    journal = journaux / f"enqueteur-{datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}.log"
+    with journal.open("ab") as sortie:
+        options = {"cwd": RACINE, "stdin": subprocess.DEVNULL, "stdout": sortie, "stderr": sortie,
+                   "env": {**os.environ, "PYTHONUTF8": "1"}, "close_fds": True}
+        if os.name != "nt":
+            return subprocess.Popen(commande, start_new_session=True, **options)
+        drapeaux = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+        try:
+            return subprocess.Popen(commande, creationflags=drapeaux | subprocess.CREATE_BREAKAWAY_FROM_JOB,
+                                    **options)
+        except OSError:  # le job parent interdit d'en sortir
+            return subprocess.Popen(commande, creationflags=drapeaux, **options)
+
+
+def main(argv=None, *, evaluateur=None, optimiser=None, juger=None, livrer=None, enqueteur=None):
+    """Les cinq dépendances sont injectables pour les tests."""
     args = lire_arguments(argv)
     optimiser = optimiser or optim_objectif.optimiser
     juger = juger or optim_objectif.juger
@@ -87,6 +111,17 @@ def main(argv=None, *, evaluateur=None, optimiser=None, juger=None, livrer=None)
         return 2
     print(f"{'Branche ' + livraison.branche if livraison.livree else 'Aucune branche'} : {livraison.motif}")
     print(f"Rapport : {livraison.rapport}")
+    if livraison.livree:
+        try:
+            instantane = optim_objectif.ecrire_instantane(
+                resultat, args.jeu, variables=VARIABLES_PRIORITAIRES,
+                contexte={"branche": livraison.branche, "commit": livraison.commit,
+                          "rapport": str(livraison.rapport), "graine": args.graine})
+            (enqueteur or lancer_enqueteur)(instantane, dossier_rapports=args.dossier_rapports)
+            print("Enquête causale lancée en arrière-plan.", flush=True)
+        except Exception as erreur:  # noqa: BLE001 : la branche est livrée, l'enquête reste facultative
+            print(f"ATTENTION : enquête causale non lancée ({type(erreur).__name__} : {erreur}).",
+                  file=sys.stderr, flush=True)
     return 1 if resultat.gain_reel and not livraison.livree else 0
 
 
