@@ -20,6 +20,7 @@ from contrats import (
     ReponseRAG,
     securiser_resultats,
 )
+from mycelium import ReseauMycelium
 from outils.bouclier_tokens import compresser_texte, estimer_jetons
 
 REQUETE = "requete.recue"
@@ -177,13 +178,18 @@ def _reponse(correlation, question, passages, motif, *, bloque=False, alertes=()
 class CoordinateurDecentralise:
     """Publie la question et attend la réponse portant le même id_correlation."""
 
-    def __init__(self, retriever=None, bus: BusEvenements | None = None, max_sauts: int = SAUTS_DEFAUT):
+    def __init__(self, retriever=None, bus: BusEvenements | None = None, max_sauts: int = SAUTS_DEFAUT,
+                 mycelium=None):
+        """mycelium : réseau de télémétrie ; None = en mémoire, False = désactivé."""
         self.bus = bus or BusEvenements()
         self.max_sauts = max_sauts
         self._attentes: dict[str, tuple[threading.Event, list]] = {}
         self._verrou = threading.Lock()
         self.agents = (AgentRecherche(self.bus, retriever), AgentVerification(self.bus), AgentSynthese(self.bus))
         self.bus.abonner(REPONSE, self._recevoir)
+        self.mycelium = ReseauMycelium(False) if mycelium is None else mycelium or None
+        if self.mycelium is not None:
+            self.mycelium.connecter_bus(self.bus)
 
     def _recevoir(self, message: MessageAgent) -> None:
         with self._verrou:
@@ -211,8 +217,11 @@ class CoordinateurDecentralise:
                 fini.set()  # chaîne interrompue (anti-boucle) : inutile d'attendre le délai
 
         # Fil séparé : un retriever bloqué ne doit pas faire dépasser timeout_s à l'appelant.
-        threading.Thread(target=publier, daemon=True).start()
+        fil = threading.Thread(target=publier, daemon=True)
+        fil.start()
         termine = fini.wait(timeout_s)
+        if recu and self.mycelium is not None:
+            fil.join(0.05)  # laisse le capteur, abonné parallèle, finir sa mesure
         with self._verrou:
             del self._attentes[correlation]
         duree = round((time.perf_counter() - debut) * 1000, 2)

@@ -1,11 +1,11 @@
-"""Ligne de commande du produit : « sante » et « demander "<question>" [--json] »."""
+"""Ligne de commande du produit : « sante », « demander "<question>" [--json] » et « mycelium [--json] »."""
 import argparse
 import importlib.util
 import json
 import sys
 
-VERSION = "1.16"
-MODULES = ("bus_agents", "agents_decentralises", "recherche_hybride", "securite", "contrats")
+VERSION = "1.17"
+MODULES = ("bus_agents", "agents_decentralises", "recherche_hybride", "securite", "contrats", "mycelium")
 
 
 def sante() -> dict:
@@ -25,9 +25,18 @@ def sante() -> dict:
 def demander(question: str, timeout_s: float, coordinateur=None) -> dict:
     if coordinateur is None:
         from agents_decentralises import CoordinateurDecentralise
+        from mycelium import ReseauMycelium
 
-        coordinateur = CoordinateurDecentralise()
+        coordinateur = CoordinateurDecentralise(mycelium=ReseauMycelium())
     return coordinateur.executer(question, timeout_s)
+
+
+def etat_mycelium() -> dict:
+    from mycelium import ReseauMycelium
+
+    reseau = ReseauMycelium()
+    organes = reseau.diagnostiquer()
+    return {"organes": [d.model_dump() for d in organes], "plan": reseau.planifier(organes).model_dump()}
 
 
 def main(arguments: list[str] | None = None, *, coordinateur=None) -> int:
@@ -39,6 +48,8 @@ def main(arguments: list[str] | None = None, *, coordinateur=None) -> int:
     question.add_argument("--json", action="store_true", help="sortie JSON complète")
     # Le premier appel charge les modèles ONNX : le délai est plus large que celui de l'API Python.
     question.add_argument("--timeout", type=float, default=60.0, help="secondes (défaut : 60)")
+    reseau = commandes.add_parser("mycelium", help="santé des organes et plan de nourrissage")
+    reseau.add_argument("--json", action="store_true", help="sortie JSON complète")
     args = analyseur.parse_args(arguments)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -47,6 +58,16 @@ def main(arguments: list[str] | None = None, *, coordinateur=None) -> int:
         etat = sante()
         print(json.dumps(etat, ensure_ascii=False))
         return 0 if etat["statut"] == "ok" else 1
+    if args.commande == "mycelium":
+        etat = etat_mycelium()
+        if args.json:
+            print(json.dumps(etat, ensure_ascii=False, indent=2))
+            return 0
+        for organe in etat["organes"]:
+            part = etat["plan"]["budget_alloue"][organe["organe"]]
+            print(f"{organe['organe']:<13}{organe['sante']:<10}score {organe['score_sante']:.2f}  "
+                  f"budget {part:.0%}  {organe['recommandation_action']}")
+        return 0
     try:
         resultat = demander(args.question, args.timeout, coordinateur)
     except ValueError as erreur:

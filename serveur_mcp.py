@@ -88,6 +88,16 @@ def lister_documents() -> str:
 
 
 _essaim = None
+_mycelium = None
+
+
+def _reseau_mycelium():
+    global _mycelium
+    from mycelium import ReseauMycelium
+
+    if _mycelium is None:
+        _mycelium = ReseauMycelium()
+    return _mycelium
 
 
 @serveur.tool()
@@ -99,13 +109,22 @@ def interroger_essaim_decentralise(question: str) -> dict:
     from agents_decentralises import CoordinateurDecentralise
 
     if _essaim is None:
-        _essaim = CoordinateurDecentralise()
+        _essaim = CoordinateurDecentralise(mycelium=_reseau_mycelium())
     try:
         return _essaim.executer(question, timeout_s=60.0)  # premier appel : chargement des modèles
     except ValueError:
         raise ToolError("Requête invalide. Question de 1 à 2 000 caractères attendue.") from None
     except Exception as erreur:
         raise ToolError(f"Essaim indisponible ({_erreur_masquee(erreur)}).") from erreur
+
+
+@serveur.tool()
+def inspecter_sante_mycelium() -> dict:
+    """Santé des organes de l'essaim et plan de nourrissage sélectif (budget d'attention, somme 1).
+    Agrégats seulement : ni question, ni passage, ni contexte. Avis : aucun réglage n'est modifié."""
+    reseau = _reseau_mycelium()
+    organes = reseau.diagnostiquer()
+    return {"organes": [d.model_dump() for d in organes], "plan": reseau.planifier(organes).model_dump()}
 
 
 @serveur.tool()
