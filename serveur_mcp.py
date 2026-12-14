@@ -153,6 +153,19 @@ def executer_ronde_sentinelle() -> dict:
 
 
 @serveur.tool()
+def executer_cellule_rd_finops() -> dict:
+    """Cycle R&D FinOps sur les traces récentes : optimisations validées ou rejetées par la garde
+    anti-hallucination, sur des échantillons de référence. Aucune donnée personnelle renvoyée,
+    aucun réglage ni fichier modifié."""
+    from cellule_rd_finops import cycle_quotidien
+
+    try:
+        return cycle_quotidien()
+    except Exception as erreur:
+        raise ToolError(f"Cellule R&D indisponible ({_erreur_masquee(erreur)}).") from erreur
+
+
+@serveur.tool()
 def inspecter_sante_mycelium() -> dict:
     """Santé des organes de l'essaim et plan de nourrissage sélectif (budget d'attention, somme 1).
     Agrégats seulement : ni question, ni passage, ni contexte. Avis : aucun réglage n'est modifié."""

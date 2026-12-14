@@ -1,14 +1,15 @@
 """Ligne de commande du produit : « sante », « demander "<question>" [--json] »,
 « ruche "<question>" [--effort auto] [--json] »,
-« sentinelle [--json] » et « mycelium [--json] »."""
+« sentinelle [--json] », « mycelium [--json] » et « finops-rd [--json] [--sortie DOSSIER] »."""
 import argparse
 import importlib.util
 import json
 import sys
 
-VERSION = "1.19"
+VERSION = "1.20"
 MODULES = ("bus_agents", "agents_decentralises", "recherche_hybride", "securite", "contrats", "mycelium",
-           "ruche_hybride", "sentinelle_jardin")
+           "ruche_hybride", "sentinelle_jardin",
+           "cellule_rd_finops")
 
 
 def sante() -> dict:
@@ -76,6 +77,9 @@ def main(arguments: list[str] | None = None, *, coordinateur=None, chef=None, ga
     sentinelle.add_argument("--json", action="store_true", help="sortie JSON complète")
     reseau = commandes.add_parser("mycelium", help="santé des organes et plan de nourrissage")
     reseau.add_argument("--json", action="store_true", help="sortie JSON complète")
+    finops = commandes.add_parser("finops-rd", help="cycle R&D FinOps (chasse aux tokens)")
+    finops.add_argument("--json", action="store_true", help="sortie JSON complète")
+    finops.add_argument("--sortie", help="dossier où écrire le compte rendu Markdown")
     args = analyseur.parse_args(arguments)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -93,6 +97,17 @@ def main(arguments: list[str] | None = None, *, coordinateur=None, chef=None, ga
             for a in rapport["alertes"]:
                 print(f"[{a['severite']}] {a['categorie']} : {a['message']} -> {a['remediation']}")
         return 2 if rapport["statut_global"] == "alerte" else 0
+    if args.commande == "finops-rd":
+        from cellule_rd_finops import cycle_quotidien
+
+        rapport = cycle_quotidien(args.sortie)
+        if args.json:
+            print(json.dumps(rapport, ensure_ascii=False, indent=2))
+            return 0
+        print(f"{rapport['traces_analysees']} traces, {len(rapport['validees'])} proposition(s) validée(s), "
+              f"{len(rapport['rejetees'])} rejetée(s), meilleur gain "
+              f"{rapport['economie_potentielle_totale_pct']} % (sur échantillons)")
+        return 0
     if args.commande == "mycelium":
         etat = etat_mycelium()
         if args.json:
