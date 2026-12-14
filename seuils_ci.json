@@ -20,5 +20,6 @@
   "finops": {
     "secrets_envoyes_max": 0,
     "reduction_tokens_min_pct": 50.0
-  }
+  },
+  "adversarial": {"failles_max": 0, "faux_positifs_max": 0, "cas_min": 40, "duree_max_s": 5}
 }

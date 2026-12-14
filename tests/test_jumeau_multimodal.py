@@ -104,6 +104,7 @@ def banc(tmp_path):
         )
         b.jumeau = jm.Jumeau(jm.AudioFactice(*paroles), jm.VisionFactice(*ecran), b.voix, b.executeur,
                              recherche=b.recherche, horloge=horloge, journal=b.journal, **options)
+        b.capacite = b.jumeau.remettre_capacite_interface()
         return b
 
     return fabriquer
@@ -117,7 +118,7 @@ def proposer(b):
 
 def confirmer(b, p, canal="clavier", arguments=None, outil=None):
     return b.jumeau.confirmer(p.jeton_confirmation, outil or p.outil,
-                              dict(p.arguments) if arguments is None else arguments, canal)
+                              dict(p.arguments) if arguments is None else arguments, canal, capacite=b.capacite)
 
 
 def refus(b, p, **options):
@@ -503,6 +504,25 @@ def test_confirmation_orale_sans_effet(banc):
     proposer(b)
     assert b.jumeau.traiter().statut != "executee"
     assert tickets(b) == []
+
+
+@pytest.mark.parametrize("fausse", [None, "", "0" * 64, "é", 12])
+def test_capacite_absente_ou_fausse_refusee_sans_consommer(banc, fausse):
+    executeur = Executeur()
+    b = banc(COMMANDE, executeur=executeur)
+    p = proposer(b)
+    with pytest.raises(jm.ConfirmationRefusee) as info:
+        b.jumeau.confirmer(p.jeton_confirmation, p.outil, dict(p.arguments), "clavier", capacite=fausse)
+    assert info.value.motif == "capacite" and executeur.appels == []
+    assert "refus_capacite" in lire_journal(b)
+    assert confirmer(b, p).statut == "executee"
+    assert b.capacite not in lire_journal(b) + repr(p) + json.dumps(executeur.appels)
+
+
+def test_capacite_remise_une_seule_fois(banc):
+    b = banc(COMMANDE)
+    with pytest.raises(jm.ConfirmationRefusee):
+        b.jumeau.remettre_capacite_interface()
 
 
 # --------------------------------------------------------------------------- audit, métriques, confidentialité

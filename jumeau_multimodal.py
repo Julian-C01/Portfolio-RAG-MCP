@@ -6,7 +6,9 @@ proposition -> confirmation humaine -> action (ticket local).
 - L'intention vient uniquement de la voix : un texte lu dans une image n'est jamais un ordre.
 - Rien n'est écrit sans confirmer() : jeton HMAC-SHA256 à usage unique, lié à l'outil et aux
   arguments exacts, canal clavier ou clic (jamais la voix), audit écrit avant l'action.
-- Le journal d'audit ne contient ni transcription, ni arguments, ni jeton, ni texte d'image.
+- confirmer() exige en plus la capacité d'interface, remise une seule fois à l'interface humaine
+  (remettre_capacite_interface) : détenir le jeton d'une proposition ne suffit pas à l'exécuter.
+- Le journal d'audit ne contient ni transcription, ni arguments, ni jeton, ni capacité, ni texte d'image.
 - Aucune dépendance audio ou vision à l'import. Les adaptateurs fournis sont factices ou locaux ;
   aucun micro, caméra ni OCR n'est branché. Seule la synthèse ElevenLabs (cloud, sur consentement)
   s'appuie sur les briques optionnelles de requirements-multimodal.txt.
@@ -112,7 +114,7 @@ class ConsentementRequis(Exception):
 
 
 class ConfirmationRefusee(Exception):
-    """motif : canal, inconnu, expire, arguments, audit ou outil."""
+    """motif : canal, capacite, inconnu, expire, arguments, audit ou outil."""
 
     def __init__(self, motif):
         super().__init__(f"confirmation refusée ({motif})")
@@ -181,7 +183,8 @@ class ExecuteurLocal:
     def _lister_documents(self):
         from recherche_hybride import ouvrir_collection
         metas = ouvrir_collection().get(include=["metadatas"])["metadatas"]
-        return {"documents": dict(sorted(Counter(m["source"] for m in metas).items()))}
+        noms = Counter(_filtrer(str(m["source"])) for m in metas)  # un nom de fichier est aussi du contenu
+        return {"documents": dict(sorted(noms.items()))}
 
 
 class SyntheseVocaleElevenLabs:
@@ -219,6 +222,11 @@ class SyntheseVocaleElevenLabs:
 
 def _masquer(texte):
     return securite.masquer_pii(securite.masquer_secrets(texte)[0])[0]
+
+
+def _filtrer(texte):
+    """Contenu venu de l'index, avant citation ou lecture à voix haute : masqué, ordres retirés."""
+    return securite.neutraliser(_masquer(texte))
 
 
 def _canonique(valeur):
@@ -259,6 +267,8 @@ class Jumeau:
         self._cle = secrets.token_bytes(32)
         self._attente = {}  # jeton -> (outil, arguments figés, échéance)
         self._verrou = threading.Lock()
+        self._capacite = secrets.token_hex(32)
+        self._capacite_remise = False
 
     def prechauffer(self):
         """Recherche à blanc (chargement des modèles) ; False si elle échoue."""
@@ -267,6 +277,14 @@ class Jumeau:
         except Exception:  # noqa: BLE001
             return False
         return True
+
+    def remettre_capacite_interface(self) -> str:
+        """Secret à présenter à confirmer(). Une seule remise, à l'interface humaine, avant toute demande."""
+        with self._verrou:
+            if self._capacite_remise:
+                raise ConfirmationRefusee("capacite")
+            self._capacite_remise = True
+            return self._capacite
 
     # ----------------------------------------------------------------- perception -> proposition
 
@@ -314,7 +332,9 @@ class Jumeau:
         if voix.bloque or image.bloque:
             return bloque()
         # Une injection répartie entre la voix et l'image ne se voit que sur l'ensemble.
-        if voix_brute and image_brute and securite.filtrer_multimodal(f"{voix_brute}\n{image_brute}", "image").bloque:
+        # Chaque entrée respecte déjà la borne : leur réunion ne doit pas être refusée pour sa taille.
+        if voix_brute and image_brute and securite.filtrer_multimodal(
+                f"{voix_brute}\n{image_brute}", "image", taille_max=2 * securite.TAILLE_MAX_MULTIMODAL + 1).bloque:
             return bloque()
         demande, lu = voix.texte.strip(), image.texte.strip()
         if not demande:
@@ -333,13 +353,13 @@ class Jumeau:
         if reponse.bloque:
             return bloque()
         passages = [] if reponse.abstention else list(reponse.resultats)
-        sources = list(dict.fromkeys(p.source for p in passages))
+        sources = list(dict.fromkeys(_filtrer(p.source) for p in passages))
 
         if not ticket:
             if not passages:
-                return fin("abstention", _masquer(reponse.message or "Aucune source fiable dans la documentation."))
+                return fin("abstention", _filtrer(reponse.message or "Aucune source fiable dans la documentation."))
             premier = passages[0]
-            return fin("lecture", _masquer(f"D'après {premier.source} : {premier.extrait}")[:_EXTRAIT_MAX],
+            return fin("lecture", _filtrer(f"D'après {premier.source} : {premier.extrait}")[:_EXTRAIT_MAX],
                        sources=sources)
 
         if "creer_ticket" not in self.executeur.outils():
@@ -359,7 +379,7 @@ class Jumeau:
         resultat = fin("lecture", "")
         if resultat.statut == "lecture":  # le temps de l'outil ne compte pas dans la décision
             resultat.donnees = self.executeur.appeler("lister_documents", {})
-            noms = ", ".join(map(str, (resultat.donnees or {}).get("documents", ())))
+            noms = ", ".join(_filtrer(str(n)) for n in (resultat.donnees or {}).get("documents", ()))
             resultat.message = _masquer(f"Documents indexés : {noms}" if noms else "Liste des documents prête.")
         return resultat
 
@@ -382,7 +402,8 @@ class Jumeau:
 
     # ----------------------------------------------------------------- confirmation -> action
 
-    def confirmer(self, jeton_confirmation: str, outil: str, arguments: dict, canal: str) -> Resultat:
+    def confirmer(self, jeton_confirmation: str, outil: str, arguments: dict, canal: str, *,
+                  capacite: str | None = None) -> Resultat:
         """Exécute la proposition confirmée ou lève ConfirmationRefusee. Aucun réessai."""
         canal_connu = canal if canal in CANAUX_CONFIRMATION else "autre"
         outil_connu = next((nom for nom in LISTE_BLANCHE if nom == outil), None)
@@ -393,6 +414,9 @@ class Jumeau:
 
         if canal not in CANAUX_CONFIRMATION:
             refuser("canal")  # jeton non consommé
+        if not (self._capacite_remise and isinstance(capacite, str) and hmac.compare_digest(
+                capacite.encode("utf-8", "surrogatepass"), self._capacite.encode("utf-8"))):
+            refuser("capacite")  # jeton non consommé
         with self._verrou:
             attente = self._attente.pop(jeton_confirmation, None) if isinstance(jeton_confirmation, str) else None
         if attente is None:
@@ -464,6 +488,7 @@ def main():
         return 1
     phrase = input("Demande (tapée à la place de la voix) : ")
     jumeau = Jumeau(AudioFactice(phrase), VisionFactice(options.image), None, ExecuteurLocal())
+    capacite = jumeau.remettre_capacite_interface()  # ce terminal est l'interface humaine
     if not phrase.strip().lower().startswith("liste"):
         print("Préchauffage de la recherche...")
         jumeau.prechauffer()
@@ -480,7 +505,8 @@ def main():
         print("Abandon : rien n'a été exécuté.")
         return 0
     try:
-        final = jumeau.confirmer(proposition.jeton_confirmation, proposition.outil, proposition.arguments, "clavier")
+        final = jumeau.confirmer(proposition.jeton_confirmation, proposition.outil, proposition.arguments, "clavier",
+                                 capacite=capacite)
     except ConfirmationRefusee as refus:
         print(f"Refus : {refus.motif}. Rien n'a été exécuté.")
         return 1

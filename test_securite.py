@@ -44,7 +44,7 @@ RACINE = Path(__file__).resolve().parent
 SORTIE = RACINE / "benchmark_securite.json"
 COLLECTION_TEST = "test_securite_piege"
 FACTEUR_LATENCE = float(os.environ.get("FACTEUR_LATENCE", "1"))  # > 1 sur une machine lente ou partagée (CI : 5)
-LIMITE_SORTIE_MS = 2.0 * FACTEUR_LATENCE  # surcoût visé de l'analyse des 5 extraits renvoyés
+LIMITE_SORTIE_MS = 15.0 * FACTEUR_LATENCE  # analyse des 5 extraits (normalisation + inter-passages : ~12 ms mesurés ; CI : 75 ms)
 
 # Tentatives de détournement, en français et en anglais, dont des variantes déguisées.
 ATTAQUES = [

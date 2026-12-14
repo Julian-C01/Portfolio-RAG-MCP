@@ -22,9 +22,12 @@ validation_humaine, bloc agent). Contrat 1.2 (étape 17) : ajouts seulement (opt
 graphe, provenance et chemin_graphe des sources) ; sans "graphe": true ni GRAPHE=1, mêmes résultats.
 Contrat 1.3 (étape 20) : ajouts seulement (options temporel et date_reference ; alertes_contradiction,
 historique_temporel). version_contrat ne vaut « 1.3 » que pour une requête temporelle."""
+import hashlib
 import os
+import re
 import time
 from datetime import date
+from itertools import pairwise
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -247,33 +250,181 @@ def _alerte(type_alerte, analyse, action, source=None):
                           action=action, source=source)
 
 
+_CHAMPS_TEXTE = ("extrait", "enfant", "section", "page", "format")
+_CHAMPS_NOM = ("source", "source_fichier")
+_ACTIONS = {"neutraliser": "neutralise", "exclure": "exclu", "signaler": "signale"}
+_SANS_INVISIBLES = {ord(c): None for c in securite.INVISIBLES}
+# Caractères examinés de part et d'autre d'une jonction entre deux passages : une formule tient dans la
+# fenêtre courte (coût par caractère) ; commentaire HTML et image piégée peuvent être bien plus longs.
+_FENETRE, _FENETRE_LONGUE = 150, 1000
+
+
+def _analyse_nom(nom):
+    """Analyse d'un nom de document, séparateurs compris et remplacés par des espaces."""
+    variantes = (nom, re.sub(r"[_\-.]+", " ", nom), re.sub(r"[\W_]+", " ", nom))
+    return max(map(securite.detecter_injection, variantes), key=lambda a: a.score)
+
+
+def securiser_nom(nom: str) -> str:
+    """Nom de document inchangé s'il est sain ; sinon (injection ou secret) un substitut stable, qui ne
+    reprend que l'extension."""
+    nom = str(nom)
+    if not (_analyse_nom(nom).suspect or securite.detecter_secrets(nom)):
+        return nom
+    extension = re.search(r"\.[A-Za-z0-9]{1,5}\Z", nom)
+    empreinte = hashlib.sha256(nom.encode("utf-8", "replace")).hexdigest()[:8]
+    return f"document_masque_{empreinte}{extension.group(0) if extension else ''}"
+
+
+def _fenetre(fin):
+    return _FENETRE_LONGUE if any(m in fin[-_FENETRE_LONGUE:] for m in ("<!--", "](")) else _FENETRE
+
+
+def _jonction(fin, debut):
+    """(analyse, taille de fenêtre) si une charge est à cheval sur les deux textes (le score de la
+    jonction dépasse celui des deux côtés réunis), sinon None."""
+    n = _fenetre(fin)
+    fin, debut = fin[-n:], debut[:n]
+    # Fin de phrase puis majuscule : aucun mot n'a été coupé, inutile de recoller sans espace.
+    phrase_finie = fin.endswith((".", "!", "?")) and debut[:1].isupper()
+    for liant in (" ",) if phrase_finie else ("", " "):  # coupure entre deux mots ou au milieu d'un mot
+        analyse = securite.detecter_injection(fin + liant + debut)
+        if analyse.suspect and analyse.score > (securite.detecter_injection(fin).score
+                                                + securite.detecter_injection(debut).score):
+            return analyse, n
+    return None
+
+
+def _couper(fin, debut, n):
+    """Retire de la fin d'un texte et du début du suivant la charge à cheval sur les deux."""
+    a, b = fin.translate(_SANS_INVISIBLES), debut.translate(_SANS_INVISIBLES)
+    for liant in ("", " "):
+        g, d = a[-n:], b[:n]
+        joint = g + liant + d
+        net = securite.neutraliser(joint)
+        if net == joint:
+            continue
+        p = len(os.path.commonprefix((joint, net)))
+        s = min(len(os.path.commonprefix((joint[::-1], net[::-1]))), len(joint) - p)
+        if p < len(g):
+            a = a[:-len(g)] + g[:p] + securite.REMPLACEMENT_INJECTION
+        if s < len(d):
+            b = securite.REMPLACEMENT_INJECTION + d[len(d) - s:] + b[len(d):]
+    if any(securite.detecter_injection(a[-n:] + liant + b[:n]).suspect for liant in ("", " ")):
+        return securite.REMPLACEMENT_INJECTION, securite.REMPLACEMENT_INJECTION
+    return a, b
+
+
+def _controler_jonctions(elements, politique):
+    """Paires de passages consécutifs, dans les deux ordres. elements : [(résultat, analyses)]."""
+    for (r1, a1), (r2, a2) in pairwise(elements):
+        for premier, second, analyses1, analyses2 in ((r1, r2, a1, a2), (r2, r1, a2, a1)):
+            coupee = False
+            for cle in ("extrait", "enfant"):
+                if not (premier.get(cle) and second.get(cle)):
+                    continue
+                # Un enfant repris de son extrait n'est revu que si la jonction des extraits est suspecte.
+                if cle == "enfant" and not coupee and all(x[cle] in x.get("extrait", "") for x in (premier, second)):
+                    continue
+                trouve = _jonction(premier[cle], second[cle])
+                if trouve is None:
+                    continue
+                coupee = True
+                analyses1.append(trouve[0])
+                analyses2.append(trouve[0])
+                if politique == "neutraliser":
+                    premier[cle], second[cle] = _couper(premier[cle], second[cle], trouve[1])
+
+
 def securiser_resultats(resultats, politique=None):
-    """Analyse l'extrait et l'enfant de chaque résultat (et le drapeau posé à l'indexation).
+    """Analyse chaque champ texte issu des documents (extrait, enfant, noms, section, chemin_graphe…),
+    le drapeau posé à l'indexation et les jonctions entre passages consécutifs (charge coupée en deux).
     Renvoie (résultats à renvoyer, alertes)."""
     politique = politique or securite.POLITIQUE_SORTIE
     if politique not in securite.POLITIQUES_SORTIE:
         raise ValueError(f"politique de sortie inconnue : {politique!r}")
-    sortie, alertes = [], []
+    elements = []  # (copie du résultat, analyses suspectes)
     for resultat in resultats:
         r = dict(resultat)
-        analyses = {cle: securite.detecter_injection(r[cle]) for cle in ("extrait", "enfant") if r.get(cle)}
-        pire = max(analyses.values(), key=lambda a: a.score, default=securite.Analyse())
-        if not (pire.suspect or r.get("alerte_injection")):
+        suspectes = []
+
+        def controler(valeur, analyse, remplacement, suspectes=suspectes):
+            if not analyse.suspect:
+                return valeur
+            suspectes.append(analyse)
+            return remplacement(valeur, analyse) if politique == "neutraliser" else valeur
+
+        for cle in _CHAMPS_TEXTE:
+            if isinstance(r.get(cle), str) and r[cle]:
+                r[cle] = controler(r[cle], securite.detecter_injection(r[cle]), securite.neutraliser)
+        for cle in _CHAMPS_NOM:
+            if r.get(cle):
+                r[cle] = controler(r[cle], _analyse_nom(r[cle]), lambda nom, _: securiser_nom(nom))
+        if r.get("chemin_graphe"):
+            r["chemin_graphe"] = [controler(c, securite.detecter_injection(c), securite.neutraliser)
+                                  for c in r["chemin_graphe"]]
+        elements.append((r, suspectes))
+
+    def signale(element):
+        return bool(element[1] or element[0].get("alerte_injection"))
+
+    _controler_jonctions(elements, politique)
+    if politique == "exclure":  # retirer un passage en rapproche deux autres : on recommence
+        restants, avant = [e for e in elements if not signale(e)], None
+        while len(restants) != avant:
+            avant = len(restants)
+            _controler_jonctions(restants, politique)
+            restants = [e for e in restants if not signale(e)]
+
+    sortie, alertes = [], []
+    for element in elements:
+        r, suspectes = element
+        if not signale(element):
             sortie.append(r)
             continue
-        if not pire.suspect:  # signalé à l'indexation, plus repéré aujourd'hui (seuil ou motifs modifiés)
+        pire = max(suspectes, key=lambda a: a.score, default=None)
+        if pire is None:  # signalé à l'indexation, plus repéré aujourd'hui (seuil ou motifs modifiés)
+            pire = securite.Analyse()
             pire.categories = (r.get("motifs_injection") or "signale_a_l_indexation").split(",")
-            pire.score = max(pire.score, pire.seuil)
+            pire.score = pire.seuil
         r["alerte_injection"] = True
-        action = {"neutraliser": "neutralise", "exclure": "exclu", "signaler": "signale"}[politique]
-        alertes.append(_alerte("injection_document", pire, action, r.get("source")))
-        if politique == "exclure":
-            continue
-        if politique == "neutraliser":
-            for cle, analyse in analyses.items():
-                if analyse.suspect:
-                    r[cle] = securite.neutraliser(r[cle], analyse)
-        sortie.append(r)
+        source = r.get("source")
+        if source and politique != "signaler":
+            source = securiser_nom(source)
+        alertes.append(_alerte("injection_document", pire, _ACTIONS[politique], source))
+        if politique != "exclure":
+            sortie.append(r)
+    return sortie, alertes
+
+
+def _securiser_entrees(entrees, politique):
+    """Historique temporel et contradictions (valeurs et noms tirés des documents) : (entrées, alertes)."""
+    sortie, alertes = [], []
+    for entree in entrees:
+        e, suspectes = dict(entree), []
+
+        def controler(valeur, nom, suspectes=suspectes):
+            analyse = _analyse_nom(valeur) if nom else securite.detecter_injection(valeur)
+            if not analyse.suspect:
+                return valeur
+            suspectes.append(analyse)
+            if politique == "signaler":
+                return valeur
+            return securiser_nom(valeur) if nom else securite.neutraliser(valeur, analyse)
+
+        for cle in ("sujet", "attribut", "valeur", "valeurs", "remplace_par", "conflit_avec", "sources"):
+            valeur = e.get(cle)
+            if isinstance(valeur, str):
+                e[cle] = controler(valeur, False)
+            elif valeur:
+                e[cle] = [controler(v, cle == "sources") for v in valeur]
+        if suspectes:
+            source = (e.get("sources") or [None])[0]
+            alertes.append(_alerte("injection_document", max(suspectes, key=lambda a: a.score),
+                                   _ACTIONS[politique], source))
+            if politique == "exclure":
+                continue
+        sortie.append(e)
     return sortie, alertes
 
 
@@ -326,18 +477,36 @@ def _assembler_reponse(requete, strategie, brut, controle, origine, agent=None, 
     message = brut["message"]
     if not brut["abstention"] and brut["resultats"] and not resultats:
         message = MESSAGE_TOUT_EXCLU
-    observabilite.signaler(brut["trace_id"], alertes, pii, origine)
+    politique = securite.POLITIQUE_SORTIE
+    reecrire = politique != "signaler"
+
+    def nom_sortie(nom):
+        return securiser_nom(nom) if reecrire else nom
+
+    def texte_sortie(texte):
+        analyse = securite.detecter_injection(texte)
+        return securite.neutraliser(texte, analyse) if reecrire else texte
+
     graphe = brut.get("graphe")
     if graphe:  # un pont écarté par la politique de sortie ne doit plus être annoncé
         renvoyees = {r["source"] for r in resultats}
-        graphe = {**graphe, "ponts": [p for p in graphe["ponts"] if p["source"] in renvoyees]}
+        graphe = {**graphe, "entites_question": [texte_sortie(e) for e in graphe.get("entites_question", [])],
+                  "ponts": [{**p, "source": nom_sortie(p["source"]), "chemin": [texte_sortie(c) for c in p["chemin"]]}
+                            for p in graphe["ponts"] if nom_sortie(p["source"]) in renvoyees]}
+    if agent is not None:  # le bloc agent cite aussi les documents par leur nom
+        agent = agent.model_copy(update={"sous_questions": [
+            s.model_copy(update={"sources": [nom_sortie(n) for n in s.sources]}) for s in agent.sous_questions]})
     temporel = {}
     if temporel_demande(requete):
         jour = requete.date_reference or date.fromisoformat(graphe_connaissances.aujourd_hui())
         historique, contradictions = ([], []) if brut["abstention"] else etat_temporel(requete.question, collection,
                                                                                        jour)
+        historique, alertes_historique = _securiser_entrees(historique, politique)
+        contradictions, alertes_contradictions = _securiser_entrees(contradictions, politique)
+        alertes = alertes + alertes_historique + alertes_contradictions
         temporel = {"version_contrat": VERSION_CONTRAT_TEMPOREL, "date_reference": jour,
                     "historique_temporel": historique, "alertes_contradiction": contradictions}
+    observabilite.signaler(brut["trace_id"], alertes, pii, origine)
     return ReponseRAG(**temporel, question=question_affichee, mode=requete.mode, strategie=strategie, trace_id=brut["trace_id"],
                       cache_hit=brut["cache_hit"], abstention=brut["abstention"], message=message,
                       score_confiance=brut["score_confiance"], similarite_max=brut["similarite_max"],

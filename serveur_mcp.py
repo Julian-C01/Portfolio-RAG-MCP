@@ -16,10 +16,14 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import ValidationError
 
 import securite
-from contrats import STRATEGIES, ReponseRAG, RequeteRecherche, repondre
+from contrats import STRATEGIES, ReponseRAG, RequeteRecherche, repondre, securiser_nom
 from recherche_hybride import MODES, ouvrir_collection
 
 serveur = MCPServer("rag-documentaire")
+
+
+def _erreur_masquee(erreur):
+    return securite.masquer_secrets(securite.masquer_pii(str(erreur))[0])[0]
 
 
 @serveur.tool()
@@ -66,7 +70,7 @@ def chercher_documents(question: str, nombre: int = 5, mode: str = "hybride",
     try:
         return repondre(requete, origine="mcp")
     except Exception as erreur:  # base absente, collection supprimée…
-        raise ToolError(f"Recherche impossible ({securite.masquer_pii(str(erreur))[0]}). "
+        raise ToolError(f"Recherche impossible ({_erreur_masquee(erreur)}). "
                         "Lancer d'abord : python indexeur.py") from erreur
 
 
@@ -76,8 +80,10 @@ def lister_documents() -> str:
     try:
         metas = ouvrir_collection().get(include=["metadatas"])["metadatas"]
     except Exception as erreur:
-        return f"Base indisponible ({erreur}). Lancer d'abord : python indexeur.py"
-    return json.dumps(dict(sorted(Counter(m["source"] for m in metas).items())), ensure_ascii=False)
+        raise ToolError(f"Base indisponible ({_erreur_masquee(erreur)}). "
+                        "Lancer d'abord : python indexeur.py") from erreur
+    comptes = Counter(m["source"] for m in metas)  # un nom de document est une donnée, pas une consigne
+    return json.dumps(dict(sorted((securiser_nom(nom), n) for nom, n in comptes.items())), ensure_ascii=False)
 
 
 if __name__ == "__main__":

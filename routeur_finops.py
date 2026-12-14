@@ -1,5 +1,6 @@
 """Routeur FinOps « local d'abord » : cache exact, puis modèle local, puis cloud seulement s'il est
-autorisé et que le pare-feu de sortie ne trouve ni secret, ni donnée personnelle, ni injection.
+autorisé et que le pare-feu de sortie ne trouve ni secret, ni donnée personnelle, ni injection
+(question, contexte, et contenu brut et nom de chaque fichier joint).
 
 Variables (lues à chaque appel) : FINOPS_BUDGET_LOCAL (6000 jetons), TRACES_FINOPS_FICHIER
 (logs/traces_finops.jsonl), CACHE_FINOPS_DB (logs/cache_finops.sqlite).
@@ -7,11 +8,13 @@ Les traces ne contiennent jamais le texte d'une question, d'un contexte ou d'une
 import hashlib
 import json
 import os
+import re
 import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
+from itertools import pairwise
 from pathlib import Path
 
 import cache_semantique
@@ -74,7 +77,9 @@ class Resultat:
 
 
 def controler_sortie_cloud(question: str, contexte: str) -> Verdict:
-    """Pare-feu de sortie. La PII de la question est masquée ; celle du contexte bloque."""
+    """Pare-feu de sortie. La PII de la question est masquée ; celle du contexte bloque, comme tout
+    secret ou toute injection. Ne voit que ce contexte : les fichiers bruts sont contrôlés par
+    decider() et executer()."""
     secrets = securite.additionner(securite.detecter_secrets(question), securite.detecter_secrets(contexte))
     question_masquee, pii_question = securite.masquer_pii(question)
     pii_contexte = securite.masquer_pii(contexte)[1]
@@ -84,35 +89,81 @@ def controler_sortie_cloud(question: str, contexte: str) -> Verdict:
     alertes += [f"pii:{t}:question_masquee" for t in pii_question]
     if injection.suspect:
         alertes.append(f"injection:{','.join(injection.categories)}")
-    autorise = not secrets and not pii_contexte and not injection.suspect
+    # Un fichier à la fois : des indices faibles de fichiers différents ne s'additionnent pas.
+    analyses = (securite.detecter_injection(partie) for partie in re.split(r"\n\n(?=### )", contexte))
+    injectees = [c for a in analyses if a.suspect for c in a.categories]
+    if injectees:
+        alertes.append(f"injection:{','.join(dict.fromkeys(injectees))}:contexte")
+    autorise = not secrets and not pii_contexte and not injection.suspect and not injectees
     return Verdict(autorise, question_masquee, tuple(alertes))
 
 
+def _alertes_fichiers(fichiers):
+    """Contenu BRUT (la compression peut masquer une charge) et nom de chaque fichier joint. Les
+    alertes désignent le fichier par son rang : ni son nom ni son texte n'entrent dans les traces."""
+    alertes = []
+    for rang, (nom, texte) in enumerate(fichiers, 1):
+        lieu = f"fichier{rang}"
+        if "\x00" in texte:  # binaire ou UTF-16 : illisible pour les détecteurs
+            alertes.append(f"illisible:{lieu}")
+        # « ignore_les_instructions.txt » : les séparateurs d'un nom valent des espaces.
+        for quoi, valeur in ((lieu, texte), (f"{lieu}:nom", nom), (f"{lieu}:nom", re.sub(r"[_\-.]+", " ", nom))):
+            alertes += [f"secret:{t}:{quoi}" for t in securite.detecter_secrets(valeur)]
+            alertes += [f"pii:{t}:{quoi}" for t in securite.masquer_pii(valeur)[1]]
+            injection = securite.detecter_injection(valeur)
+            if injection.suspect:
+                alertes.append(f"injection:{','.join(injection.categories)}:{quoi}")
+    # Charge coupée entre deux fichiers joints à la suite.
+    for rang, ((_, avant), (_, apres)) in enumerate(pairwise(fichiers), 1):
+        for fin, debut in ((avant[-1000:], apres[:1000]), (apres[-1000:], avant[:1000])):
+            seuls = securite.detecter_injection(fin).score + securite.detecter_injection(debut).score
+            for liant in ("", " "):  # coupure au milieu d'un mot ou entre deux mots
+                jointure = securite.detecter_injection(fin + liant + debut)
+                if jointure.suspect and jointure.score > seuls:
+                    alertes.append(f"injection:{','.join(jointure.categories)}:fichiers{rang}-{rang + 1}")
+    return tuple(dict.fromkeys(alertes))
+
+
+def _controler(question, contexte, fichiers):
+    """controler_sortie_cloud, plus l'inspection des fichiers joints : passage obligé vers le cloud."""
+    verdict = controler_sortie_cloud(question, contexte)
+    alertes = _alertes_fichiers(fichiers)
+    return Verdict(verdict.autorise and not alertes, verdict.question_masquee, (*verdict.alertes, *alertes))
+
+
 def _contexte(demande):
-    """Fichiers joints : .py compressés autour des cibles, le reste brut. Seul le nom figure en en-tête."""
-    parties = []
+    """(contexte, [(nom, texte brut)]). Fichiers joints : .py compressés autour des cibles, le reste
+    brut ; seul le nom figure en en-tête. Une seule lecture : le texte inspecté est celui envoyé."""
+    parties, bruts = [], []
     for chemin in map(Path, demande.fichiers):
         texte = chemin.read_text(encoding="utf-8-sig", errors="replace")
+        bruts.append((chemin.name, texte))
         if chemin.suffix.lower() == ".py":
             texte = compresser(texte, demande.cibles).texte
         parties.append(f"### {chemin.name}\n{texte}")
-    return "\n\n".join(parties)
+    return "\n\n".join(parties), bruts
 
 
 def decider(demande: Demande, *, local_disponible: bool) -> Decision:
     """Choisit la voie (hors cache) sans appeler de modèle."""
-    contexte = _contexte(demande)
+    return _decider(demande, local_disponible)[0]
+
+
+def _decider(demande, local_disponible):
+    """(décision, fichiers bruts lus pour la prendre)."""
+    contexte, fichiers = _contexte(demande)
     jetons = estimer_jetons(contexte) + estimer_jetons(demande.question)
     budget = int(os.environ.get("FINOPS_BUDGET_LOCAL") or BUDGET_LOCAL)
     if local_disponible and jetons <= budget:
-        return Decision(Voie.LOCAL, "dans le budget local", contexte, jetons, ())
+        return Decision(Voie.LOCAL, "dans le budget local", contexte, jetons, ()), fichiers
     motif = "budget local dépassé" if local_disponible else "modèle local indisponible"
-    verdict = controler_sortie_cloud(demande.question, contexte)
+    verdict = _controler(demande.question, contexte, fichiers)
+    voie = Voie.CLOUD
     if not demande.cloud_autorise:
-        return Decision(Voie.BLOQUE, f"{motif}, cloud non autorisé", contexte, jetons, verdict.alertes)
-    if not verdict.autorise:
-        return Decision(Voie.BLOQUE, f"{motif}, refusé par le pare-feu", contexte, jetons, verdict.alertes)
-    return Decision(Voie.CLOUD, motif, contexte, jetons, verdict.alertes)
+        voie, motif = Voie.BLOQUE, f"{motif}, cloud non autorisé"
+    elif not verdict.autorise:
+        voie, motif = Voie.BLOQUE, f"{motif}, refusé par le pare-feu"
+    return Decision(voie, motif, contexte, jetons, verdict.alertes), fichiers
 
 
 # --------------------------------------------------------------------------- cache
@@ -215,7 +266,7 @@ def executer(demande: Demande, *, local: Callable[[list[dict]], Reponse],
         demande_routee = replace(demande, cloud_autorise=False)
     else:
         demande_routee = demande
-    decision = decider(demande_routee, local_disponible=local_disponible)
+    decision, fichiers = _decider(demande_routee, local_disponible)
     contexte, question = decision.contexte, demande.question
     filtres = _filtres(question, contexte, historique, modele_sha256)
 
@@ -260,7 +311,7 @@ def executer(demande: Demande, *, local: Callable[[list[dict]], Reponse],
             motif_cloud = "réponse locale non vérifiée"
 
     # Ici : voie cloud directe, ou échec local à escalader si c'est permis.
-    verdict = controler_sortie_cloud(question, contexte)
+    verdict = _controler(question, contexte, fichiers)
     if demande_routee.cloud_autorise and verdict.autorise:
         try:
             reponse = cloud(_messages(verdict.question_masquee, contexte, []))
