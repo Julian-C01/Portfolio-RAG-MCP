@@ -1,11 +1,13 @@
-"""Ligne de commande du produit : « sante », « demander "<question>" [--json] » et « mycelium [--json] »."""
+"""Ligne de commande du produit : « sante », « demander "<question>" [--json] »,
+« ruche "<question>" [--effort auto] [--json] » et « mycelium [--json] »."""
 import argparse
 import importlib.util
 import json
 import sys
 
-VERSION = "1.17"
-MODULES = ("bus_agents", "agents_decentralises", "recherche_hybride", "securite", "contrats", "mycelium")
+VERSION = "1.18"
+MODULES = ("bus_agents", "agents_decentralises", "recherche_hybride", "securite", "contrats", "mycelium",
+           "ruche_hybride")
 
 
 def sante() -> dict:
@@ -31,6 +33,15 @@ def demander(question: str, timeout_s: float, coordinateur=None) -> dict:
     return coordinateur.executer(question, timeout_s)
 
 
+def ruche(question: str, effort: str, chef=None) -> dict:
+    if chef is None:
+        from mycelium import ReseauMycelium
+        from ruche_hybride import ChefRucheHybride
+
+        chef = ChefRucheHybride(mycelium=ReseauMycelium())
+    return chef.executer(question, None if effort == "auto" else effort)
+
+
 def etat_mycelium() -> dict:
     from mycelium import ReseauMycelium
 
@@ -39,7 +50,7 @@ def etat_mycelium() -> dict:
     return {"organes": [d.model_dump() for d in organes], "plan": reseau.planifier(organes).model_dump()}
 
 
-def main(arguments: list[str] | None = None, *, coordinateur=None) -> int:
+def main(arguments: list[str] | None = None, *, coordinateur=None, chef=None) -> int:
     analyseur = argparse.ArgumentParser(description="RAG documentaire à agents décentralisés.")
     commandes = analyseur.add_subparsers(dest="commande", required=True)
     commandes.add_parser("sante", help="état du produit (code 1 si dégradé)")
@@ -48,6 +59,10 @@ def main(arguments: list[str] | None = None, *, coordinateur=None) -> int:
     question.add_argument("--json", action="store_true", help="sortie JSON complète")
     # Le premier appel charge les modèles ONNX : le délai est plus large que celui de l'API Python.
     question.add_argument("--timeout", type=float, default=60.0, help="secondes (défaut : 60)")
+    hybride = commandes.add_parser("ruche", help="poser une question à la ruche à effort adaptatif")
+    hybride.add_argument("question")
+    hybride.add_argument("--effort", choices=("auto", "low", "medium", "high"), default="auto")
+    hybride.add_argument("--json", action="store_true", help="sortie JSON complète")
     reseau = commandes.add_parser("mycelium", help="santé des organes et plan de nourrissage")
     reseau.add_argument("--json", action="store_true", help="sortie JSON complète")
     args = analyseur.parse_args(arguments)
@@ -69,7 +84,10 @@ def main(arguments: list[str] | None = None, *, coordinateur=None) -> int:
                   f"budget {part:.0%}  {organe['recommandation_action']}")
         return 0
     try:
-        resultat = demander(args.question, args.timeout, coordinateur)
+        if args.commande == "ruche":
+            resultat = ruche(args.question, args.effort, chef)
+        else:
+            resultat = demander(args.question, args.timeout, coordinateur)
     except ValueError as erreur:
         print(erreur, file=sys.stderr)
         return 2
@@ -81,7 +99,10 @@ def main(arguments: list[str] | None = None, *, coordinateur=None) -> int:
         print(reponse["message"])
     for rang, passage in enumerate(reponse["resultats"], 1):
         print(f"[{rang}] {passage['source']}\n{passage['extrait']}\n")
-    print(f"({resultat['duree_ms']} ms, {resultat['tokens_economises']} jetons économisés)")
+    if args.commande == "ruche":
+        print(f"({resultat['duree_ms']} ms, effort {resultat['niveau_effort']})")
+    else:
+        print(f"({resultat['duree_ms']} ms, {resultat['tokens_economises']} jetons économisés)")
     return 0
 
 
