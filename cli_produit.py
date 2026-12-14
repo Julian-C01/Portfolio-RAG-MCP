@@ -1,13 +1,14 @@
 """Ligne de commande du produit : « sante », « demander "<question>" [--json] »,
-« ruche "<question>" [--effort auto] [--json] » et « mycelium [--json] »."""
+« ruche "<question>" [--effort auto] [--json] »,
+« sentinelle [--json] » et « mycelium [--json] »."""
 import argparse
 import importlib.util
 import json
 import sys
 
-VERSION = "1.18"
+VERSION = "1.19"
 MODULES = ("bus_agents", "agents_decentralises", "recherche_hybride", "securite", "contrats", "mycelium",
-           "ruche_hybride")
+           "ruche_hybride", "sentinelle_jardin")
 
 
 def sante() -> dict:
@@ -42,6 +43,14 @@ def ruche(question: str, effort: str, chef=None) -> dict:
     return chef.executer(question, None if effort == "auto" else effort)
 
 
+def ronde(garde=None) -> dict:
+    if garde is None:
+        from sentinelle_jardin import GardeDuJardin
+
+        garde = GardeDuJardin()
+    return garde.executer_ronde().model_dump(mode="json")
+
+
 def etat_mycelium() -> dict:
     from mycelium import ReseauMycelium
 
@@ -50,7 +59,7 @@ def etat_mycelium() -> dict:
     return {"organes": [d.model_dump() for d in organes], "plan": reseau.planifier(organes).model_dump()}
 
 
-def main(arguments: list[str] | None = None, *, coordinateur=None, chef=None) -> int:
+def main(arguments: list[str] | None = None, *, coordinateur=None, chef=None, garde=None) -> int:
     analyseur = argparse.ArgumentParser(description="RAG documentaire à agents décentralisés.")
     commandes = analyseur.add_subparsers(dest="commande", required=True)
     commandes.add_parser("sante", help="état du produit (code 1 si dégradé)")
@@ -63,6 +72,8 @@ def main(arguments: list[str] | None = None, *, coordinateur=None, chef=None) ->
     hybride.add_argument("question")
     hybride.add_argument("--effort", choices=("auto", "low", "medium", "high"), default="auto")
     hybride.add_argument("--json", action="store_true", help="sortie JSON complète")
+    sentinelle = commandes.add_parser("sentinelle", help="ronde santé et sécurité (code 2 si alerte)")
+    sentinelle.add_argument("--json", action="store_true", help="sortie JSON complète")
     reseau = commandes.add_parser("mycelium", help="santé des organes et plan de nourrissage")
     reseau.add_argument("--json", action="store_true", help="sortie JSON complète")
     args = analyseur.parse_args(arguments)
@@ -73,6 +84,15 @@ def main(arguments: list[str] | None = None, *, coordinateur=None, chef=None) ->
         etat = sante()
         print(json.dumps(etat, ensure_ascii=False))
         return 0 if etat["statut"] == "ok" else 1
+    if args.commande == "sentinelle":
+        rapport = ronde(garde)
+        if args.json:
+            print(json.dumps(rapport, ensure_ascii=False, indent=2))
+        else:
+            print(f"{rapport['statut_global']} (score {rapport['score_global']}/100)")
+            for a in rapport["alertes"]:
+                print(f"[{a['severite']}] {a['categorie']} : {a['message']} -> {a['remediation']}")
+        return 2 if rapport["statut_global"] == "alerte" else 0
     if args.commande == "mycelium":
         etat = etat_mycelium()
         if args.json:

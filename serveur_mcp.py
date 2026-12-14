@@ -141,6 +141,18 @@ def executer_ruche_hybride(question: str, effort_force: str | None = None) -> di
 
 
 @serveur.tool()
+def executer_ronde_sentinelle() -> dict:
+    """Ronde santé et sécurité en lecture seule : intégrité du projet, Mycélium et journaux des
+    dernières 24 h. Renvoie statut, score sur 100, alertes et remédiations ; aucun contenu de requête."""
+    from sentinelle_jardin import GardeDuJardin
+
+    try:
+        return GardeDuJardin(_reseau_mycelium()).executer_ronde().model_dump(mode="json")
+    except Exception as erreur:
+        raise ToolError(f"Sentinelle indisponible ({_erreur_masquee(erreur)}).") from erreur
+
+
+@serveur.tool()
 def inspecter_sante_mycelium() -> dict:
     """Santé des organes de l'essaim et plan de nourrissage sélectif (budget d'attention, somme 1).
     Agrégats seulement : ni question, ni passage, ni contexte. Avis : aucun réglage n'est modifié."""
