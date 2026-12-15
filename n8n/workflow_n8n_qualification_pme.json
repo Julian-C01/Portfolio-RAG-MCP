@@ -1,0 +1,98 @@
+{
+  "name": "Pack PME - qualification prospect, CRM et rendez-vous (webhook signe)",
+  "nodes": [
+    {
+      "parameters": {"httpMethod": "POST", "path": "prospect-pme", "responseMode": "responseNode", "options": {}},
+      "id": "b2e1d3f5-0001-4d2b-8b02-000000000001",
+      "name": "Webhook formulaire PME",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "prospect-pme"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Signe le corps exact envoye a la passerelle : HMAC-SHA256 hexadecimal, secret dans N8N_WEBHOOK_SECRET.\n// Necessite NODE_FUNCTION_ALLOW_BUILTIN=crypto sur l'instance n8n.\nconst crypto = require('crypto');\nconst entree = $input.first().json;\nconst f = entree.body || entree;\nconst demande = { canal: 'formulaire', message: String(f.message || '') };\nfor (const cle of ['nom', 'entreprise', 'email', 'telephone']) { if (f[cle]) demande[cle] = String(f[cle]); }\nif (f.budget_eur !== undefined && f.budget_eur !== '' && Number.isInteger(Number(f.budget_eur))) { demande.budget_eur = Number(f.budget_eur); }\nconst empreinte = crypto.createHash('sha256').update(String(f.email || f.telephone || '') + '|' + demande.message).digest('hex').slice(0, 32);\nconst corps = JSON.stringify({ evenement_id: 'evt_' + empreinte, locataire_id: $env.PME_LOCATAIRE || 'defaut', demande });\nconst signature = 'sha256=' + crypto.createHmac('sha256', $env.N8N_WEBHOOK_SECRET).update(corps, 'utf8').digest('hex');\nreturn [{ json: { corps, signature } }];"
+      },
+      "id": "b2e1d3f5-0002-4d2b-8b02-000000000002",
+      "name": "Construire et signer l'evenement",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PME_PASSERELLE_URL || 'http://host.docker.internal:8788' }}/webhook/n8n",
+        "sendHeaders": true,
+        "headerParameters": {"parameters": [{"name": "X-Signature-HMAC", "value": "={{ $json.signature }}"}]},
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.corps }}",
+        "options": {"timeout": 15000, "response": {"response": {"neverError": true}}}
+      },
+      "id": "b2e1d3f5-0003-4d2b-8b02-000000000003",
+      "name": "Passerelle PME (qualification, CRM, RDV)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {"caseSensitive": true, "typeValidation": "loose"},
+          "conditions": [
+            {
+              "id": "c3f2e4a6-0004-4e3c-9c03-000000000004",
+              "leftValue": "={{ $json.statut }}",
+              "rightValue": "ok",
+              "operator": {"type": "string", "operation": "equals"}
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2e1d3f5-0004-4d2b-8b02-000000000004",
+      "name": "Transaction reussie ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [720, 0]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { statut: 'ok', reponse: $json.reponse_personnalisee, maturite: $json.etapes.qualification.maturite, creneau: ($json.etapes.rdv && $json.etapes.rdv.propose) ? $json.etapes.rdv.creneau : null, jeton_confirmation: ($json.etapes.rdv && $json.etapes.rdv.propose) ? $json.etapes.rdv.jeton_confirmation : null } }}",
+        "options": {"responseCode": 200}
+      },
+      "id": "b2e1d3f5-0005-4d2b-8b02-000000000005",
+      "name": "Repondre : proposition",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [960, -80]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { statut: 'a_revoir', motif: $json.motif || 'refuse' } }}",
+        "options": {"responseCode": 202}
+      },
+      "id": "b2e1d3f5-0006-4d2b-8b02-000000000006",
+      "name": "Repondre : a revoir par un humain",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [960, 100]
+    }
+  ],
+  "connections": {
+    "Webhook formulaire PME": {"main": [[{"node": "Construire et signer l'evenement", "type": "main", "index": 0}]]},
+    "Construire et signer l'evenement": {"main": [[{"node": "Passerelle PME (qualification, CRM, RDV)", "type": "main", "index": 0}]]},
+    "Passerelle PME (qualification, CRM, RDV)": {"main": [[{"node": "Transaction reussie ?", "type": "main", "index": 0}]]},
+    "Transaction reussie ?": {"main": [
+      [{"node": "Repondre : proposition", "type": "main", "index": 0}],
+      [{"node": "Repondre : a revoir par un humain", "type": "main", "index": 0}]
+    ]}
+  },
+  "settings": {"executionOrder": "v1"}
+}

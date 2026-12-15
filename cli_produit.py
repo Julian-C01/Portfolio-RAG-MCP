@@ -6,10 +6,11 @@ import importlib.util
 import json
 import sys
 
-VERSION = "1.22"
+VERSION = "1.23"
 MODULES = ("bus_agents", "agents_decentralises", "recherche_hybride", "securite", "contrats", "mycelium",
            "ruche_hybride", "sentinelle_jardin",
-           "cellule_rd_finops", "controle_acces", "evaluation_rag_production")
+           "cellule_rd_finops", "controle_acces", "evaluation_rag_production",
+           "automatisation_metier_securisee")
 
 
 def sante() -> dict:

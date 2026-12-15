@@ -215,6 +215,53 @@ def evaluer_qualite_rag_production(question: str, reponse: str, passages: list[d
         raise ToolError(f"Évaluation impossible ({_erreur_masquee(erreur)}).") from erreur
 
 
+_automatisation_metier = None
+
+
+def _automatisation():
+    """Façade unique du Pack PME (v1.23). Clés lues dans l'environnement : AUTOMATISATION_CLE_SECRETE (jetons
+    et audit), N8N_WEBHOOK_SECRET (en-tête X-Signature-HMAC), AUDIT_METIER_CHEMIN (journal JSONL, facultatif),
+    AUTOMATISATION_CRM / AUTOMATISATION_AGENDA (adaptateurs HTTP ; simulation par défaut)."""
+    global _automatisation_metier
+    import os
+
+    from automatisation_metier_securisee import (
+        AutomatisationMetier,
+        connecteurs_depuis_env,
+    )
+
+    if _automatisation_metier is None:
+        crm, calendrier = connecteurs_depuis_env()
+        _automatisation_metier = AutomatisationMetier(
+            os.environ.get("AUTOMATISATION_CLE_SECRETE"), os.environ.get("N8N_WEBHOOK_SECRET"), crm=crm,
+            calendrier=calendrier, mycelium=_reseau_mycelium(),
+            chemin_audit=os.environ.get("AUDIT_METIER_CHEMIN") or None)
+    return _automatisation_metier
+
+
+@serveur.tool()
+def executer_action_metier_securisee(action: str, parametres: dict, id_utilisateur: str, jeton: str,
+                                     locataire_id: str = "defaut", roles: list[str] | None = None,
+                                     departement: str | None = None, niveau_habilitation: int = 1) -> dict:
+    """Pack PME (v1.23) derrière un pare-feu d'exécution. `jeton` : signature HMAC-SHA256 de l'identité
+    (id_utilisateur, locataire_id, roles, departement, niveau_habilitation) ; un jeton invalide ou un rôle non
+    autorisé pour l'action est refusé et audité. Actions : qualifier_prospect_pme (parametres = demande :
+    message, email, ...) ; synchroniser_crm_securise ({"demande": {...}}) ; proposer_creneau_rdv ({"fiche_id",
+    "maturite"}) ; confirmer_creneau_rdv ({"jeton"}) ; interroger_crm_lecture ({"sql"}, SELECT seul) ;
+    traiter_webhook_n8n ({"corps", "signature"} : en-tête X-Signature-HMAC). Données personnelles masquées
+    dans toute réponse et tout journal."""
+    try:
+        identite = ContexteIdentite(id_utilisateur=id_utilisateur, locataire_id=locataire_id,
+                                    roles=roles or ["public"], departement=departement,
+                                    niveau_habilitation=niveau_habilitation)
+    except ValidationError:
+        raise ToolError("Identité invalide.") from None
+    try:
+        return _automatisation().executer(action, parametres, identite, jeton)
+    except Exception as erreur:
+        raise ToolError(f"Action métier indisponible ({_erreur_masquee(erreur)}).") from erreur
+
+
 @serveur.tool()
 def inspecter_sante_mycelium() -> dict:
     """Santé des organes de l'essaim et plan de nourrissage sélectif (budget d'attention, somme 1).

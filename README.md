@@ -870,6 +870,47 @@ python recherche_hybride.py "plafond hôtel à Paris" 3 hybride --sans-reranker
 
 Évaluation au niveau de la section (section attendue dans le jeu de questions) et option pour renvoyer plusieurs sections d'un même document · version compacte des tableaux pour le reranker (latence) · OCR optionnel pour les PDF scannés · tableurs `.xlsx` · seuils d'abstention recalibrés sur de vraies questions acceptées et refusées · `/metrics` au format Prometheus · cache partagé (Redis) au-delà d'un seul serveur · reranker plus fort (`bge-reranker-v2-m3`) si le budget de latence le permet · réindexation incrémentale (hash des fichiers) · filtres par métadonnées (service, date d'effet, confidentialité) · évaluation de la génération (fidélité des citations, taux de refus justifié) · agent : sous-recherches en parallèle, réglage pour couper l'expansion, découpe par un petit classifieur local, checkpointer partagé et chiffré pour la validation humaine sur plusieurs processus.
 
+## v1.23 : automatisation d'outils métier sécurisée (Pack PME)
+
+`automatisation_metier_securisee.py`, 0 token : qualifier un prospect, synchroniser un CRM et proposer un rendez-vous
+derrière un pare-feu d'exécution. Pensé comme démonstrateur pour des missions PME ; les connecteurs tournent en
+simulation déterministe par défaut.
+
+- **`GardienActionMetier`** (réutilise `controle_acces.py` et `securite.py`) : identité signée HMAC-SHA256 (un jeton
+  falsifié, signé avec une autre clé, ou réutilisé avec un autre rôle ou locataire est refusé), rôle autorisé par action
+  (`ROLES_PAR_ACTION`), SQL en lecture seule et masquage PII / secrets avant tout journal ou réponse. Sans clé d'au
+  moins 16 caractères, tout est refusé.
+- **SQL** : un lexeur (pas d'exécution avant validation) n'accepte qu'un `SELECT` ou `WITH`, sans `DROP`, `DELETE`,
+  `UPDATE`, `INSERT`, `ALTER`, `UNION`, commentaire, identifiant cité, schéma système, fonction dangereuse (`sleep`,
+  `load_extension`...), tautologie (`OR 1=1`, `OR '1'='1'`) ni seconde instruction. Les tables sont limitées à une liste
+  fermée. L'exécution se fait ensuite sur une base mémoire isolée par locataire, avec un autorisateur SQLite qui refuse
+  toute écriture, un plafond de 50 lignes et un budget d'opérations.
+- **Connecteurs** : `qualifier_prospect_pme` (besoin, score 0 à 9, `CHAUD` / `TIEDE` / `FROID`, réponse préparée sans
+  donnée personnelle ; un texte qui ressemble à une injection est classé `FROID`), `synchroniser_crm_securise`
+  (idempotent : clé HMAC de l'e-mail par locataire, `cree` / `mis_a_jour` / `inchange`), `proposer_creneau_rdv`
+  (jeton de confirmation unique, à usage unique, valable 24 h, créneaux jamais proposés deux fois) et
+  `confirmer_creneau_rdv`.
+- **Audit** : journal chaîné, chaque entrée signée (HMAC) ; modifier ou retirer une entrée casse la chaîne
+  (`JournalAudit.verifier()`). Ni e-mail, ni téléphone, ni jeton de confirmation n'y figurent.
+- **Webhook n8n** : `traiter_webhook_n8n` vérifie `X-Signature-HMAC` (`sha256=<hex>` ou hex) sur le corps brut, puis
+  enchaîne qualification, CRM et rendez-vous en une transaction auditée (un échec annule la réservation), rejeu d'un
+  même `evenement_id` sans doublon, et émet une spore `securite/bloque` sur le Bus Mycélium. Une passerelle HTTP
+  minimale (`python automatisation_metier_securisee.py`, `127.0.0.1:8788`, `POST /webhook/n8n`) l'expose à n8n.
+- **Outil MCP** `executer_action_metier_securisee(action, parametres, id_utilisateur, jeton, ...)`.
+  Variables : `AUTOMATISATION_CLE_SECRETE`, `N8N_WEBHOOK_SECRET`, `AUDIT_METIER_CHEMIN` (facultatif),
+  `AUTOMATISATION_CRM` (`hubspot`, `airtable`, `notion`), `AUTOMATISATION_AGENDA` (`calcom`, `google`).
+- **Workflow importable** : `n8n/workflow_n8n_qualification_pme.json` (formulaire, signature, passerelle, réponse ou
+  renvoi à un humain). Le noeud Code signe avec `require('crypto')` : l'instance n8n doit avoir
+  `NODE_FUNCTION_ALLOW_BUILTIN=crypto` et la variable `N8N_WEBHOOK_SECRET`.
+
+**Limites :** les adaptateurs HTTP (HubSpot, Airtable, Notion, Cal.com, Google Calendar) sont en bibliothèque standard,
+limités à une liste fermée d'hôtes HTTPS, mais **non éprouvés contre de vrais comptes** : les tests utilisent un transport
+simulé. La qualification est une grille de règles à calibrer sur de vrais prospects. L'idempotence, les réservations
+et le journal vivent en mémoire (le journal peut être écrit en JSONL) : un redémarrage perd l'index de fiches.
+Le jeton d'identité n'expire pas et la passerelle n'a pas de protection contre le rejeu hors `evenement_id`.
+Le noeud JavaScript du workflow n'est pas exécuté par les tests : ils vérifient sa structure et le protocole de signature.
+
+
 ---
 
 ## English summary
