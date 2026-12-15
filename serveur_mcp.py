@@ -189,6 +189,33 @@ def executer_cellule_rd_finops() -> dict:
 
 
 @serveur.tool()
+def evaluer_qualite_rag_production(question: str, reponse: str, passages: list[dict],
+                                   locataire_id: str = "defaut", roles: list[str] | None = None,
+                                   habilitation: int = 1, activer_juge_local: bool = False,
+                                   reference: dict | None = None, recent: dict | None = None) -> dict:
+    """Évalue une réponse RAG sans modèle (v1.22) : fidélité aux passages, pertinence du contexte et de la
+    réponse, score global et verdict SAIN / DEGRADE / CRITIQUE. `passages` : [{"extrait": "...", "acces": {...}}] ;
+    seuls ceux autorisés pour (locataire_id, roles, habilitation) sont mesurés. `reference` et `recent`
+    ({"questions": [...], "scores_confiance": [...], "taux_sans_passage": 0..1}) activent la détection de
+    dérive. activer_juge_local=true consulte le juge local (127.0.0.1) dans la zone grise seulement, avec
+    repli déterministe. Renvoie des scores : jamais le texte des passages."""
+    from evaluation_rag_production import EntreeEvaluation, evaluer_requete
+
+    try:
+        entree = EntreeEvaluation(question=question, reponse=reponse, passages=passages,
+                                  locataire_id=locataire_id, roles=roles or ["public"],
+                                  habilitation=habilitation, activer_juge_local=activer_juge_local,
+                                  reference=reference, recent=recent)
+    except ValidationError as erreur:
+        champs = ", ".join(sorted({".".join(map(str, e["loc"][:2])) for e in erreur.errors()}))
+        raise ToolError(f"Entrée invalide (champ : {champs}).") from None
+    try:
+        return evaluer_requete(entree, mycelium=_reseau_mycelium())
+    except Exception as erreur:
+        raise ToolError(f"Évaluation impossible ({_erreur_masquee(erreur)}).") from erreur
+
+
+@serveur.tool()
 def inspecter_sante_mycelium() -> dict:
     """Santé des organes de l'essaim et plan de nourrissage sélectif (budget d'attention, somme 1).
     Agrégats seulement : ni question, ni passage, ni contexte. Avis : aucun réglage n'est modifié."""

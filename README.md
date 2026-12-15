@@ -784,6 +784,27 @@ flowchart LR
 
 ---
 
+## v1.22 : évaluation RAG en production (RAGAS déterministe, dérive, juge local)
+
+`evaluation_rag_production.py`, 0 token par défaut, sans modèle ni réseau externe.
+
+- **`EvaluateurRagasDeterministe`** : `score_fidelite` (chaque affirmation, et surtout chaque chiffre, nom ou code,
+  doit être ancré dans les passages), `score_pertinence_contexte` (part des passages utiles à la question),
+  `score_pertinence_reponse`, puis `score_global_ragas` (moyenne harmonique pondérée 0,5 / 0,25 / 0,25) et un verdict
+  `SAIN` (≥ 0,70), `DEGRADE` (≥ 0,45) ou `CRITIQUE`.
+- **`DetecteurDeriveRAG`** : compare une référence à une fenêtre récente (divergence de Jensen-Shannon du vocabulaire,
+  écart des scores de confiance, taux de requêtes sans passage autorisé) et renvoie `derive_detectee`, `score_derive`,
+  `causes_probables` et `recommandation_action`.
+- **`JugeLocalVulkan`** : consulte un llama-server sur `http://127.0.0.1:8080` seulement si `activer_juge_local=True`
+  et si le score est dans la zone grise [0,45 ; 0,70]. Serveur éteint ou réponse illisible : repli sur le score
+  déterministe (`juge_local_repli`). Toute autre adresse que 127.0.0.1 est refusée.
+- **Mycélium** : chaque évaluation émet des spores d'agrégats (`score_ragas`, `fidelite`, `score_derive`), sans texte.
+- **Contrôle d'accès v1.21** : les passages non autorisés pour l'identité sont écartés AVANT toute mesure.
+
+Outil MCP : `evaluer_qualite_rag_production(question, reponse, passages, locataire_id, roles, habilitation,
+activer_juge_local, reference, recent)`. Entrée validée par Pydantic (bornes, champs inconnus refusés), données
+personnelles et secrets masqués avant évaluation ; la sortie ne contient que des scores.
+
 ## Démarrage rapide (3 commandes)
 
 Prérequis : Docker Desktop (ou Docker Engine + Compose v2).
