@@ -67,6 +67,11 @@ RUN python -c "import outils.generation_contrainte_gbnf as g; [g.grammaire(n) fo
 # au build, sinon l'image n'est pas construite.
 COPY outils/verification_formelle_z3.py ./outils/
 RUN python -c "import outils.verification_formelle_z3 as v; assert v.prouver_invariant_rbac_z3()['verdict'] == v.PROUVE_SUR"
+# v1.29 : banc d'essai reproductible de toute l'architecture (hors ligne, sans coût d'API). Une itération au build :
+# l'image n'est pas construite si l'un des six maillons échoue à son contrôle de correction (code de sortie 1).
+COPY bench_architecture_complete.py ./
+RUN python bench_architecture_complete.py --iterations 1 --sortie /tmp/rapport_bench_build.json --markdown "" \
+    && rm -f /tmp/rapport_bench_build.json
 COPY data_demo/ ./data/
 # Seuls dossiers inscriptibles (volumes) : index + cache, traces.
 RUN mkdir -p /app/chroma_db /app/logs && chown rag:rag /app/chroma_db /app/logs

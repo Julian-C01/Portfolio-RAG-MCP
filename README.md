@@ -1,5 +1,7 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
+![Roadmap Ingénieur IA : 40/40 étapes complétées](https://img.shields.io/badge/roadmap-40%2F40%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) **v1.29** : banc d'essai reproductible de toute l'architecture et article de synthèse, voir [v1.29](#v129--banc-dessai-reproductible-et-article-de-synthèse-clôture--4040-étapes).
+
 > Recherche fiable dans la documentation interne d'une PME (**Markdown, texte, PDF et Word, tableaux compris**), en **deux étages** : **sens + mots exacts** fusionnés par **RRF** sur de petits morceaux (*chunking parent-enfant*), puis **reclassement par un Cross-Encoder** ONNX ; exposés à Claude via **MCP** et à n8n via une **API HTTP**, mesurés par une **suite d'évaluation automatisée** (Hit@1, Hit@3, MRR, latence), déployables en **une commande Docker**, sans aucune donnée envoyée à un tiers.
 
 **Résultat sur le jeu de démonstration (10 documents dont 1 PDF et 1 Word, 22 questions dont 4 sur des cellules de tableaux) : Hit@3 100 %, Hit@1 86,4 %, MRR 0,932 (4/4 sur les tableaux PDF et Word), contre 95,5 % / 63,6 % / 0,792 pour la recherche hybride seule, au prix de ≈ 1 s par requête sur CPU.** Les 3 questions classées 2e opposent deux documents qui répondent chacun en partie : détails, comparaisons et limites [plus bas](#résultats-du-benchmark).
@@ -1226,6 +1228,50 @@ paniers. Une requête SMT est bornée à 2 s ; au-delà, verdict `INDETERMINE` (
 
 ---
 
+## v1.29 : banc d'essai reproductible et article de synthèse (clôture : 40/40 étapes)
+
+**Roadmap Ingénieur IA : 40/40 étapes complétées.** La v1.29 ne change aucun maillon : elle les mesure tous, d'un
+seul tenant, hors ligne, et raconte honnêtement ce que les chiffres montrent et ne montrent pas.
+
+**Reproduire le banc d'essai (une commande, sans réseau, sans coût d'API, sans GPU) :**
+
+```bash
+python bench_architecture_complete.py --iterations 50 --sortie donnees/rapport_bench_v1_29.json
+```
+
+`bench_architecture_complete.py` appelle le **vrai code** de six maillons et affiche un tableau (P50, P95, P99, débit,
+pic mémoire Python, taux de succès). Il écrit un JSON à clés triées et régénère `docs/BENCHMARK_REPRODUCTIBLE.md`
+(`--markdown ""` pour ne pas le réécrire). Toute connexion sortante est interdite pendant le banc : le rapport
+enregistre **0 tentative réseau**. Le code de sortie vaut 1 si un contrôle de correction échoue.
+
+Le JSON a deux blocs. **`deterministe`** (comptes, verdicts, taux de succès) est identique octet pour octet à
+`--iterations` et `--graine` égaux ; son `empreinte_deterministe` SHA-256 sert de comparaison entre machines.
+**`mesures`** (latences, débit, mémoire) dépend de la machine : ordre de grandeur seulement.
+
+| Maillon (opération) | P50 ms | P95 ms | P99 ms | Contrôle de correction |
+|---|--:|--:|--:|---|
+| Garde-fous PII + injection (`pipeline_complet`) | 0,092 | 0,150 | 0,165 | 10/10 cas corrects |
+| Cache sémantique, hit / miss | 0,050 / 0,036 | 0,055 / 0,039 | 0,067 / 0,043 | 0 fuite inter-locataires sur 500 essais |
+| Mémoire procédurale (`executer_skill`) | 0,143 | 0,171 | 0,214 | 0 appel LLM, skills validés par AST |
+| GBNF (`generer_repli_valide_1er_essai`) | 0,425 | 0,791 | 0,930 | 18/18 valides au 1er essai, 18/18 injections SQL rejetées |
+| Z3 (`controle_pre_execution`, avec risque) | 2,643 (7,843) | 2,726 (8,468) | 2,814 (9,174) | RBAC `unsat`, contre-exemple exact `15001/100000` |
+| Audit AI Act (`verifier_chaine_complete`, 56 lignes) | 0,801 | 0,809 | 0,837 | falsification et suppression détectées |
+
+Mesures du 16 décembre 2026 (Windows, 12 CPU logiques, Python 3.12.16, Z3 5.5.0, 50 itérations par opération ; tableau
+complet et pics mémoire dans `docs/BENCHMARK_REPRODUCTIBLE.md`). Avec 50 échantillons, le P99 est le maximum observé.
+
+**Limites :** vecteurs du cache **synthétiques** (le banc ne charge pas le modèle d'embedding) ; GBNF mesuré par son
+**repli déterministe**, pas par un modèle sur GPU ; ce que le cache économise en aval n'est pas mesuré ; Z3 prouve le
+modèle, pas le code ; la chaîne d'audit n'est pas ancrée hors du fichier.
+
+**Article de synthèse :** [`docs/ARTICLE_SYNTHESE_ARCHITECTURE.md`](docs/ARTICLE_SYNTHESE_ARCHITECTURE.md), « De la
+Recherche Vectorielle aux Systèmes Neuro-Symboliques Prouvés » (résumé exécutif en anglais), appuyé exclusivement sur
+ces mesures et sur l'historique git (v1.0 à v1.29). Tests : `python -m pytest tests/test_bench_architecture_complete.py`
+(23 tests : schéma du JSON, P50 <= P95 <= P99, reproductibilité du bloc déterministe, hors-ligne strict, CLI, packaging,
+présence de l'article et cohérence de ses chiffres avec le résumé mesuré). La CI exécute le banc en `--iterations 5`.
+
+---
+
 ## English summary
 
 **Hybrid document RAG + MCP server, evaluated and containerised.** Reliable search over an SME's internal documentation (policies, pricing, SLAs, GDPR procedures) without hallucination-prone guessing.
@@ -1250,5 +1296,6 @@ paniers. Une requête SMT est bornée à 2 s ; au-delà, verdict `INDETERMINE` (
 - **Procedural memory & self-generated skills (v1.26, Phase 5):** `outils/memoire_procedurale.py` logs successful tool trajectories (SQLite WAL, per tenant, PII-masked) and, once 2 trajectories with quality >= 0.8 share the same intent and tool sequence, compiles them into a pure Python `skill_<slug>(entree, appeler)` function. An AST allow-list validator rejects imports (os, subprocess, pickle...), eval/exec/open/`__import__`, dunder access and format-string tricks before saving and before every load; skills run in a restricted sandbox (16 pure builtins, injected tool dispatcher, SHA-256 code check) with 0 LLM calls, p50 0.14 ms end to end. Exposed as the RBAC-protected, AI Act-audited MCP tool `gerer_memoire_procedurale`; 27 tests in CI.
 - **Grammar-constrained generation (v1.27, Phase 5):** `outils/generation_contrainte_gbnf.py` ships a GBNF grammar catalogue for local `llama-server` (Vulkan GPU on 127.0.0.1): cited RAG JSON with confidence bounded to [0, 1] by the syntax itself, read-only SQL where `;`, comments and every write verb (DROP, DELETE, UPDATE, INSERT, UNION...) are unreachable, and SME connector decisions. A pure-Python GBNF interpreter proves in CI, without a GPU, that the SQL grammar cannot emit `; DROP TABLE`; a deterministic validator then checks types, bounds, extra fields, source/abstention consistency, the v1.23 read-only SQL firewall and the connectors' Pydantic models. One attempt, no retry, first-try validity measured; loopback-only client with a deterministic offline fallback for CI. Exposed as the RBAC-protected, AI Act-audited MCP tool `generer_structure_gbnf`; 86 tests in CI.
 - **Formal verification (v1.28, Phase 5):** `outils/verification_formelle_z3.py` uses the Z3 SMT solver to prove security invariants by refutation (`unsat` on the negated property holds for every parameter combination; `sat` yields an exact rational counterexample). RBAC model: five roles, four sensitivity levels, read/write and symbolic tenants; it proves strict multi-tenant isolation, no privilege escalation and write access restricted to reference roles, and pinpoints the counterexample when a single rule is relaxed (cross-checked in CI against exhaustive enumeration on 40 random policies). Risk guard: per-asset exposure <= 15 %, correlated-basket exposure <= 25 %, committed max loss < 2.5 % (kill-switch) and the daily FinOps budget cap, proven for every executed amount, stop slippage and real cost in symbolic intervals, with exact rational arithmetic. A pre-execution check (p50 2.8 ms, p95 4.6 ms; 13.6 ms p95 with a risk scenario) now gates `executer_action_metier_securisee` and logs a SHA-256 proof certificate to the AI Act audit chain; fail-closed if Z3 is unavailable. Exposed as the RBAC-protected MCP tool `verifier_invariants_formels`; 45 tests in CI.
+- **Reproducible end-to-end benchmark (v1.29, roadmap 40/40):** `bench_architecture_complete.py` measures the real code of six links, fully offline (network connections are blocked and counted: 0), with P50/P95/P99, throughput, memory and success rate per operation: PII/injection guardrails (P50 0.092 ms for the full pipeline), tenant-partitioned semantic cache (hit 0.050 ms, miss 0.036 ms, 0 cross-tenant leaks in 500 attempts), AST-compiled procedural memory (0.143 ms, 0 LLM calls), GBNF (18/18 valid on first try via the deterministic fallback, 18/18 SQL injections rejected), Z3 pre-execution check (2.643 ms, 7.843 ms with a risk scenario) and the SHA-256 audit chain (full verification of 56 rows in 0.801 ms; tampering and deletion detected). The JSON separates a byte-for-byte deterministic block (SHA-256 fingerprint) from machine-dependent timings. Run `python bench_architecture_complete.py --iterations 50 --sortie donnees/rapport_bench_v1_29.json`; the engineering write-up is in `docs/ARTICLE_SYNTHESE_ARCHITECTURE.md`; 23 tests in CI.
 
 *All company data in `data_demo/` is fictional and for demonstration only.*
