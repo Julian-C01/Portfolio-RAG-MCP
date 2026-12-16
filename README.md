@@ -55,6 +55,10 @@ La première construction télécharge l'image et les modèles (quelques minutes
 `demander` passe par trois agents découplés (recherche, vérification, synthèse) reliés par un bus d'événements
 (`bus_agents.py`, `agents_decentralises.py`), aussi disponibles en MCP via `interroger_essaim_decentralise`.
 
+Démo web interactive (v1.25) : `docker compose --profile demo up -d interface-web` puis http://127.0.0.1:8790, ou
+`python interface_produit_web.py` en local : chat RAG en streaming SSE avec sélecteur de rôle RBAC et tableau de bord
+FinOps / SOC / AI Act ([détails](#v125--interface-web-produit-et-démo-interactive-publique-clôture-de-la-phase-4)).
+
 ## Le problème
 
 Dans une PME, un cabinet de conseil, juridique ou immobilier, l'information est dispersée dans des dizaines de procédures, grilles tarifaires, contrats et chartes. Les questions sont répétitives (« combien de jours de télétravail ? », « délai de réponse sur un ticket P1 ? ») et une mauvaise réponse coûte cher.
@@ -955,6 +959,64 @@ est faite par motifs : elle signale, elle ne qualifie pas juridiquement. La fich
 conformité, pas un avis juridique ni une évaluation de conformité au sens du règlement. Dans l'image Docker, les
 `benchmark_*.json` sont exclus : la fiche y affiche « n/d » pour ces mesures.
 
+## v1.25 : interface web produit et démo interactive publique (clôture de la Phase 4)
+
+`interface_produit_web.py`, bibliothèque standard (`http.server`) et modules du dépôt, sans framework ni ressource
+externe. Une page sombre et réactive permet à un recruteur ou à un client PME de **tester le chat RAG en streaming**
+et de **voir la télémétrie de production** au même endroit.
+
+```bash
+python indexeur.py                    # une fois : construit l'index de démonstration
+python interface_produit_web.py       # http://127.0.0.1:8790  (PORT_INTERFACE_WEB, HOTE_INTERFACE_WEB)
+# Docker : docker compose --profile demo up -d interface-web   ->  http://127.0.0.1:8790
+```
+
+**Ce que montre la démo**
+
+- **Chat en streaming SSE** (`POST /api/chat/stream`, `text/event-stream`) : chaque question traverse la garde PII /
+  injection, le RAG hybride + reranker ONNX, l'agent Self-RAG, puis le journal d'audit SHA-256 AI Act. Le navigateur
+  reçoit dans l'ordre les étapes (`etape`), la réponse morceau par morceau (`jeton`), les sources citées (`sources`),
+  la latence mesurée, les tokens transmis et économisés (`metriques`), le niveau de risque, l'id d'audit et le hash
+  de la décision (`conformite`), puis `fin`.
+- **Sélecteur de rôle RBAC** : `Invité` (rôle `public`, locataire de démonstration seulement), `Analyste`
+  (habilitation 2, deux locataires), `Auditeur AI Act` (consulte en plus le journal de son locataire via
+  `POST /api/audit`). Le serveur signe pour chaque couple (rôle, locataire) un jeton HMAC-SHA256 qui expire au bout
+  d'une heure ; un jeton rejoué sur un autre locataire, forgé ou expiré reçoit 401. « Administrateur », absent des
+  profils de démonstration, et un invité qui vise l'autre locataire reçoivent 403. Chaque refus est tracé.
+- **Isolation multi-locataires en direct** : la même question posée pour `pme-concurrente` ne voit aucun document
+  de la PME Démo (abstention en ≈ 46 ms) et n'utilise pas sa partition du cache.
+- **Masquage PII** : l'e-mail ou le téléphone d'une question est affiché masqué (`[EMAIL]`, `[TEL]`), les extraits
+  renvoyés sont masqués (`masquer_pii` forcé) et un dernier filet masque PII et secrets dans tout texte envoyé.
+  Une injection de prompt est bloquée avant la recherche et tracée avec supervision humaine requise.
+- **Tableau de bord FinOps / SOC / AI Act** (`GET /api/tableau-bord`, rafraîchi toutes les 30 s) : latences P50 /
+  P95 en direct (cache hit et miss) et de référence (`benchmark_reranker.json`), économie de tokens de la cellule
+  R&D FinOps et cumul de la démo, ronde du Garde du Jardin (statut, score, alertes), intégrité de la chaîne SHA-256
+  (nombre de décisions, dernier hash à ancrer), fiche modèle dynamique (architecture, classification des risques,
+  transparence art. 50, limites). Une source indisponible s'affiche « n/d », jamais une valeur inventée.
+
+**Mesures** (CPU, index de démonstration, 16/12/2026) : question nouvelle 1,1 à 2,4 s de bout en bout ; question déjà
+posée servie par le cache en 25 à 30 ms ; 3 350 à 4 900 tokens économisés par question (documents cités entiers
+contre extraits transmis, estimation à 4 caractères par token) ; tableau de bord calculé en ≈ 0,1 à 1 s puis mis en
+cache 15 s.
+
+**Sécurité de la démo publique** : CSP stricte (`default-src 'none'`, script et style autorisés par empreinte
+SHA-256, aucune ressource tierce), `nosniff`, `no-referrer`, `frame-ancestors 'none'` ; tout texte de données est
+inséré par `textContent` ; débit limité par IP (`INTERFACE_WEB_DEBIT`, 30 requêtes POST par minute) ; 4 recherches
+simultanées au plus (`INTERFACE_WEB_CONCURRENCE`) ; corps JSON de 16 Ko au plus, erreurs de validation sans écho de
+la valeur reçue ; journal HTTP sans question ni jeton.
+
+Variables : `PORT_INTERFACE_WEB` (8790), `HOTE_INTERFACE_WEB` (127.0.0.1 ; 0.0.0.0 dans l'image),
+`INTERFACE_WEB_CLE_SECRETE` (16 caractères au moins ; sinon clé aléatoire à chaque démarrage),
+`INTERFACE_WEB_TTL_JETON_S`, `INTERFACE_WEB_TTL_TABLEAU_S`, `INTERFACE_WEB_STRATEGIE` (`agent` par défaut,
+`direct`), `INTERFACE_WEB_DELAI_FLUX_S` (rythme d'affichage). Tests : `python -m pytest tests/test_interface_produit_web.py`
+(9 tests HTTP in-process sur port éphémère, joués en CI).
+
+**Limites :** la réponse est extractive (passages cités, sans LLM génératif) ; le streaming diffuse la réponse une
+fois la recherche terminée, pas pendant. `/api/session` délivre des jetons à quiconque choisit un profil de
+démonstration : en production, la délivrance doit passer derrière une vraie authentification. L'adresse IP vue est
+celle de la connexion : derrière un reverse proxy, limiter le débit au proxy. Les tokens économisés sont une
+estimation par rapport à l'envoi des documents cités en entier, pas une mesure de facture.
+
 ---
 
 ## English summary
@@ -977,5 +1039,6 @@ conformité, pas un avis juridique ni une évaluation de conformité au sens du 
 - **Sovereign local-first router (v1.10):** a local gateway (`127.0.0.1:8765`, OpenAI-style `POST /v1/chat/completions`) in front of `llama-server` (Vulkan, Qwen2.5-Coder-7B), AST code skeletons to shrink context, a secret-detection firewall, cloud disabled by default with no provider wired in, and a pytest safety net that executes generated code (not a sandbox). Measured: 84.4% token reduction on this repo's Python files (skeletons without target symbols, best case); local model quality not evaluated.
 
 - **EU AI Act compliance (v1.24):** `outils/conformite_ai_act.py` keeps a SHA-256 hash-chained, append-only SQLite audit trail of every AI decision (hashes of input and output only, no raw text or PII; risk level, confidence, cited sources, human-oversight flag), verifies it (tampered, deleted, inserted or truncated rows are pinpointed), and generates a dynamic model card (Art. 13 & 50) from the metrics stored in the repo. Exposed through the RBAC-protected, tenant-scoped MCP tool `auditer_conformite_ai_act`; ~0.5 ms overhead per decision, silent fallback if the log is down.
+- **Product web UI & public demo (v1.25):** `interface_produit_web.py` (standard library `http.server`, port 8790) streams answers over Server-Sent Events through the full secure pipeline (PII / prompt-injection guard → hybrid RAG + ONNX reranker → Self-RAG → SHA-256 AI Act audit) with cited sources, measured latency, tokens saved and compliance status, behind server-signed HMAC demo tokens (Guest / Analyst / AI Act Auditor) that demonstrate tenant isolation and PII masking live. A dark, dependency-free dashboard shows live P50/P95 latency, FinOps token savings, the SOC sentinel status, SHA-256 chain integrity and the dynamic model card. Strict hash-based CSP, per-IP rate limiting, 9 in-process HTTP tests in CI.
 
 *All company data in `data_demo/` is fictional and for demonstration only.*

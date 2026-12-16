@@ -60,6 +60,24 @@ services:
       timeout: 5s
       retries: 3
 
+  # v1.25 : interface web et démo interactive (SSE + tableau de bord FinOps / SOC / AI Act).
+  # « docker compose --profile demo up -d interface-web » puis http://127.0.0.1:8790
+  interface-web:
+    <<: *rag
+    command: ["python", "interface_produit_web.py"]
+    ports:
+      - "127.0.0.1:${PORT_INTERFACE_WEB:-8790}:8790"  # boucle locale ; reverse proxy TLS devant pour un accès public
+    depends_on:
+      indexeur:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8790/sante')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    profiles: ["demo"]
+
   # Produit prêt à l'emploi : « docker compose up -d rag-mcp ».
   rag-mcp:
     <<: *rag

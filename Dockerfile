@@ -3,6 +3,8 @@
 FROM python:3.12-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
+    HOTE_INTERFACE_WEB=0.0.0.0 \
+    PORT_INTERFACE_WEB=8790 \
     PYTHONUNBUFFERED=1 \
     PYTHONIOENCODING=utf-8 \
     PIP_NO_CACHE_DIR=1 \
@@ -47,6 +49,11 @@ COPY evaluation_rag_production.py ./
 # l'image (.dockerignore) : la fiche modèle y affiche « n/d » au lieu de mesures figées.
 COPY outils/conformite_ai_act.py ./outils/
 RUN python -c "import evaluation_rag_production, outils.conformite_ai_act, automatisation_metier_securisee"
+# v1.25 : interface web produit et démo publique (SSE + tableau de bord), bibliothèque standard seule.
+# « docker run -p 127.0.0.1:8790:8790 <image> python interface_produit_web.py » ; écoute sur toutes les interfaces
+# du conteneur seulement (HOTE_INTERFACE_WEB), le port publié reste sur la boucle locale de l'hôte.
+COPY interface_produit_web.py ./
+RUN python -c "import interface_produit_web"
 COPY data_demo/ ./data/
 # Seuls dossiers inscriptibles (volumes) : index + cache, traces.
 RUN mkdir -p /app/chroma_db /app/logs && chown rag:rag /app/chroma_db /app/logs
@@ -65,5 +72,5 @@ CMD ["python", "eval_rag.py"]
 # Dernière étape : cible par défaut de « docker build ».
 FROM base AS prod
 USER rag
-EXPOSE 8000
+EXPOSE 8000 8790
 CMD ["python", "api_http.py"]
