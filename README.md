@@ -1019,6 +1019,61 @@ estimation par rapport à l'envoi des documents cités en entier, pas une mesure
 
 ---
 
+## v1.26 : mémoire procédurale et auto-génération de skills (ouverture de la Phase 5 neuro-symbolique)
+
+`outils/memoire_procedurale.py`, bibliothèque standard seule. L'agent **apprend des enchaînements d'outils qui ont
+marché** et les rejoue ensuite comme du code déterministe, **sans appel LLM**.
+
+```python
+from outils.memoire_procedurale import MemoireProcedurale
+memoire = MemoireProcedurale()            # donnees/memoire_procedurale.db (MEMOIRE_PROCEDURALE_CHEMIN)
+etapes = [{"outil": "chercher_documents", "parametres": {"question": "préavis", "nombre": 3}}]
+memoire.enregistrer_trajectoire("préavis du bail", etapes, score_qualite=0.9, tokens_consommes=800)
+# ... deuxième trajectoire réussie de même intention -> skill_preavis_bail compilé automatiquement
+memoire.executer_skill_procedurale("bail préavis", {"question": "durée"}, outils={"chercher_documents": f})
+```
+
+**Les quatre briques**
+
+- **Journal de trajectoires** (SQLite WAL, cloisonné par locataire) : intention normalisée (minuscules, sans
+  accents ni mots vides), empreinte indépendante de l'ordre des mots, étapes d'outils en JSON, score de qualité,
+  tokens consommés, succès, horodatage UTC. Intention et paramètres passent par le masquage PII avant écriture.
+- **Distillateur / compilateur** (`compiler_skill_depuis_trajectoires`) : dès que **2 trajectoires réussies de
+  score >= 0,8** partagent la même intention et la même suite d'outils, il écrit `skill_<slug>(entree, appeler)`.
+  Un paramètre constant dans toutes les trajectoires reste une constante ; un paramètre qui varie devient
+  `entree.get(nom, dernière_valeur)`. Le code n'est fait que de `repr()` de valeurs JSON et de noms validés par
+  expression régulière : rien ne peut s'y injecter.
+- **Validateur AST** (`valider_code_skill_ast`), appelé avant la sauvegarde **et** avant chaque chargement : liste
+  blanche de nœuds (pas de `while`, `lambda`, `try`, f-string, opération arithmétique), d'appels (builtins purs et
+  `appeler`) et d'attributs (`get`, `append`, `items`, `keys`, `values`). Il nomme chaque violation :
+  `import_interdit:subprocess` (os, sys, subprocess, socket, shutil, pathlib, ctypes, pickle...),
+  `appel_dangereux:eval` (eval, exec, compile, open, `__import__`, getattr...), `attribut_prive:__subclasses__`,
+  `nom_prive:__builtins__`, `chaine_suspecte:__` (parade au `'{0.__class__}'.format(x)`).
+- **Exécuteur sandbox** (`executer_skill_procedurale`) : recherche par empreinte exacte puis par similarité
+  (Jaccard sur les jetons, seuil 0,6) ; empreinte SHA-256 du code revérifiée ; exécution avec 16 builtins purs et
+  aucun module ; `appeler` n'atteint que les outils fournis, 32 appels au plus. Compteur d'utilisation et taux de
+  succès mis à jour à chaque exécution ; fonctions compilées en cache.
+
+**Outil MCP `gerer_memoire_procedurale`** : actions `enregistrer_trajectoire`, `compiler`, `lister`, `executer`.
+Jeton HMAC de l'identité obligatoire (clé `MEMOIRE_PROCEDURALE_CLE_SECRETE`, sinon `AUTOMATISATION_CLE_SECRETE`) ;
+enregistrer et compiler exigent le rôle `agent` ou `admin`, lister et exécuter restent dans le locataire signé. Un
+skill n'enchaîne que `chercher_documents`, `lister_documents` et `preparer_contexte_minimal` (lecture seule, déjà
+ouverts côté MCP) : une trajectoire qui passe par un autre outil n'est pas compilée. Chaque appel, refus compris,
+est tracé dans le journal d'audit AI Act (`executer` classé « limite », les autres « minimal »).
+
+**Mesures** (Windows, outils simulés, 480 exécutions) : exécution du skill **p50 0,003 ms**, appel complet
+(recherche du skill, sandbox, mise à jour des compteurs SQLite) **p50 0,14 ms, p95 0,20 ms**, 0 token LLM.
+Tests : `python -m pytest tests/test_memoire_procedurale.py` (27 tests, dont 17 skills malveillants rejetés, joués
+en CI).
+
+**Limites :** la sandbox est une défense en profondeur (AST + builtins réduits + liste d'outils), pas une isolation
+de processus : le code exécuté sort toujours du compilateur, et la base doit rester hors d'atteinte d'un tiers. Un
+skill ne fait que rejouer une suite fixe d'outils : pas de branchement sur les résultats intermédiaires. La
+similarité est lexicale : deux formulations sans mot commun ne se retrouvent pas. Les « tokens économisés » sont la
+moyenne consommée par les trajectoires d'origine, pas une mesure de facture.
+
+---
+
 ## English summary
 
 **Hybrid document RAG + MCP server, evaluated and containerised.** Reliable search over an SME's internal documentation (policies, pricing, SLAs, GDPR procedures) without hallucination-prone guessing.
@@ -1040,5 +1095,6 @@ estimation par rapport à l'envoi des documents cités en entier, pas une mesure
 
 - **EU AI Act compliance (v1.24):** `outils/conformite_ai_act.py` keeps a SHA-256 hash-chained, append-only SQLite audit trail of every AI decision (hashes of input and output only, no raw text or PII; risk level, confidence, cited sources, human-oversight flag), verifies it (tampered, deleted, inserted or truncated rows are pinpointed), and generates a dynamic model card (Art. 13 & 50) from the metrics stored in the repo. Exposed through the RBAC-protected, tenant-scoped MCP tool `auditer_conformite_ai_act`; ~0.5 ms overhead per decision, silent fallback if the log is down.
 - **Product web UI & public demo (v1.25):** `interface_produit_web.py` (standard library `http.server`, port 8790) streams answers over Server-Sent Events through the full secure pipeline (PII / prompt-injection guard → hybrid RAG + ONNX reranker → Self-RAG → SHA-256 AI Act audit) with cited sources, measured latency, tokens saved and compliance status, behind server-signed HMAC demo tokens (Guest / Analyst / AI Act Auditor) that demonstrate tenant isolation and PII masking live. A dark, dependency-free dashboard shows live P50/P95 latency, FinOps token savings, the SOC sentinel status, SHA-256 chain integrity and the dynamic model card. Strict hash-based CSP, per-IP rate limiting, 9 in-process HTTP tests in CI.
+- **Procedural memory & self-generated skills (v1.26, Phase 5):** `outils/memoire_procedurale.py` logs successful tool trajectories (SQLite WAL, per tenant, PII-masked) and, once 2 trajectories with quality >= 0.8 share the same intent and tool sequence, compiles them into a pure Python `skill_<slug>(entree, appeler)` function. An AST allow-list validator rejects imports (os, subprocess, pickle...), eval/exec/open/`__import__`, dunder access and format-string tricks before saving and before every load; skills run in a restricted sandbox (16 pure builtins, injected tool dispatcher, SHA-256 code check) with 0 LLM calls, p50 0.14 ms end to end. Exposed as the RBAC-protected, AI Act-audited MCP tool `gerer_memoire_procedurale`; 27 tests in CI.
 
 *All company data in `data_demo/` is fictional and for demonstration only.*

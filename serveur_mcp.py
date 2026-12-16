@@ -11,7 +11,9 @@ Outils exposés :
 - preparer_contexte_minimal : extraits économes en tokens des fichiers du dépôt (outils/bouclier_tokens.py).
 - auditer_conformite_ai_act : fiche modèle AI Act, intégrité de la chaîne d'audit SHA-256 et événements d'audit
   du locataire de l'appelant (v1.24, outils/conformite_ai_act.py). interroger_rag_securise et
-  executer_action_metier_securisee y tracent chaque décision (empreintes seulement, repli silencieux)."""
+  executer_action_metier_securisee y tracent chaque décision (empreintes seulement, repli silencieux).
+- gerer_memoire_procedurale : mémoire procédurale (v1.26, outils/memoire_procedurale.py) ; trajectoires d'outils
+  réussies distillées en skills Python validés par AST et rejoués en sandbox, sans appel LLM."""
 import json
 from collections import Counter
 
@@ -22,7 +24,7 @@ from pydantic import ValidationError
 import securite
 from contrats import STRATEGIES, ReponseRAG, RequeteRecherche, repondre, securiser_nom
 from controle_acces import ContexteIdentite, identite_active
-from outils import conformite_ai_act
+from outils import conformite_ai_act, memoire_procedurale
 from recherche_hybride import MODES, ouvrir_collection
 
 serveur = MCPServer("rag-documentaire")
@@ -306,6 +308,79 @@ def auditer_conformite_ai_act(operation: str, id_utilisateur: str, jeton: str, l
                 "evenements": evenements}
     except Exception as erreur:
         raise ToolError(f"Journal d'audit indisponible ({_erreur_masquee(erreur)}).") from erreur
+
+
+def _outils_skills() -> dict:
+    """Outils qu'un skill procédural peut enchaîner : lecture seule, déjà ouverts sans RBAC côté MCP. Aucun outil
+    d'écriture, d'audit ni la mémoire procédurale elle-même (pas de récursion)."""
+    return {"chercher_documents": chercher_documents, "lister_documents": lister_documents,
+            "preparer_contexte_minimal": preparer_contexte_minimal}
+
+
+def _serialisable(valeur):
+    return json.loads(json.dumps(valeur, ensure_ascii=False,
+                                 default=lambda o: o.model_dump(mode="json") if hasattr(o, "model_dump") else str(o)))
+
+
+@serveur.tool()
+def gerer_memoire_procedurale(action: str, id_utilisateur: str, jeton: str, locataire_id: str = "defaut",
+                              roles: list[str] | None = None, departement: str | None = None,
+                              niveau_habilitation: int = 1, intention: str | None = None,
+                              etapes_outils: list[dict] | None = None, score_qualite: float = 1.0,
+                              tokens_consommes: int = 0, succes: bool = True, entree: dict | None = None) -> dict:
+    """Mémoire procédurale (v1.26). action : "enregistrer_trajectoire" (intention, etapes_outils =
+    [{"outil", "parametres"}], score_qualite, tokens_consommes, succes ; distillation automatique dès 2 trajectoires
+    réussies de score >= 0.8), "compiler" (toutes les intentions du locataire qui atteignent le seuil), "lister"
+    (skills du locataire, avec leur code) ou "executer" (intention, entree : rejoue le skill le plus proche, 0 appel
+    LLM). Seuls chercher_documents, lister_documents et preparer_contexte_minimal sont enchaînables. `jeton` :
+    signature HMAC-SHA256 de l'identité (clé MEMOIRE_PROCEDURALE_CLE_SECRETE, sinon AUTOMATISATION_CLE_SECRETE) ;
+    enregistrer et compiler exigent un rôle agent ou admin. Chaque appel, refusé ou non, est tracé (AI Act)."""
+    import os
+
+    try:
+        identite = ContexteIdentite(id_utilisateur=id_utilisateur, locataire_id=locataire_id,
+                                    roles=roles or ["public"], departement=departement,
+                                    niveau_habilitation=niveau_habilitation)
+    except ValidationError:
+        raise ToolError("Identité invalide.") from None
+    cle = os.environ.get("MEMOIRE_PROCEDURALE_CLE_SECRETE") or os.environ.get("AUTOMATISATION_CLE_SECRETE")
+    autorise, motif = memoire_procedurale.autoriser_action(identite, jeton, action, cle)
+    if not autorise:
+        resultat = {"statut": "refuse", "action": action, "motif": motif}
+    else:
+        memoire = memoire_procedurale.MemoireProcedurale()
+        tenant = identite.locataire_id
+        try:
+            if action == "enregistrer_trajectoire":
+                trajectoire = memoire.enregistrer_trajectoire(
+                    intention or "", etapes_outils or [], score_qualite=score_qualite,
+                    tokens_consommes=tokens_consommes, succes=succes, locataire_id=tenant, distiller=False)
+                skill = memoire.compiler_skill_depuis_trajectoires(
+                    trajectoire["empreinte_intention"], locataire_id=tenant, outils_autorises=_outils_skills()) \
+                    if succes and score_qualite >= memoire_procedurale.SEUIL_QUALITE else None
+                resultat = {"statut": "ok", "action": action, **trajectoire,
+                            "skill_compile": skill["nom"] if skill else None}
+            elif action == "compiler":
+                compiles = memoire.compiler_tout(locataire_id=tenant, outils_autorises=_outils_skills())
+                resultat = {"statut": "ok", "action": action, "skills": [c["nom"] for c in compiles]}
+            elif action == "lister":
+                resultat = {"statut": "ok", "action": action,
+                            "skills": memoire.lister_skills(locataire_id=tenant, avec_code=True)}
+            else:
+                resultat = {"action": action, **_serialisable(memoire.executer_skill_procedurale(
+                    intention or "", entree, outils=_outils_skills(), locataire_id=tenant))}
+        except memoire_procedurale.ErreurMemoireProcedurale as erreur:
+            resultat = {"statut": "invalide", "action": action, "motif": _erreur_masquee(erreur)}
+        except Exception as erreur:
+            raise ToolError(f"Mémoire procédurale indisponible ({_erreur_masquee(erreur)}).") from erreur
+    conformite_ai_act.enregistrer_decision_ia(  # v1.24 : ne lève jamais, sans effet sur la réponse
+        "gerer_memoire_procedurale", action=action if action in memoire_procedurale.ACTIONS else None,
+        tenant_id=identite.locataire_id, roles=identite.roles,
+        entree={"action": action, "intention": intention, "etapes_outils": etapes_outils, "entree": entree},
+        sortie=resultat, score_confiance=1.0 if resultat.get("statut") == "ok" else 0.0,
+        sources_citees=[f"memoire_procedurale#{resultat['skill']}"] if resultat.get("skill") else [],
+        supervision_humaine_requise=resultat.get("statut") not in ("ok", "aucun_skill"))
+    return resultat
 
 
 @serveur.tool()

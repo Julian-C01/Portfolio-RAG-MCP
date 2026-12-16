@@ -54,6 +54,10 @@ RUN python -c "import evaluation_rag_production, outils.conformite_ai_act, autom
 # du conteneur seulement (HOTE_INTERFACE_WEB), le port publié reste sur la boucle locale de l'hôte.
 COPY interface_produit_web.py ./
 RUN python -c "import interface_produit_web"
+# v1.26 : mémoire procédurale (skills distillés, validés par AST, rejoués en sandbox). Base SQLite hors image
+# (MEMOIRE_PROCEDURALE_CHEMIN, à placer dans un volume).
+COPY outils/memoire_procedurale.py ./outils/
+RUN python -c "import outils.memoire_procedurale"
 COPY data_demo/ ./data/
 # Seuls dossiers inscriptibles (volumes) : index + cache, traces.
 RUN mkdir -p /app/chroma_db /app/logs && chown rag:rag /app/chroma_db /app/logs

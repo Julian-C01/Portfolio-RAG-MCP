@@ -141,6 +141,10 @@ RISQUE_PAR_OUTIL: dict[str, str] = {
     "executer_action_metier_securisee:confirmer_creneau_rdv": "minimal",
     "executer_action_metier_securisee:interroger_crm_lecture": "minimal",
     "executer_action_metier_securisee:traiter_webhook_n8n": "minimal",
+    "gerer_memoire_procedurale:enregistrer_trajectoire": "minimal",  # v1.26 : mémoire procédurale
+    "gerer_memoire_procedurale:compiler": "minimal",
+    "gerer_memoire_procedurale:lister": "minimal",
+    "gerer_memoire_procedurale:executer": "limite",                # enchaîne des outils sans revue humaine
 }
 
 # Domaines de l'annexe III (emploi, crédit, éducation, services essentiels, biométrie) : la décision bascule en
