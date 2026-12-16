@@ -13,7 +13,10 @@ Outils exposés :
   du locataire de l'appelant (v1.24, outils/conformite_ai_act.py). interroger_rag_securise et
   executer_action_metier_securisee y tracent chaque décision (empreintes seulement, repli silencieux).
 - gerer_memoire_procedurale : mémoire procédurale (v1.26, outils/memoire_procedurale.py) ; trajectoires d'outils
-  réussies distillées en skills Python validés par AST et rejoués en sandbox, sans appel LLM."""
+  réussies distillées en skills Python validés par AST et rejoués en sandbox, sans appel LLM.
+- generer_structure_gbnf : génération contrainte par grammaire GBNF sur llama-server local (v1.27,
+  outils/generation_contrainte_gbnf.py) ; JSON RAG cité, SQL en lecture seule ou décision métier PME, validés de
+  façon déterministe, avec repli sans réseau quand le GPU local est éteint."""
 import json
 from collections import Counter
 
@@ -24,7 +27,7 @@ from pydantic import ValidationError
 import securite
 from contrats import STRATEGIES, ReponseRAG, RequeteRecherche, repondre, securiser_nom
 from controle_acces import ContexteIdentite, identite_active
-from outils import conformite_ai_act, memoire_procedurale
+from outils import conformite_ai_act, generation_contrainte_gbnf, memoire_procedurale
 from recherche_hybride import MODES, ouvrir_collection
 
 serveur = MCPServer("rag-documentaire")
@@ -380,6 +383,52 @@ def gerer_memoire_procedurale(action: str, id_utilisateur: str, jeton: str, loca
         sortie=resultat, score_confiance=1.0 if resultat.get("statut") == "ok" else 0.0,
         sources_citees=[f"memoire_procedurale#{resultat['skill']}"] if resultat.get("skill") else [],
         supervision_humaine_requise=resultat.get("statut") not in ("ok", "aucun_skill"))
+    return resultat
+
+
+@serveur.tool()
+def generer_structure_gbnf(nom_grammaire: str, invite: str, id_utilisateur: str, jeton: str,
+                           locataire_id: str = "defaut", roles: list[str] | None = None,
+                           departement: str | None = None, niveau_habilitation: int = 1) -> dict:
+    """Génération structurée contrainte par grammaire GBNF (v1.27). nom_grammaire : "reponse_rag_citee" (JSON
+    reponse/sources/confiance/abstention), "requete_sql_lecture_seule" (un seul SELECT ... FROM ..., aucun verbe
+    d'écriture ni « ; » ni commentaire) ou "decision_action_metier" (JSON pour qualifier_prospect_pme,
+    synchroniser_crm_securise, proposer_creneau_rdv). llama-server local (LLAMA_SERVER_URL, boucle locale
+    uniquement), 1 seul essai, sortie validée par la grammaire puis par les règles sémantiques ; serveur éteint :
+    repli déterministe. Rien n'est exécuté : la sortie se passe ensuite à executer_action_metier_securisee.
+    `jeton` : signature HMAC-SHA256 de l'identité (clé GBNF_CLE_SECRETE, sinon AUTOMATISATION_CLE_SECRETE) ; SQL
+    réservé à analyste/admin, décision métier à commercial/assistant/admin. Chaque appel est tracé (AI Act)."""
+    import os
+
+    try:
+        identite = ContexteIdentite(id_utilisateur=id_utilisateur, locataire_id=locataire_id,
+                                    roles=roles or ["public"], departement=departement,
+                                    niveau_habilitation=niveau_habilitation)
+    except ValidationError:
+        raise ToolError("Identité invalide.") from None
+    cle = os.environ.get("GBNF_CLE_SECRETE") or os.environ.get("AUTOMATISATION_CLE_SECRETE")
+    autorise, motif = generation_contrainte_gbnf.autoriser_generation(identite, jeton, nom_grammaire, cle)
+    if not autorise:
+        resultat = {"statut": "refuse", "nom_grammaire": nom_grammaire, "motif": motif}
+    else:
+        try:
+            generation = generation_contrainte_gbnf.generer_avec_grammaire_locale(nom_grammaire, invite)
+        except ValueError as erreur:
+            resultat = {"statut": "invalide", "nom_grammaire": nom_grammaire, "motif": _erreur_masquee(erreur)}
+        except Exception as erreur:
+            raise ToolError(f"Génération contrainte indisponible ({_erreur_masquee(erreur)}).") from erreur
+        else:
+            resultat = {"statut": "ok" if generation["valide_premier_essai"] else "non_conforme", **generation}
+    donnees = (resultat.get("validation") or {}).get("donnees") or {}
+    conformite_ai_act.enregistrer_decision_ia(  # v1.24 : ne lève jamais, sans effet sur la réponse
+        "generer_structure_gbnf",
+        action=nom_grammaire if nom_grammaire in generation_contrainte_gbnf.GRAMMAIRES_GBNF else None,
+        tenant_id=identite.locataire_id, roles=identite.roles, texte_risque=invite if isinstance(invite, str) else None,
+        entree={"nom_grammaire": nom_grammaire, "invite": invite}, sortie=resultat,
+        score_confiance=donnees.get("confiance", 1.0 if resultat.get("statut") == "ok" else 0.0)
+        if isinstance(donnees, dict) else 0.0,
+        sources_citees=donnees.get("sources", []) if isinstance(donnees, dict) else [],
+        supervision_humaine_requise=resultat.get("statut") != "ok" or bool(donnees.get("abstention")))
     return resultat
 
 

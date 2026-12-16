@@ -58,6 +58,10 @@ RUN python -c "import interface_produit_web"
 # (MEMOIRE_PROCEDURALE_CHEMIN, à placer dans un volume).
 COPY outils/memoire_procedurale.py ./outils/
 RUN python -c "import outils.memoire_procedurale"
+# v1.27 : génération contrainte par grammaire GBNF (llama-server local, LLAMA_SERVER_URL sur la boucle locale) et
+# validation déterministe ; sans serveur joignable, repli déterministe sans réseau (GBNF_MODE_HORS_LIGNE=1 pour forcer).
+COPY outils/generation_contrainte_gbnf.py ./outils/
+RUN python -c "import outils.generation_contrainte_gbnf as g; [g.grammaire(n) for n in g.GRAMMAIRES_GBNF]"
 COPY data_demo/ ./data/
 # Seuls dossiers inscriptibles (volumes) : index + cache, traces.
 RUN mkdir -p /app/chroma_db /app/logs && chown rag:rag /app/chroma_db /app/logs

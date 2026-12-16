@@ -145,6 +145,9 @@ RISQUE_PAR_OUTIL: dict[str, str] = {
     "gerer_memoire_procedurale:compiler": "minimal",
     "gerer_memoire_procedurale:lister": "minimal",
     "gerer_memoire_procedurale:executer": "limite",                # enchaîne des outils sans revue humaine
+    "generer_structure_gbnf:reponse_rag_citee": "limite",           # v1.27 : génération contrainte GBNF
+    "generer_structure_gbnf:requete_sql_lecture_seule": "minimal",  # lecture seule, rien n'est exécuté
+    "generer_structure_gbnf:decision_action_metier": "limite",      # prépare une action PME
 }
 
 # Domaines de l'annexe III (emploi, crédit, éducation, services essentiels, biométrie) : la décision bascule en

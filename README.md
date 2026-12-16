@@ -1074,6 +1074,76 @@ moyenne consommée par les trajectoires d'origine, pas une mesure de facture.
 
 ---
 
+## v1.27 : génération structurée contrainte par grammaire GBNF (Phase 5 neuro-symbolique)
+
+`outils/generation_contrainte_gbnf.py`, bibliothèque standard seule. Au lieu de demander poliment du JSON au modèle
+puis de le réparer, on **contraint l'échantillonneur** : `llama-server` (llama.cpp, GPU RX 6700 XT en Vulkan sur
+`127.0.0.1:8080`) reçoit une grammaire GBNF dans le champ `grammar` de `/completion` et ne peut produire que des
+chaînes qu'elle accepte. La sortie est structurée **au 1er essai, sans boucle de réessai**.
+
+```python
+from outils.generation_contrainte_gbnf import generer_avec_grammaire_locale, valider_sortie_contrainte
+r = generer_avec_grammaire_locale("requete_sql_lecture_seule", "Combien de contacts ?")
+r["mode"], r["sortie"], r["valide_premier_essai"]   # ("gpu_local" | "repli_deterministe", "SELECT COUNT(*) ...", True)
+valider_sortie_contrainte("requete_sql_lecture_seule", "SELECT * FROM contacts; DROP TABLE contacts")["valide"]  # False
+```
+
+**Le catalogue `GRAMMAIRES_GBNF`**
+
+- `reponse_rag_citee` : JSON strict `{"reponse": str, "sources": [str], "confiance": nombre, "abstention": bool}`,
+  quatre champs dans cet ordre et aucun autre ; la confiance est bornée **par la syntaxe** (`0`, `0.x` à 4
+  décimales, `1`, `1.0`) : `1.5`, `-0` ou `1e0` sont impossibles à générer.
+- `requete_sql_lecture_seule` : une seule instruction `SELECT colonnes FROM table [WHERE ...] [ORDER BY ...]
+  [LIMIT n]` sur des identifiants minuscules alphanumériques. Le `;`, les commentaires `--` et `/* */`, les
+  guillemets d'identifiant et tout verbe d'écriture (`DROP`, `DELETE`, `UPDATE`, `INSERT`, `UNION`, `INTO`...)
+  **ne sont pas atteignables** : le texte est rejeté dès le premier caractère interdit, quoi que tente le modèle.
+- `decision_action_metier` : JSON pour les connecteurs PME de la v1.23 ; l'action (`qualifier_prospect_pme`,
+  `synchroniser_crm_securise`, `proposer_creneau_rdv`) fixe la forme de ses paramètres.
+
+**Validation déterministe en deux temps** (`valider_sortie_contrainte`, ne lève jamais) :
+
+1. **Structure** : un interpréteur GBNF en Python pur (`analyser_gbnf`, `accepte_gbnf` ; littéraux, classes
+   niées, échappements `\xHH`/`\uHHHH`, groupes, `|`, `*`, `+`, `?`, `{m,n}`, commentaires) vérifie la syntaxe
+   des grammaires et rejoue l'acceptation côté serveur. La CI prouve ainsi, **sans GPU**, que la grammaire SQL ne
+   peut pas produire `; DROP TABLE`.
+2. **Sémantique** : champs manquants ou non autorisés, types, bornes `0.0 <= confiance <= 1.0`, `NaN` refusé, une
+   réponse affirmée (`abstention: false`) doit citer au moins une source ; SQL repassé au pare-feu lecture seule de
+   la v1.23 (défense en profondeur : `SELECT drop FROM contacts` respecte la grammaire mais est refusé, liste
+   blanche de tables en option) ; paramètres métier validés par les modèles Pydantic des connecteurs
+   (`duree_min` 15 à 120, budget plafonné, `fiche_id` sûr).
+
+**Client local GPU** (`generer_avec_grammaire_locale`) : URL `LLAMA_SERVER_URL` refusée hors de la boucle locale
+(`http://127.0.0.1`, `localhost`, `::1`, sans identifiants), `/health` puis `/completion` à température 0, clé
+`LLAMA_API_KEY` si définie, proxy d'environnement ignoré. **Un seul essai** : une sortie invalide est rapportée
+telle quelle (`valide_premier_essai: false`), jamais réessayée en douce. `mesurer_taux_validite` calcule le taux de
+validité au 1er essai par grammaire. Serveur éteint, en chargement, URL non locale ou `GBNF_MODE_HORS_LIGNE=1`
+(CI) : **repli déterministe sans réseau**, conforme par construction et prudent (la réponse RAG s'abstient, le SQL
+reste une lecture bornée `LIMIT 50`, la décision qualifie le prospect) ; le motif du repli est renvoyé.
+
+**Outil MCP `generer_structure_gbnf`** (`nom_grammaire`, `invite`) : jeton HMAC de l'identité (clé
+`GBNF_CLE_SECRETE`, sinon `AUTOMATISATION_CLE_SECRETE`) ; SQL réservé à `analyste`/`admin`, décision métier à
+`commercial`/`assistant`/`admin`, réponse RAG ouverte à toute identité signée. Rien n'est exécuté : la sortie
+validée se passe ensuite à `executer_action_metier_securisee`. Chaque appel, refus compris, est tracé dans le
+journal AI Act (empreintes seulement ; SQL « minimal », RAG et décision « limite » ; supervision humaine demandée
+si la sortie est non conforme ou si le modèle s'abstient).
+
+**Mesures** (Windows, 300 répétitions) : validation complète grammaire + sémantique **p50 0,4 à 0,54 ms**
+(156 caractères de JSON RAG : p95 0,57 ms) ; appel complet en repli **p50 0,61 ms, p95 0,94 ms**, 0 token.
+Conformité au 1er essai : **18/18 (100 %)** en repli et avec un llama-server simulé, 0 réessai ; 18 injections
+SQL (`DROP TABLE`, `; DROP`, `--`, `/* */`, `UNION`, `INTO`, `' OR '1'='1`, saut de ligne...) **toutes rejetées**
+par la grammaire. Tests : `python -m pytest tests/test_generation_contrainte_gbnf.py` (86 tests, joués en CI ;
+celui qui interroge le vrai llama-server est sauté s'il ne répond pas).
+
+**Limites :** la grammaire garantit la **forme**, pas la **vérité** : une réponse bien formée peut citer une
+mauvaise source, d'où la validation sémantique et l'abstention. Le taux de validité au 1er essai sur le GPU réel
+n'est pas encore mesuré dans ce dépôt (serveur éteint pendant la rédaction) : une génération coupée par
+`n_predict` (384 jetons) reste non conforme. La grammaire SQL ne couvre volontairement ni jointure, ni
+sous-requête, ni fonction autre que `COUNT(*)`. Les clés JSON sont imposées dans un ordre fixe : un JSON correct
+mais réordonné, produit hors grammaire, est refusé. L'interpréteur GBNF couvre le sous-ensemble utilisé par le
+catalogue, pas toute la syntaxe llama.cpp, et ne gère pas la récursion gauche.
+
+---
+
 ## English summary
 
 **Hybrid document RAG + MCP server, evaluated and containerised.** Reliable search over an SME's internal documentation (policies, pricing, SLAs, GDPR procedures) without hallucination-prone guessing.
@@ -1096,5 +1166,6 @@ moyenne consommée par les trajectoires d'origine, pas une mesure de facture.
 - **EU AI Act compliance (v1.24):** `outils/conformite_ai_act.py` keeps a SHA-256 hash-chained, append-only SQLite audit trail of every AI decision (hashes of input and output only, no raw text or PII; risk level, confidence, cited sources, human-oversight flag), verifies it (tampered, deleted, inserted or truncated rows are pinpointed), and generates a dynamic model card (Art. 13 & 50) from the metrics stored in the repo. Exposed through the RBAC-protected, tenant-scoped MCP tool `auditer_conformite_ai_act`; ~0.5 ms overhead per decision, silent fallback if the log is down.
 - **Product web UI & public demo (v1.25):** `interface_produit_web.py` (standard library `http.server`, port 8790) streams answers over Server-Sent Events through the full secure pipeline (PII / prompt-injection guard → hybrid RAG + ONNX reranker → Self-RAG → SHA-256 AI Act audit) with cited sources, measured latency, tokens saved and compliance status, behind server-signed HMAC demo tokens (Guest / Analyst / AI Act Auditor) that demonstrate tenant isolation and PII masking live. A dark, dependency-free dashboard shows live P50/P95 latency, FinOps token savings, the SOC sentinel status, SHA-256 chain integrity and the dynamic model card. Strict hash-based CSP, per-IP rate limiting, 9 in-process HTTP tests in CI.
 - **Procedural memory & self-generated skills (v1.26, Phase 5):** `outils/memoire_procedurale.py` logs successful tool trajectories (SQLite WAL, per tenant, PII-masked) and, once 2 trajectories with quality >= 0.8 share the same intent and tool sequence, compiles them into a pure Python `skill_<slug>(entree, appeler)` function. An AST allow-list validator rejects imports (os, subprocess, pickle...), eval/exec/open/`__import__`, dunder access and format-string tricks before saving and before every load; skills run in a restricted sandbox (16 pure builtins, injected tool dispatcher, SHA-256 code check) with 0 LLM calls, p50 0.14 ms end to end. Exposed as the RBAC-protected, AI Act-audited MCP tool `gerer_memoire_procedurale`; 27 tests in CI.
+- **Grammar-constrained generation (v1.27, Phase 5):** `outils/generation_contrainte_gbnf.py` ships a GBNF grammar catalogue for local `llama-server` (Vulkan GPU on 127.0.0.1): cited RAG JSON with confidence bounded to [0, 1] by the syntax itself, read-only SQL where `;`, comments and every write verb (DROP, DELETE, UPDATE, INSERT, UNION...) are unreachable, and SME connector decisions. A pure-Python GBNF interpreter proves in CI, without a GPU, that the SQL grammar cannot emit `; DROP TABLE`; a deterministic validator then checks types, bounds, extra fields, source/abstention consistency, the v1.23 read-only SQL firewall and the connectors' Pydantic models. One attempt, no retry, first-try validity measured; loopback-only client with a deterministic offline fallback for CI. Exposed as the RBAC-protected, AI Act-audited MCP tool `generer_structure_gbnf`; 86 tests in CI.
 
 *All company data in `data_demo/` is fictional and for demonstration only.*
