@@ -1144,6 +1144,88 @@ catalogue, pas toute la syntaxe llama.cpp, et ne gère pas la récursion gauche.
 
 ---
 
+## v1.28 : vérification formelle et preuves mathématiques sur actions critiques (Phase 5 neuro-symbolique)
+
+`outils/verification_formelle_z3.py`, solveur SMT **Z3** (`z3-solver`, local, sans réseau). Un test montre qu'un
+cas passe ; une **preuve** montre qu'aucun cas ne peut échouer. Chaque invariant se prouve **par réfutation** : on
+pose la politique (ou le scénario) **et la négation** de la propriété de sécurité. `unsat` (aucune affectation
+possible) vaut preuve pour **toutes** les combinaisons de paramètres ; `sat` renvoie un **contre-exemple exact**,
+en nombres rationnels (`25001/100000`, pas un flottant arrondi).
+
+```python
+from outils.verification_formelle_z3 import prouver_invariant_rbac_z3, prouver_invariant_risque_z3, POLITIQUE_RBAC_REFERENCE
+prouver_invariant_rbac_z3()["verdict"]                     # "PROUVE_SUR" : trois unsat
+affaiblie = {"regles": [*POLITIQUE_RBAC_REFERENCE["regles"],
+                        {"roles": ["admin"], "sensibilite_max": "secret", "inter_locataires": True}]}
+prouver_invariant_rbac_z3(affaiblie)["invariants"][0]["contre_exemple"]
+# {"role": "admin", "sensibilite": "public", "operation": "lecture",
+#  "tenant_requete": "locataire_1", "tenant_document": "locataire_0", "acces_accorde": True}
+```
+
+**Invariants RBAC et cloisonnement multi-locataires** (`prouver_invariant_rbac_z3`). Le modèle est symbolique :
+rôle (`invite`, `commercial`, `analyste`, `auditeur_ai_act`, `admin`), sensibilité du document (`public` <
+`interne` < `confidentiel` < `secret`), opération (`lecture`, `ecriture`) et deux locataires entiers quelconques.
+La politique testée est une liste de règles (`roles`, `sensibilite_max`, `operations`, `inter_locataires`) ; la
+**spécification de référence**, elle, est fixe. Trois propriétés sont prouvées séparément, avec un diagnostic
+précis :
+
+1. `cloisonnement_multi_locataires` : accès ⇒ `tenant_requete == tenant_document`, pour **tout** rôle, admin
+   compris ;
+2. `absence_elevation_privileges` : sensibilité ≤ habilitation de référence du rôle (invite : public ;
+   commercial : interne ; analyste et auditeur : confidentiel ; admin : secret) ;
+3. `ecriture_reservee` : seuls `commercial` et `admin` écrivent.
+
+Relâcher **une** règle (ouvrir l'inter-locataires, élargir une habilitation, donner l'écriture à l'auditeur)
+produit le contre-exemple correspondant, et les autres propriétés restent prouvées. En CI, Z3 est **recoupé avec
+une énumération exhaustive en Python pur** sur 40 politiques aléatoires : mêmes violations, et chaque
+contre-exemple est rejoué et réellement accordé par la politique fautive.
+
+**Garde-fou financier et FinOps** (`prouver_invariant_risque_z3`). Avant une décision critique, quatre invariants :
+exposition individuelle **≤ 15 %** du capital (positions du même actif cumulées), exposition par **panier corrélé
+≤ 25 %**, **perte maximale engagée < 2,5 %** (kill-switch, inégalité stricte), **plafond budgétaire FinOps
+journalier** respecté. Ce n'est pas une simple vérification de valeurs : le montant exécuté (exécution partielle
+dans `[0, montant]`), le **glissement du stop** (`[perte_max, perte_max + glissement_max_pct]`) et le **coût réel**
+(`[coût estimé, coût × (1 + marge)]`) sont des **variables symboliques** ; la preuve vaut pour toute valeur de ces
+intervalles (arithmétique réelle non linéaire : perte = montant × taux). Les décimaux saisis sont convertis en
+rationnels exacts : `0.1 + 0.05` vaut exactement 15 % (autorisé) quand le flottant donne `0.15000000000000002`.
+Entrées validées par Pydantic (NaN, infini, négatifs, champs inconnus, identifiants non sûrs : refusés).
+
+**Contrôle pré-exécution** (`verifier_action_critique_formellement`, ne lève jamais). Raccordé à
+`executer_action_metier_securisee` : chaque action du Pack PME (v1.23) a un profil (sensibilité, opération) ; les
+rôles applicatifs sont ramenés au modèle (`public` → invite, `assistant`/`automatisation` → commercial,
+`conformite`/`dpo`/`auditeur` → auditeur_ai_act, inconnu → invite). L'action ne s'exécute que si (1) la politique
+est prouvée sûre (preuve **mise en cache par empreinte**), (2) la requête concrète appartient au modèle prouvé
+(un `locataire_id` étranger dans les paramètres est refusé ; le webhook n8n garde son locataire signé HMAC) et (3)
+le `scenario_risque` éventuellement joint aux paramètres satisfait les quatre invariants (il est retiré avant
+l'exécution). Sinon : refus motivé `verification_formelle` avec le contre-exemple. z3 absent ou solveur en échec :
+`INDETERMINE`, **échec fermé**. Le **certificat** (moteur, méthode, verdict par invariant, empreintes SHA-256 de
+l'entrée, du SMT-LIB2 prouvé et du certificat) est tracé dans le **journal d'audit AI Act chaîné SHA-256** (v1.24),
+empreintes seulement : via l'outil MCP, il est cité en seconde source (`z3:<empreinte>`) de la ligne de l'action,
+une ligne par décision ; appelée seule, la fonction écrit sa propre ligne.
+
+**Outil MCP `verifier_invariants_formels`** (`cible` : `rbac` avec `politique`, ou `risque` avec `scenario` ;
+`exporter_smtlib` renvoie les formules SMT-LIB2 pour un audit indépendant) : jeton HMAC de l'identité (clé
+`VERIFICATION_FORMELLE_CLE_SECRETE`, sinon `AUTOMATISATION_CLE_SECRETE`) ; rôles `analyste`, `auditeur_ai_act`,
+`auditeur`, `conformite` ou `admin`. Chaque appel, refus compris, est tracé (AI Act, niveau « minimal » : rien
+n'est exécuté). Le Dockerfile refuse de construire l'image si la politique de référence n'est pas prouvée sûre.
+
+**Mesures** (Windows, Z3 5.5, 300 répétitions, contexte Z3 réutilisé par fil, une négation par cadre
+`push`/`pop`) : preuve RBAC complète **p50 5,0 ms, p95 8,0 ms** ; preuve de risque à 20 positions **p50 5,5 ms,
+p95 9,1 ms** ; contrôle pré-exécution d'une action **p50 2,8 ms, p95 4,6 ms**, avec scénario de risque joint
+**p50 8,2 ms, p95 13,6 ms** : sous le budget de **15 ms**. Tests : `python -m pytest
+tests/test_verification_formelle_z3.py` (45 tests, joués en CI : preuves unsat, contre-exemples des règles
+affaiblies, bornes exactes, entrées invalides, latence, concurrence entre fils, outils MCP et audit).
+
+**Limites :** la preuve porte sur le **modèle**, pas sur le code : elle garantit que la politique déclarée est
+sûre et que chaque requête y appartient, pas que `GardienAcces` ou le Pack PME implémentent fidèlement ce modèle
+(les tests et le gardien HMAC restent la deuxième ligne). La spécification de référence (habilitations, rôles
+d'écriture, seuils 15/25/2,5 %) est elle-même une hypothèse : la prouver ne la rend pas juste. Le profil de
+sensibilité des actions est déclaratif. Les invariants de risque portent sur des montants et des distances de stop
+déclarés ; ils ne modélisent ni les gaps de marché au-delà du glissement fourni, ni la corrélation réelle entre
+paniers. Une requête SMT est bornée à 2 s ; au-delà, verdict `INDETERMINE` (refus).
+
+---
+
 ## English summary
 
 **Hybrid document RAG + MCP server, evaluated and containerised.** Reliable search over an SME's internal documentation (policies, pricing, SLAs, GDPR procedures) without hallucination-prone guessing.
@@ -1167,5 +1249,6 @@ catalogue, pas toute la syntaxe llama.cpp, et ne gère pas la récursion gauche.
 - **Product web UI & public demo (v1.25):** `interface_produit_web.py` (standard library `http.server`, port 8790) streams answers over Server-Sent Events through the full secure pipeline (PII / prompt-injection guard → hybrid RAG + ONNX reranker → Self-RAG → SHA-256 AI Act audit) with cited sources, measured latency, tokens saved and compliance status, behind server-signed HMAC demo tokens (Guest / Analyst / AI Act Auditor) that demonstrate tenant isolation and PII masking live. A dark, dependency-free dashboard shows live P50/P95 latency, FinOps token savings, the SOC sentinel status, SHA-256 chain integrity and the dynamic model card. Strict hash-based CSP, per-IP rate limiting, 9 in-process HTTP tests in CI.
 - **Procedural memory & self-generated skills (v1.26, Phase 5):** `outils/memoire_procedurale.py` logs successful tool trajectories (SQLite WAL, per tenant, PII-masked) and, once 2 trajectories with quality >= 0.8 share the same intent and tool sequence, compiles them into a pure Python `skill_<slug>(entree, appeler)` function. An AST allow-list validator rejects imports (os, subprocess, pickle...), eval/exec/open/`__import__`, dunder access and format-string tricks before saving and before every load; skills run in a restricted sandbox (16 pure builtins, injected tool dispatcher, SHA-256 code check) with 0 LLM calls, p50 0.14 ms end to end. Exposed as the RBAC-protected, AI Act-audited MCP tool `gerer_memoire_procedurale`; 27 tests in CI.
 - **Grammar-constrained generation (v1.27, Phase 5):** `outils/generation_contrainte_gbnf.py` ships a GBNF grammar catalogue for local `llama-server` (Vulkan GPU on 127.0.0.1): cited RAG JSON with confidence bounded to [0, 1] by the syntax itself, read-only SQL where `;`, comments and every write verb (DROP, DELETE, UPDATE, INSERT, UNION...) are unreachable, and SME connector decisions. A pure-Python GBNF interpreter proves in CI, without a GPU, that the SQL grammar cannot emit `; DROP TABLE`; a deterministic validator then checks types, bounds, extra fields, source/abstention consistency, the v1.23 read-only SQL firewall and the connectors' Pydantic models. One attempt, no retry, first-try validity measured; loopback-only client with a deterministic offline fallback for CI. Exposed as the RBAC-protected, AI Act-audited MCP tool `generer_structure_gbnf`; 86 tests in CI.
+- **Formal verification (v1.28, Phase 5):** `outils/verification_formelle_z3.py` uses the Z3 SMT solver to prove security invariants by refutation (`unsat` on the negated property holds for every parameter combination; `sat` yields an exact rational counterexample). RBAC model: five roles, four sensitivity levels, read/write and symbolic tenants; it proves strict multi-tenant isolation, no privilege escalation and write access restricted to reference roles, and pinpoints the counterexample when a single rule is relaxed (cross-checked in CI against exhaustive enumeration on 40 random policies). Risk guard: per-asset exposure <= 15 %, correlated-basket exposure <= 25 %, committed max loss < 2.5 % (kill-switch) and the daily FinOps budget cap, proven for every executed amount, stop slippage and real cost in symbolic intervals, with exact rational arithmetic. A pre-execution check (p50 2.8 ms, p95 4.6 ms; 13.6 ms p95 with a risk scenario) now gates `executer_action_metier_securisee` and logs a SHA-256 proof certificate to the AI Act audit chain; fail-closed if Z3 is unavailable. Exposed as the RBAC-protected MCP tool `verifier_invariants_formels`; 45 tests in CI.
 
 *All company data in `data_demo/` is fictional and for demonstration only.*

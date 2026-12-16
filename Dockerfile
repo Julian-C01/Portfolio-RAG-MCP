@@ -62,6 +62,11 @@ RUN python -c "import outils.memoire_procedurale"
 # validation déterministe ; sans serveur joignable, repli déterministe sans réseau (GBNF_MODE_HORS_LIGNE=1 pour forcer).
 COPY outils/generation_contrainte_gbnf.py ./outils/
 RUN python -c "import outils.generation_contrainte_gbnf as g; [g.grammaire(n) for n in g.GRAMMAIRES_GBNF]"
+# v1.28 : vérification formelle par solveur SMT Z3 (z3-solver, dans requirements.lock) : invariants RBAC
+# multi-locataires et garde-fou risque/FinOps prouvés par réfutation ; la politique de référence doit être prouvée sûre
+# au build, sinon l'image n'est pas construite.
+COPY outils/verification_formelle_z3.py ./outils/
+RUN python -c "import outils.verification_formelle_z3 as v; assert v.prouver_invariant_rbac_z3()['verdict'] == v.PROUVE_SUR"
 COPY data_demo/ ./data/
 # Seuls dossiers inscriptibles (volumes) : index + cache, traces.
 RUN mkdir -p /app/chroma_db /app/logs && chown rag:rag /app/chroma_db /app/logs

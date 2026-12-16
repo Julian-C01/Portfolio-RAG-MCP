@@ -148,6 +148,9 @@ RISQUE_PAR_OUTIL: dict[str, str] = {
     "generer_structure_gbnf:reponse_rag_citee": "limite",           # v1.27 : génération contrainte GBNF
     "generer_structure_gbnf:requete_sql_lecture_seule": "minimal",  # lecture seule, rien n'est exécuté
     "generer_structure_gbnf:decision_action_metier": "limite",      # prépare une action PME
+    "verifier_invariants_formels:rbac": "minimal",                  # v1.28 : preuve SMT Z3, rien n'est exécuté
+    "verifier_invariants_formels:risque": "minimal",
+    "verifier_action_critique_formellement": "minimal",             # garde pré-exécution du Pack PME
 }
 
 # Domaines de l'annexe III (emploi, crédit, éducation, services essentiels, biométrie) : la décision bascule en
@@ -393,16 +396,21 @@ def enregistrer_decision_ia(outil: str, *, tenant_id: str, roles, entree, sortie
 def enregistrer_action_metier(action: str, parametres, identite, resultat: dict,
                               chemin: str | Path | None = None) -> int | None:
     """Raccord du Pack PME : règles déterministes, donc score 1 si l'action aboutit, 0 sinon ; un refus ou une
-    erreur demande une revue humaine. La source citée est la ligne du journal métier signé (v1.23)."""
+    erreur demande une revue humaine. La source citée est la ligne du journal métier signé (v1.23), puis le
+    certificat de preuve Z3 du contrôle pré-exécution (v1.28) quand il existe."""
     statut = resultat.get("statut") if isinstance(resultat, dict) else None
     seq = resultat.get("audit_seq") if isinstance(resultat, dict) else None
+    preuve = resultat.get("verification_formelle") if isinstance(resultat, dict) else None
+    certificat = preuve.get("empreinte_certificat") if isinstance(preuve, dict) else None
+    sources = [f"journal_metier#{seq}"] if isinstance(seq, int) else []
+    if isinstance(certificat, str) and certificat:
+        sources.append(f"z3:{certificat[:16]}")
     texte = _canonique(parametres) if action == "qualifier_prospect_pme" else None
     return enregistrer_decision_ia(
         "executer_action_metier_securisee", action=action, tenant_id=identite.locataire_id, roles=identite.roles,
         entree={"action": action, "parametres": parametres}, sortie=resultat, texte_risque=texte,
         score_confiance=1.0 if statut == "ok" else 0.0,
-        sources_citees=[f"journal_metier#{seq}"] if isinstance(seq, int) else [],
-        supervision_humaine_requise=statut != "ok", chemin=chemin)
+        sources_citees=sources, supervision_humaine_requise=statut != "ok", chemin=chemin)
 
 
 # --------------------------------------------------------------------------- contrôle d'accès de la consultation

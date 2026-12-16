@@ -287,7 +287,9 @@ def test_outil_action_metier_trace_la_decision(chemin, monkeypatch):
     dernier, premier = ca.lister_evenements_audit("pme-a")
     assert premier["outil_invoque"] == "executer_action_metier_securisee:qualifier_prospect_pme"
     assert (premier["score_confiance"], premier["supervision_humaine_requise"]) == (1.0, False)
-    assert premier["sources_citees"] == [f"journal_metier#{ok['audit_seq']}"]
+    assert premier["sources_citees"][0] == f"journal_metier#{ok['audit_seq']}"
+    # v1.28 : le certificat de preuve Z3 du contrôle pré-exécution est cité dans la même ligne
+    assert premier["sources_citees"][1] == f"z3:{ok['verification_formelle']['empreinte_certificat'][:16]}"
     assert (dernier["score_confiance"], dernier["supervision_humaine_requise"]) == (0.0, True)
     assert EMAIL.encode() not in octets_bruts(chemin) and TELEPHONE.encode() not in octets_bruts(chemin)
 

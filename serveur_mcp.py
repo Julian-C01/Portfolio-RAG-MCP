@@ -16,7 +16,11 @@ Outils exposés :
   réussies distillées en skills Python validés par AST et rejoués en sandbox, sans appel LLM.
 - generer_structure_gbnf : génération contrainte par grammaire GBNF sur llama-server local (v1.27,
   outils/generation_contrainte_gbnf.py) ; JSON RAG cité, SQL en lecture seule ou décision métier PME, validés de
-  façon déterministe, avec repli sans réseau quand le GPU local est éteint."""
+  façon déterministe, avec repli sans réseau quand le GPU local est éteint.
+- verifier_invariants_formels : preuves SMT Z3 (v1.28, outils/verification_formelle_z3.py) ; cloisonnement
+  multi-locataires et absence d'élévation de privilèges d'une politique RBAC, ou invariants de risque et de budget
+  FinOps d'une décision, avec contre-exemple exact si une règle est relâchée. executer_action_metier_securisee
+  passe d'abord par ce contrôle formel (certificat tracé dans l'audit AI Act)."""
 import json
 from collections import Counter
 
@@ -27,7 +31,7 @@ from pydantic import ValidationError
 import securite
 from contrats import STRATEGIES, ReponseRAG, RequeteRecherche, repondre, securiser_nom
 from controle_acces import ContexteIdentite, identite_active
-from outils import conformite_ai_act, generation_contrainte_gbnf, memoire_procedurale
+from outils import conformite_ai_act, generation_contrainte_gbnf, memoire_procedurale, verification_formelle_z3
 from recherche_hybride import MODES, ouvrir_collection
 
 serveur = MCPServer("rag-documentaire")
@@ -263,18 +267,37 @@ def executer_action_metier_securisee(action: str, parametres: dict, id_utilisate
     message, email, ...) ; synchroniser_crm_securise ({"demande": {...}}) ; proposer_creneau_rdv ({"fiche_id",
     "maturite"}) ; confirmer_creneau_rdv ({"jeton"}) ; interroger_crm_lecture ({"sql"}, SELECT seul) ;
     traiter_webhook_n8n ({"corps", "signature"} : en-tête X-Signature-HMAC). Données personnelles masquées
-    dans toute réponse et tout journal."""
+    dans toute réponse et tout journal. v1.28 : avant exécution, preuve formelle Z3 (politique RBAC prouvée,
+    requête dans le modèle prouvé, et, si `parametres` contient "scenario_risque", invariants d'exposition, de
+    perte et de budget) ; sinon refus motivé « verification_formelle » avec le contre-exemple."""
     try:
         identite = ContexteIdentite(id_utilisateur=id_utilisateur, locataire_id=locataire_id,
                                     roles=roles or ["public"], departement=departement,
                                     niveau_habilitation=niveau_habilitation)
     except ValidationError:
         raise ToolError("Identité invalide.") from None
-    try:
-        resultat = _automatisation().executer(action, parametres, identite, jeton)
-    except Exception as erreur:
-        raise ToolError(f"Action métier indisponible ({_erreur_masquee(erreur)}).") from erreur
-    conformite_ai_act.enregistrer_action_metier(action, parametres, identite, resultat)  # v1.24, sans effet sur le flux
+    scenario = None
+    if isinstance(parametres, dict) and "scenario_risque" in parametres:  # décision critique : preuve de risque
+        scenario = parametres["scenario_risque"]
+        parametres = {k: v for k, v in parametres.items() if k != "scenario_risque"}
+    preuve = verification_formelle_z3.verifier_action_critique_formellement(
+        action, parametres, identite, scenario_risque=scenario, tracer=False)  # certificat cité par la ligne d'audit
+    resume = {"verdict": preuve["verdict"], "duree_ms": preuve["duree_ms"],
+              "empreinte_certificat": preuve.get("certificat", {}).get("empreinte_certificat")}
+    if preuve["verdict"] in (verification_formelle_z3.CONTRE_EXEMPLE, verification_formelle_z3.INDETERMINE):
+        rapport = preuve["certificat"]["rapport"]
+        resultat = {"statut": "refuse", "action": action, "motif": "verification_formelle",
+                    "verification_formelle": {**resume, "requete": rapport.get("requete"),
+                                              "risque": rapport.get("risque"), "detail": rapport.get("motif")}}
+    else:
+        try:
+            resultat = _automatisation().executer(action, parametres, identite, jeton)
+        except Exception as erreur:
+            raise ToolError(f"Action métier indisponible ({_erreur_masquee(erreur)}).") from erreur
+        if isinstance(resultat, dict):
+            resultat = {**resultat, "verification_formelle": resume}
+    # v1.24, sans effet sur le flux ; v1.28 : une ligne par décision, qui cite le certificat Z3 en seconde source
+    conformite_ai_act.enregistrer_action_metier(action, parametres, identite, resultat)
     return resultat
 
 
@@ -429,6 +452,52 @@ def generer_structure_gbnf(nom_grammaire: str, invite: str, id_utilisateur: str,
         if isinstance(donnees, dict) else 0.0,
         sources_citees=donnees.get("sources", []) if isinstance(donnees, dict) else [],
         supervision_humaine_requise=resultat.get("statut") != "ok" or bool(donnees.get("abstention")))
+    return resultat
+
+
+@serveur.tool()
+def verifier_invariants_formels(cible: str, id_utilisateur: str, jeton: str, politique: dict | None = None,
+                                scenario: dict | None = None, locataire_id: str = "defaut",
+                                roles: list[str] | None = None, departement: str | None = None,
+                                niveau_habilitation: int = 1, exporter_smtlib: bool = False) -> dict:
+    """Preuves formelles par solveur SMT Z3 (v1.28), par réfutation : « unsat » sur la négation de la propriété
+    vaut preuve pour toutes les combinaisons de paramètres. cible="rbac" : `politique` ({"regles": [{"roles",
+    "sensibilite_max", "operations", "inter_locataires"}]}, défaut : politique de référence) ; prouve le
+    cloisonnement multi-locataires, l'absence d'élévation de privilèges et l'écriture réservée. cible="risque" :
+    `scenario` (capital_eur, positions, decision, glissement_max_pct, budget) ; prouve exposition individuelle
+    ≤ 15 %, panier corrélé ≤ 25 %, perte engagée < 2,5 %, plafond FinOps journalier. Verdict PROUVE_SUR ou
+    CONTRE_EXEMPLE_DETECTE avec les valeurs exactes. `jeton` : signature HMAC-SHA256 de l'identité (clé
+    VERIFICATION_FORMELLE_CLE_SECRETE, sinon AUTOMATISATION_CLE_SECRETE) ; rôles analyste, auditeur_ai_act,
+    auditeur, conformite ou admin. Chaque appel est tracé dans l'audit AI Act (certificat SHA-256)."""
+    import os
+
+    try:
+        identite = ContexteIdentite(id_utilisateur=id_utilisateur, locataire_id=locataire_id,
+                                    roles=roles or ["public"], departement=departement,
+                                    niveau_habilitation=niveau_habilitation)
+    except ValidationError:
+        raise ToolError("Identité invalide.") from None
+    cle = os.environ.get("VERIFICATION_FORMELLE_CLE_SECRETE") or os.environ.get("AUTOMATISATION_CLE_SECRETE")
+    autorise, motif = verification_formelle_z3.autoriser_verification(identite, jeton, cible, cle)
+    if not autorise:
+        resultat = {"statut": "refuse", "cible": cible, "motif": motif}
+    else:
+        try:
+            if cible == "rbac":
+                preuve = verification_formelle_z3.prouver_invariant_rbac_z3(politique, exporter_smtlib)
+            else:
+                preuve = verification_formelle_z3.prouver_invariant_risque_z3(scenario, exporter_smtlib)
+        except ValueError as erreur:
+            resultat = {"statut": "invalide", "cible": cible, "motif": _erreur_masquee(erreur)}
+        except Exception as erreur:
+            raise ToolError(f"Vérification formelle indisponible ({_erreur_masquee(erreur)}).") from erreur
+        else:
+            resultat = {"statut": "ok", "cible": cible, **preuve}
+    certificat = resultat.get("certificat") or {"verdict": resultat["statut"], "empreinte_entree": None,
+                                                "empreinte_certificat": verification_formelle_z3.empreinte(resultat)}
+    resultat["audit_id"] = verification_formelle_z3.tracer_certificat(  # v1.24 : ne lève jamais
+        "verifier_invariants_formels", certificat, identite,
+        action=cible if cible in verification_formelle_z3.CIBLES else None)
     return resultat
 
 
