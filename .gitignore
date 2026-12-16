@@ -40,3 +40,8 @@ telemetrie/
 
 # v1.13 : visuels réseaux sociaux (locaux, pas dans Git)
 assets/schema_*.png
+
+# v1.24 : journal d'audit AI Act (SQLite en WAL)
+donnees/
+*.db-wal
+*.db-shm

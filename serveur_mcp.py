@@ -8,7 +8,10 @@ Outils exposés :
   réponse est validée avant envoi (structuredContent, et sa copie JSON en texte).
   strategie="agent" : agent Self-RAG de l'étape 16 (sans validation humaine côté MCP).
 - lister_documents   : documents indexés et nombre de morceaux de chacun.
-- preparer_contexte_minimal : extraits économes en tokens des fichiers du dépôt (outils/bouclier_tokens.py)."""
+- preparer_contexte_minimal : extraits économes en tokens des fichiers du dépôt (outils/bouclier_tokens.py).
+- auditer_conformite_ai_act : fiche modèle AI Act, intégrité de la chaîne d'audit SHA-256 et événements d'audit
+  du locataire de l'appelant (v1.24, outils/conformite_ai_act.py). interroger_rag_securise et
+  executer_action_metier_securisee y tracent chaque décision (empreintes seulement, repli silencieux)."""
 import json
 from collections import Counter
 
@@ -19,6 +22,7 @@ from pydantic import ValidationError
 import securite
 from contrats import STRATEGIES, ReponseRAG, RequeteRecherche, repondre, securiser_nom
 from controle_acces import ContexteIdentite, identite_active
+from outils import conformite_ai_act
 from recherche_hybride import MODES, ouvrir_collection
 
 serveur = MCPServer("rag-documentaire")
@@ -92,10 +96,15 @@ def interroger_rag_securise(question: str, locataire_id: str = "defaut", roles: 
         raise ToolError(f"Requête invalide (champ : {champs}).") from None
     try:
         with identite_active(identite):
-            return repondre(requete, origine="mcp")
+            reponse = repondre(requete, origine="mcp")
     except Exception as erreur:
         raise ToolError(f"Recherche impossible ({_erreur_masquee(erreur)}). "
                         "Lancer d'abord : python indexeur.py") from erreur
+    # v1.24 : trace AI Act (empreintes seulement) ; ne lève jamais, ne modifie pas la réponse.
+    conformite_ai_act.enregistrer_decision_ia(
+        "interroger_rag_securise", tenant_id=identite.locataire_id, roles=identite.roles,
+        entree={"question": question, "habilitation": habilitation}, sortie=reponse, texte_risque=question)
+    return reponse
 
 
 @serveur.tool()
@@ -257,9 +266,46 @@ def executer_action_metier_securisee(action: str, parametres: dict, id_utilisate
     except ValidationError:
         raise ToolError("Identité invalide.") from None
     try:
-        return _automatisation().executer(action, parametres, identite, jeton)
+        resultat = _automatisation().executer(action, parametres, identite, jeton)
     except Exception as erreur:
         raise ToolError(f"Action métier indisponible ({_erreur_masquee(erreur)}).") from erreur
+    conformite_ai_act.enregistrer_action_metier(action, parametres, identite, resultat)  # v1.24, sans effet sur le flux
+    return resultat
+
+
+@serveur.tool()
+def auditer_conformite_ai_act(operation: str, id_utilisateur: str, jeton: str, locataire_id: str = "defaut",
+                              roles: list[str] | None = None, departement: str | None = None,
+                              niveau_habilitation: int = 1, limite: int = 50) -> dict:
+    """Conformité AI Act (v1.24). operation : "fiche" (fiche modèle dynamique, art. 13 et 50, en JSON et
+    Markdown ; toute identité signée), "verifier" (intégrité de la chaîne SHA-256 du journal d'audit) ou "lister"
+    (événements d'audit, `limite` au plus 500) ; ces deux dernières exigent un rôle conformite, dpo, auditeur ou
+    admin. `jeton` : signature HMAC-SHA256 de l'identité (clé AUDIT_AI_ACT_CLE_SECRETE, sinon
+    AUTOMATISATION_CLE_SECRETE). Les événements listés sont ceux du locataire signé de l'appelant et de lui seul.
+    Le journal ne contient que des empreintes : ni question, ni réponse, ni donnée personnelle."""
+    import os
+
+    try:
+        identite = ContexteIdentite(id_utilisateur=id_utilisateur, locataire_id=locataire_id,
+                                    roles=roles or ["public"], departement=departement,
+                                    niveau_habilitation=niveau_habilitation)
+    except ValidationError:
+        raise ToolError("Identité invalide.") from None
+    cle = os.environ.get("AUDIT_AI_ACT_CLE_SECRETE") or os.environ.get("AUTOMATISATION_CLE_SECRETE")
+    autorise, motif = conformite_ai_act.autoriser_consultation(identite, jeton, operation, cle)
+    if not autorise:
+        return {"statut": "refuse", "operation": operation, "motif": motif}
+    try:
+        if operation == "fiche":
+            return {"statut": "ok", "operation": operation, "fiche": conformite_ai_act.generer_fiche_modele_ai_act()}
+        if operation == "verifier":
+            return {"statut": "ok", "operation": operation,
+                    "integrite": conformite_ai_act.verifier_integrite_chaine_audit()}
+        evenements = conformite_ai_act.lister_evenements_audit(identite.locataire_id, limite)
+        return {"statut": "ok", "operation": operation, "tenant_id": identite.locataire_id,
+                "evenements": evenements}
+    except Exception as erreur:
+        raise ToolError(f"Journal d'audit indisponible ({_erreur_masquee(erreur)}).") from erreur
 
 
 @serveur.tool()

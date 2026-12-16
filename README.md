@@ -911,6 +911,50 @@ Le jeton d'identité n'expire pas et la passerelle n'a pas de protection contre 
 Le noeud JavaScript du workflow n'est pas exécuté par les tests : ils vérifient sa structure et le protocole de signature.
 
 
+## v1.24 : conformité AI Act européen et traçabilité juridique
+
+`outils/conformite_ai_act.py`, 0 token, sans réseau. Trois briques pour les obligations de traçabilité et de
+transparence du règlement (UE) 2024/1689 :
+
+- **Journal d'audit chaîné SHA-256** (SQLite, `donnees/audit_ai_act.db` ou `AUDIT_AI_ACT_CHEMIN` ; `/app/logs` dans
+  l'image). Une ligne par décision d'IA : horodatage UTC ISO-8601, `tenant_id`, rôles, outil invoqué, niveau de
+  risque (`minimal`, `limite`, `haut_risque`), empreintes SHA-256 de l'entrée et de la sortie, score de confiance,
+  sources citées (identifiants seulement, PII et secrets masqués), supervision humaine requise, `hash_precedent`
+  (`GENESIS_AI_ACT_2026` pour la première) et `hash_courant` (SHA-256 du JSON canonique de tous les champs, `id`
+  compris). Ni question, ni réponse, ni e-mail : un identifiant qui n'est pas un simple code (une adresse e-mail en
+  guise de locataire, par exemple) est lui aussi remplacé par une empreinte. Des déclencheurs SQLite refusent
+  `UPDATE` et `DELETE` ; les ajouts concurrents sont sérialisés (`BEGIN IMMEDIATE`).
+- **Vérification** : `verifier_integrite_chaine_audit()` recalcule la chaîne (id croissants) et renvoie
+  `{valide, total_entrees, premiere_anomalie_id, motif, dernier_hash}`. Détecte une ligne modifiée (score, locataire,
+  sources...), une ligne supprimée ou insérée au milieu, une ligne modifiée dont le hash a été recalculé, et une
+  troncature en fin de journal (compteur `sqlite_sequence` en avance).
+- **Classification des risques** : niveau par outil (`RISQUE_PAR_OUTIL` : l'assistant documentaire est `limite`,
+  art. 50), relevé à `haut_risque` dès qu'une entrée touche un domaine de l'annexe III (emploi, crédit, éducation,
+  services essentiels, biométrie). Supervision humaine requise si `haut_risque`, confiance < 0,5, abstention, blocage,
+  alerte, ou action métier refusée.
+- **Fiche modèle dynamique** (art. 13 et 50) : `generer_fiche_modele_ai_act()` renvoie un dict et son export
+  Markdown (`python outils/conformite_ai_act.py`). Les métriques sont lues dans le dépôt à chaque appel :
+  Hit@1 86,4 % / MRR 0,932 avec reranker (`benchmark_reranker.json`), 20/20 injections détectées
+  (`benchmark_securite.json`), 0/86 failles adversariales (porte CI bloquante, `tests/adversarial/cas.json`),
+  gain FinOps de la cellule R&D recalculé sur les traces locales (−24,43 % sur 996 traces au 16/12/2026).
+  Une mesure absente s'affiche « n/d », jamais une valeur par défaut.
+- **Raccordement non intrusif** : `interroger_rag_securise` et `executer_action_metier_securisee` (serveur MCP)
+  tracent chaque décision via `enregistrer_decision_ia`, qui ne lève jamais : journal indisponible, le flux continue.
+  Surcoût mesuré : 0,46 ms (P50) par décision, connexion SQLite persistante en WAL.
+- **Outil MCP** `auditer_conformite_ai_act(operation, id_utilisateur, jeton, ...)` : `fiche` (toute identité signée),
+  `verifier` et `lister` (rôles `conformite`, `dpo`, `auditeur`, `admin`). Jeton HMAC-SHA256 de l'identité (clé
+  `AUDIT_AI_ACT_CLE_SECRETE`, sinon `AUTOMATISATION_CLE_SECRETE`) ; `lister` ne renvoie que le locataire signé de
+  l'appelant, filtré par SQLite.
+- Variables : `AUDIT_AI_ACT_CHEMIN`, `AUDIT_AI_ACT=0` (désactive), `AUDIT_AI_ACT_SEL` (sel des empreintes).
+- Tests : `python -m pytest tests/test_conformite_ai_act.py` (25 tests, joués en CI).
+
+**Limites :** une chaîne SHA-256 sans clé prouve l'intégrité seulement si `dernier_hash` est ancré hors de la base
+(ticket, e-mail daté, registre externe) : qui détient le fichier peut tout réécrire. Sans `AUDIT_AI_ACT_SEL`,
+l'empreinte d'une donnée à faible entropie (un téléphone) se retrouve par force brute. La détection de l'annexe III
+est faite par motifs : elle signale, elle ne qualifie pas juridiquement. La fiche et la classification sont une aide à la
+conformité, pas un avis juridique ni une évaluation de conformité au sens du règlement. Dans l'image Docker, les
+`benchmark_*.json` sont exclus : la fiche y affiche « n/d » pour ces mesures.
+
 ---
 
 ## English summary
@@ -931,5 +975,7 @@ Le noeud JavaScript du workflow n'est pas exécuté par les tests : ils vérifie
 - **Deployment:** `docker compose up --build` indexes the documents, then serves the API on localhost. Embedding and reranker models baked into the image, runs offline, non-root, read-only document mount.
 - **CI and hardened production (step 18):** GitHub Actions runs the tests and fails the build when retrieval, multi-part recall, PII or abstention metrics drop below `seuils_ci.json`; dependencies and ONNX models are hash-locked. `docker-compose.prod.yml` puts Caddy (HTTPS, security headers, route allow-list) in front of an API with no published port and no outbound network, in read-only, capability-free containers. Validated locally, not yet on a VPS.
 - **Sovereign local-first router (v1.10):** a local gateway (`127.0.0.1:8765`, OpenAI-style `POST /v1/chat/completions`) in front of `llama-server` (Vulkan, Qwen2.5-Coder-7B), AST code skeletons to shrink context, a secret-detection firewall, cloud disabled by default with no provider wired in, and a pytest safety net that executes generated code (not a sandbox). Measured: 84.4% token reduction on this repo's Python files (skeletons without target symbols, best case); local model quality not evaluated.
+
+- **EU AI Act compliance (v1.24):** `outils/conformite_ai_act.py` keeps a SHA-256 hash-chained, append-only SQLite audit trail of every AI decision (hashes of input and output only, no raw text or PII; risk level, confidence, cited sources, human-oversight flag), verifies it (tampered, deleted, inserted or truncated rows are pinpointed), and generates a dynamic model card (Art. 13 & 50) from the metrics stored in the repo. Exposed through the RBAC-protected, tenant-scoped MCP tool `auditer_conformite_ai_act`; ~0.5 ms overhead per decision, silent fallback if the log is down.
 
 *All company data in `data_demo/` is fictional and for demonstration only.*

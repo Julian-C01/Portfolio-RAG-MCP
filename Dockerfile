@@ -9,6 +9,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     MODELES_DIR=/opt/modeles \
     CHROMA_DIR=/app/chroma_db \
     DATA_DIR=/app/data \
+    AUDIT_AI_ACT_CHEMIN=/app/logs/audit_ai_act.db \
     LANGSMITH_TRACING=false
 
 RUN useradd --create-home --uid 1000 rag
@@ -40,6 +41,12 @@ RUN python -c "import outils.bouclier_tokens"
 # Étape 27 : bus d'événements, agents décentralisés et ligne de commande du produit.
 COPY bus_agents.py agents_decentralises.py cli_produit.py mycelium.py ruche_hybride.py sentinelle_jardin.py cellule_rd_finops.py automatisation_metier_securisee.py ./
 RUN python -c "import bus_agents, agents_decentralises, cli_produit"
+# v1.22 : évaluation RAG en production (outil MCP evaluer_qualite_rag_production).
+COPY evaluation_rag_production.py ./
+# v1.24 : conformité AI Act. Journal chaîné SHA-256 dans /app/logs (volume). Les benchmark_*.json restent hors de
+# l'image (.dockerignore) : la fiche modèle y affiche « n/d » au lieu de mesures figées.
+COPY outils/conformite_ai_act.py ./outils/
+RUN python -c "import evaluation_rag_production, outils.conformite_ai_act, automatisation_metier_securisee"
 COPY data_demo/ ./data/
 # Seuls dossiers inscriptibles (volumes) : index + cache, traces.
 RUN mkdir -p /app/chroma_db /app/logs && chown rag:rag /app/chroma_db /app/logs
