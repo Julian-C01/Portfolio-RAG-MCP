@@ -9,6 +9,7 @@ def _journal_ai_act_temporaire(tmp_path_factory):
     mp.setenv("AUDIT_AI_ACT_CHEMIN", str(tmp_path_factory.mktemp("audit_ai_act") / "audit_ai_act.db"))
     mp.setenv("MEMOIRE_PROCEDURALE_CHEMIN",
               str(tmp_path_factory.mktemp("memoire_procedurale") / "memoire_procedurale.db"))  # v1.26
+    mp.setenv("SYSTEME_IMMUNITAIRE_CHEMIN", str(tmp_path_factory.mktemp("systeme_immunitaire")))  # v1.33 : jamais Cerveau2
     mp.setenv("GBNF_MODE_HORS_LIGNE", "1")  # v1.27 : jamais d'appel au llama-server local pendant les tests
     yield
     mp.undo()

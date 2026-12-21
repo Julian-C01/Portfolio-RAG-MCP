@@ -1125,12 +1125,31 @@ def _borner(lignes: list, budget: int) -> str:
 
 # ------------------------------------------------------------------------------------------- API publique
 
+def sous_graphe_immunise(sonde: Sonde, cible: str, profondeur: int = 2, budget_tokens_max: int = 1200,
+                         dossier_anticorps=None) -> str:
+    """Sous-graphe suivi des anticorps v1.33 des fichiers visés (un quart du budget au plus, total sous le budget)."""
+    budget = max(int(budget_tokens_max), 64)
+    try:
+        from src.systeme_immunitaire import bloc_injection  # import tardif : le hook pré-commit reste léger
+    except ImportError:
+        return sonde.sous_graphe(cible, profondeur, budget)
+    symboles = sonde.resoudre_cible(cible)[:3]
+    chemins = sorted({s["chemin"] for s in symboles} | {cible.strip().replace("\\", "/").partition("::")[0]})
+    bloc = bloc_injection(chemins, sorted({s["nom"] for s in symboles}), budget // 4, dossier_anticorps)
+    if not bloc:
+        return sonde.sous_graphe(cible, profondeur, budget)
+    return f"{sonde.sous_graphe(cible, profondeur, budget - estimer_tokens(bloc) - 1)}\n{bloc}"
+
+
 def extraire_sous_graphe_impact(racine, cible: str, profondeur: int = 2, budget_tokens_max: int = 1200,
-                                chemin_index=None) -> str:
-    """Sous-graphe d'impact de `cible` dans le dépôt `racine`, borné à `budget_tokens_max` tokens."""
+                                chemin_index=None, anticorps: bool = True, dossier_anticorps=None) -> str:
+    """Sous-graphe d'impact de `cible` dans le dépôt `racine`, borné à `budget_tokens_max` tokens ; les anticorps
+    du système immunitaire (v1.33) liés aux fichiers interrogés y sont injectés automatiquement."""
     with Sonde(racine, chemin_index) as sonde:
         sonde.rafraichir(inclure_notes=False)
-        return sonde.sous_graphe(cible, profondeur, budget_tokens_max)
+        if not anticorps:
+            return sonde.sous_graphe(cible, profondeur, budget_tokens_max)
+        return sous_graphe_immunise(sonde, cible, profondeur, budget_tokens_max, dossier_anticorps)
 
 
 def rechercher_memoire_unifiee(requete: str, limite: int = 5, racine=None, dossier_notes=None,
@@ -1183,6 +1202,7 @@ def main(argv=None) -> int:
     parseur.add_argument("--cible", help="symbole (nom, module.nom, chemin::nom) ou fichier")
     parseur.add_argument("--profondeur", type=int, default=2)
     parseur.add_argument("--budget", type=int, default=1200, help="budget de tokens du sous-graphe")
+    parseur.add_argument("--sans-anticorps", action="store_true", help="n'injecte pas les anticorps (v1.33)")
     parseur.add_argument("--benchmark", action="store_true", help="avec --cible : gain contre la lecture aveugle")
     parseur.add_argument("--recherche", help="requête dans la mémoire unifiée code + notes")
     parseur.add_argument("--limite", type=int, default=5)
@@ -1194,7 +1214,8 @@ def main(argv=None) -> int:
     with Sonde(args.racine, args.index, notes) as sonde:
         stats = sonde.rafraichir(inclure_notes=bool(args.recherche))
         if args.cible:
-            print(sonde.sous_graphe(args.cible, args.profondeur, args.budget))
+            print(sonde.sous_graphe(args.cible, args.profondeur, args.budget) if args.sans_anticorps
+                  else sous_graphe_immunise(sonde, args.cible, args.profondeur, args.budget))
             if args.benchmark:
                 print(json.dumps(sonde.mesurer_gain_tokens(args.cible, args.profondeur, args.budget),
                                  ensure_ascii=False))

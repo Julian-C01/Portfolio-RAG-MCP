@@ -541,7 +541,17 @@ def executer_post_commit(racine=".", cerveau=None, maintenant=None, chemin_index
         + ([f"[[{NOTE_INDEX}]]"] if index else []) + [f"[[{NOTE_RADAR}]]"]
     journal = journaliser(cerveau, info, version, lien, liens, depot, maintenant)
     return {"statut": "journalise" if journal else "deja_journalise", "journal": journal, "roadmap": cochees,
-            "index": index, "radar": radar, "version": version}
+            "index": index, "radar": radar, "version": version, "anticorps": _immuniser(info, cerveau)}
+
+
+def _immuniser(info: dict, cerveau) -> str | None:
+    """v1.33 : un commit `fix` devient un anticorps dans `Cerveau2/Systeme-Immunitaire` (id, None ou échec)."""
+    try:
+        from src.systeme_immunitaire import DOSSIER_IMMUNITAIRE, distiller_commit
+        anticorps = distiller_commit(info, os.path.join(cerveau, DOSSIER_IMMUNITAIRE))
+    except Exception as exc:  # noqa: BLE001 - le journal passe avant l'immunité
+        return f"échec : {type(exc).__name__}"
+    return anticorps.id if anticorps else None
 
 
 def _hook_post_commit(cerveau=None, chemin_index=None) -> int:
@@ -552,7 +562,8 @@ def _hook_post_commit(cerveau=None, chemin_index=None) -> int:
         return 0
     if r["statut"] == "journalise":
         details = [f"journal {os.path.basename(r['journal'])}"] + ([f"roadmap +{len(r['roadmap'])}"] if r["roadmap"] else []) \
-            + (["index"] if r["index"] else []) + ["radar"]
+            + (["index"] if r["index"] else []) + ["radar"] \
+            + ([f"anticorps {r['anticorps']}"] if (r.get("anticorps") or "").startswith("AC-") else [])
         print(f"[usine] Cerveau2 : {' · '.join(details)}", file=sys.stderr)
     return 0
 
