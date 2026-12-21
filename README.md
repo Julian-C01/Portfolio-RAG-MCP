@@ -1,6 +1,6 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Roadmap Ingénieur IA : 40/40 étapes complétées](https://img.shields.io/badge/roadmap-40%2F40%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) **v1.29** : banc d'essai reproductible de toute l'architecture et article de synthèse, voir [v1.29](#v129--banc-dessai-reproductible-et-article-de-synthèse-clôture--4040-étapes).
+![Roadmap Ingénieur IA : 41/45 étapes complétées](https://img.shields.io/badge/roadmap-41%2F45%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) **v1.30** : sonde AST « Rayons X » (rayon d'explosion, sous-graphe d'impact borné en tokens, -99 % de contexte mesuré) et pont Obsidian automatique par hooks Git, voir [v1.30](#v130--sonde-ast--rayons-x--et-pont-obsidian-automatique-phase-6). Phase 5 close à 40/40 avec la [v1.29](#v129--banc-dessai-reproductible-et-article-de-synthèse-clôture--4040-étapes).
 
 > Recherche fiable dans la documentation interne d'une PME (**Markdown, texte, PDF et Word, tableaux compris**), en **deux étages** : **sens + mots exacts** fusionnés par **RRF** sur de petits morceaux (*chunking parent-enfant*), puis **reclassement par un Cross-Encoder** ONNX ; exposés à Claude via **MCP** et à n8n via une **API HTTP**, mesurés par une **suite d'évaluation automatisée** (Hit@1, Hit@3, MRR, latence), déployables en **une commande Docker**, sans aucune donnée envoyée à un tiers.
 
@@ -1270,6 +1270,57 @@ ces mesures et sur l'historique git (v1.0 à v1.29). Tests : `python -m pytest t
 (23 tests : schéma du JSON, P50 <= P95 <= P99, reproductibilité du bloc déterministe, hors-ligne strict, CLI, packaging,
 présence de l'article et cohérence de ses chiffres avec le résumé mesuré). La CI exécute le banc en `--iterations 5`.
 
+
+## v1.30 : sonde AST « Rayons X » et pont Obsidian automatique (Phase 6)
+
+**Symphonie N°2, Palier 1 (Étape 41).** Deux modules dans `src/`, sans aucune dépendance hors bibliothèque standard :
+
+- **`src/sonde_ast_rayons_x.py`** indexe le code (Python par `ast`, JavaScript / TypeScript et SQL par analyse
+  lexicale) et les notes Markdown de Cerveau2 dans `.usine_index.sqlite` (SQLite, table virtuelle FTS5). Le cache est
+  incrémental : date et taille, puis empreinte SHA-256 ; un cache de dossiers évite de relister ceux qui n'ont pas bougé
+  (les dizaines de milliers d'images du coffre Obsidian). Pour un symbole, la sonde calcule le **rayon d'explosion**
+  (appelants directs et indirects, résolus par imports, alias et `self` ; criticité FAIBLE / MODERE / CRITIQUE), pour un
+  dépôt le code mort probable et les blocs de plus de 60 lignes, et livre au modèle un **sous-graphe d'impact borné en
+  tokens** (signature typée, appelants avec la ligne d'appel, tests, dépendances) au lieu des fichiers entiers.
+- **`src/pont_obsidian_auto.py`** installe des hooks Git à 0 token LLM sur les quatre dépôts. **pre-commit** : bloque un
+  secret ou une clé en clair dans les lignes ajoutées, un fichier sensible indexé (`.env`, clé privée), une erreur
+  `ast.parse`, ou une fonction CRITIQUE modifiée sans aucun test qui l'atteigne (jusqu'à 6 niveaux d'appel).
+  **post-commit** : bloc horodaté dans `Cerveau2/Journal-Ingenieur/AAAA-MM-JJ.md` (wikilinks), étape cochée dans
+  `Roadmap-Ingenieur-IA.md` et `00-Index-Ecosysteme-GNJ.md` avancé quand le sujet porte `v1.XX`, radar
+  `Cerveau2/Radar-Dette-Technique.md` réécrit. Idempotent ; un hook existant est sauvegardé puis chaîné.
+
+```bash
+python -m src.sonde_ast_rayons_x --racine . --cible masquer_pii --benchmark   # sous-graphe + gain mesuré
+python -m src.sonde_ast_rayons_x --recherche "masquage des données personnelles"
+python -m src.sonde_ast_rayons_x --racine . --dette                           # --json pour la liste complète
+python -m src.pont_obsidian_auto --installer-hooks                            # --desinstaller-hooks pour revenir
+```
+
+**Mesures sur ce dépôt** (Ryzen 5 5600, Windows 11, Python 3.12) :
+
+| Mesure | Résultat |
+|---|---|
+| Index froid, code + Cerveau2 | 484 fichiers (90 de code, 394 notes) en 0,9 à 3,2 s |
+| Rafraîchissement à chaud sans changement | **12,7 ms** médiane (code + notes, 9 essais, max 14,9 ms) ; code seul 2,7 ms |
+| Sous-graphe de `securite.masquer_pii` (34 appelants directs, 29 fichiers) | 1 139 tokens contre 188 864 pour lire les 31 fichiers : **-99,4 %** |
+| 5 fonctions les plus exposées du dépôt | gain moyen **-99,0 %**, budget de 1 200 tokens tenu partout |
+| Dette (23 ms pour tout le dépôt) | 96 fonctions CRITIQUE sur 1 078 (≈ 9 %), toutes testées ; 25 blocs > 60 lignes ; 1 candidat code mort |
+| Recherche mémoire unifiée code + notes | 1,6 ms |
+| Pré-commit, analyse (diff git compris) | 47 ms (doc seule), 53 ms (3 fonctions), 124 ms (fonction la plus appelée du dépôt) |
+| Pré-commit, temps mur | 160 à 235 ms, dont ≈ 70 ms de démarrage de Python et ≈ 60 ms par processus git sur ce poste |
+
+**Limites :** analyse statique (appels dynamiques, `getattr` et répartition de `NodeVisitor` invisibles ; un nom défini
+une seule fois sert de repli) ; JS/TS et SQL lus par expressions régulières, pas par un parseur complet ; le code mort
+est une heuristique par nom ; tokens estimés à 4 caractères par token, même règle des deux côtés du gain ; l'objectif
+de 100 ms vaut pour l'analyse, pas pour le lancement des processus, qui coûte à lui seul ≈ 130 ms sur ce poste ; si
+l'outil plante, le hook laisse passer le commit avec un avertissement, et `git commit --no-verify` reste le
+contournement assumé.
+
+Tests : `python -m pytest tests/test_sonde_ast_rayons_x.py` (36 tests : index multi-langages, cache SHA-256 sous
+15 ms, rayon d'explosion Python / JS / TS / SQL, code mort et blocs longs, budget de tokens, gain > 80 % sur un dépôt
+synthétique et sur ce dépôt, mémoire unifiée avec et sans FTS5, CLI, base corrompue, secrets et faux positifs, hooks
+réels sur un dépôt git temporaire avec Journal, Roadmap, Index et Radar idempotents).
+
 ---
 
 ## English summary
@@ -1297,5 +1348,6 @@ présence de l'article et cohérence de ses chiffres avec le résumé mesuré). 
 - **Grammar-constrained generation (v1.27, Phase 5):** `outils/generation_contrainte_gbnf.py` ships a GBNF grammar catalogue for local `llama-server` (Vulkan GPU on 127.0.0.1): cited RAG JSON with confidence bounded to [0, 1] by the syntax itself, read-only SQL where `;`, comments and every write verb (DROP, DELETE, UPDATE, INSERT, UNION...) are unreachable, and SME connector decisions. A pure-Python GBNF interpreter proves in CI, without a GPU, that the SQL grammar cannot emit `; DROP TABLE`; a deterministic validator then checks types, bounds, extra fields, source/abstention consistency, the v1.23 read-only SQL firewall and the connectors' Pydantic models. One attempt, no retry, first-try validity measured; loopback-only client with a deterministic offline fallback for CI. Exposed as the RBAC-protected, AI Act-audited MCP tool `generer_structure_gbnf`; 86 tests in CI.
 - **Formal verification (v1.28, Phase 5):** `outils/verification_formelle_z3.py` uses the Z3 SMT solver to prove security invariants by refutation (`unsat` on the negated property holds for every parameter combination; `sat` yields an exact rational counterexample). RBAC model: five roles, four sensitivity levels, read/write and symbolic tenants; it proves strict multi-tenant isolation, no privilege escalation and write access restricted to reference roles, and pinpoints the counterexample when a single rule is relaxed (cross-checked in CI against exhaustive enumeration on 40 random policies). Risk guard: per-asset exposure <= 15 %, correlated-basket exposure <= 25 %, committed max loss < 2.5 % (kill-switch) and the daily FinOps budget cap, proven for every executed amount, stop slippage and real cost in symbolic intervals, with exact rational arithmetic. A pre-execution check (p50 2.8 ms, p95 4.6 ms; 13.6 ms p95 with a risk scenario) now gates `executer_action_metier_securisee` and logs a SHA-256 proof certificate to the AI Act audit chain; fail-closed if Z3 is unavailable. Exposed as the RBAC-protected MCP tool `verifier_invariants_formels`; 45 tests in CI.
 - **Reproducible end-to-end benchmark (v1.29, roadmap 40/40):** `bench_architecture_complete.py` measures the real code of six links, fully offline (network connections are blocked and counted: 0), with P50/P95/P99, throughput, memory and success rate per operation: PII/injection guardrails (P50 0.092 ms for the full pipeline), tenant-partitioned semantic cache (hit 0.050 ms, miss 0.036 ms, 0 cross-tenant leaks in 500 attempts), AST-compiled procedural memory (0.143 ms, 0 LLM calls), GBNF (18/18 valid on first try via the deterministic fallback, 18/18 SQL injections rejected), Z3 pre-execution check (2.643 ms, 7.843 ms with a risk scenario) and the SHA-256 audit chain (full verification of 56 rows in 0.801 ms; tampering and deletion detected). The JSON separates a byte-for-byte deterministic block (SHA-256 fingerprint) from machine-dependent timings. Run `python bench_architecture_complete.py --iterations 50 --sortie donnees/rapport_bench_v1_29.json`; the engineering write-up is in `docs/ARTICLE_SYNTHESE_ARCHITECTURE.md`; 23 tests in CI.
+- **AST "X-ray" probe and automatic Obsidian bridge (v1.30, Phase 6):** `src/sonde_ast_rayons_x.py` indexes Python (ast), JS/TS and SQL plus the Obsidian notes into SQLite FTS5 with an incremental SHA-256 cache (12.7 ms warm refresh), computes each symbol's blast radius (direct/indirect callers, LOW/MODERATE/CRITICAL) and serves a token-bounded impact subgraph instead of whole files (-99.4 % tokens on `masquer_pii`, -99.0 % on the five most exposed functions); `src/pont_obsidian_auto.py` installs zero-LLM Git hooks that block plaintext secrets, syntax errors and untested CRITICAL changes, and journal significant commits into the Obsidian vault.
 
 *All company data in `data_demo/` is fictional and for demonstration only.*

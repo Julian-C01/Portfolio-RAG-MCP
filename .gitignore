@@ -45,3 +45,6 @@ assets/schema_*.png
 donnees/
 *.db-wal
 *.db-shm
+
+# v1.30 : index local de la sonde AST « Rayons X » (cache reconstructible)
+.usine_index.sqlite*
