@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "usine-gnj": {
+      "type": "stdio",
+      "command": ".venv/Scripts/python.exe",
+      "args": ["-m", "src.mcp_usine_gnj"],
+      "env": {}
+    }
+  }
+}
