@@ -1,6 +1,6 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Roadmap Ingénieur IA : 41/45 étapes complétées](https://img.shields.io/badge/roadmap-41%2F45%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) **v1.30** : sonde AST « Rayons X » (rayon d'explosion, sous-graphe d'impact borné en tokens, -99 % de contexte mesuré) et pont Obsidian automatique par hooks Git, voir [v1.30](#v130--sonde-ast--rayons-x--et-pont-obsidian-automatique-phase-6). Phase 5 close à 40/40 avec la [v1.29](#v129--banc-dessai-reproductible-et-article-de-synthèse-clôture--4040-étapes).
+![Roadmap Ingénieur IA : 42/45 étapes complétées](https://img.shields.io/badge/roadmap-42%2F45%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) **v1.31** : auto-réparation locale sécurisée (worktree isolé, serveur Vulkan local, Tribunal des 3 Juges, quarantaine Obsidian), voir [v1.31](#v131--auto-réparation-locale-sécurisée-phase-6). **v1.30** : sonde AST « Rayons X » (rayon d'explosion, sous-graphe d'impact borné en tokens, -99 % de contexte mesuré) et pont Obsidian automatique par hooks Git, voir [v1.30](#v130--sonde-ast--rayons-x--et-pont-obsidian-automatique-phase-6). Phase 5 close à 40/40 avec la [v1.29](#v129--banc-dessai-reproductible-et-article-de-synthèse-clôture--4040-étapes).
 
 > Recherche fiable dans la documentation interne d'une PME (**Markdown, texte, PDF et Word, tableaux compris**), en **deux étages** : **sens + mots exacts** fusionnés par **RRF** sur de petits morceaux (*chunking parent-enfant*), puis **reclassement par un Cross-Encoder** ONNX ; exposés à Claude via **MCP** et à n8n via une **API HTTP**, mesurés par une **suite d'évaluation automatisée** (Hit@1, Hit@3, MRR, latence), déployables en **une commande Docker**, sans aucune donnée envoyée à un tiers.
 
@@ -1321,6 +1321,57 @@ Tests : `python -m pytest tests/test_sonde_ast_rayons_x.py` (36 tests : index mu
 synthétique et sur ce dépôt, mémoire unifiée avec et sans FTS5, CLI, base corrompue, secrets et faux positifs, hooks
 réels sur un dépôt git temporaire avec Journal, Roadmap, Index et Radar idempotents).
 
+## v1.31 : auto-réparation locale sécurisée (Phase 6)
+
+**Symphonie N°2, Palier 2 (Étape 42).** `src/auto_reparation_locale.py` répare (ou optimise) le dépôt pendant la nuit
+sans jamais toucher `main` ni envoyer une ligne de code hors de la machine :
+
+- **Isolement physique** : `git worktree` temporaire hors du dépôt, sur la branche `auto-amelioration/AAAA-MM-JJ`
+  (contrôlée avant chaque écriture : branche, racine de l'arbre, chemin hors du dépôt), supprimé avec sa branche en fin
+  de cycle. **Liste Noire** : `noyau_constitutionnel`, migrations SQL, `.env*`, `CLAUDE.md`, `.github/workflows` ;
+  s'y ajoutent l'anti-triche (tests, `conftest.py`, le module lui-même) et les fichiers non Python. **Budget** :
+  40 lignes modifiées et 2 fichiers au plus, vérifiés en mémoire avant toute écriture.
+- **Diagnostic compressé** : `compresser_diagnostic_erreur` réduit la sortie pytest à 5 lignes au plus (exception,
+  3 cadres du projet, ligne fautive ; `site-packages` et chemins absolus retirés).
+- **Proposition** : serveur local Vulkan (`llama-server` + Qwen2.5-Coder-7B, `http://127.0.0.1:8080`, refusé hors de la
+  boucle locale) en une génération à température 0 contrainte par un `json_schema`, puis validation stricte (clés exactes,
+  types, bornes). Hors ligne, serveur absent ou JSON hors contrat : **repli déterministe** (faute de frappe
+  `NameError` / `AttributeError` corrigée par la suggestion de Python ou `difflib`).
+- **Tribunal des 3 Juges**, le premier échec suffit : **1. AST/sécurité** (syntaxe, aucun danger nouveau : imports
+  `subprocess`/`socket`/`pickle`..., `eval`/`exec`/`__import__`, `shell=True`, dunders ; aucun secret ni marqueur
+  `nosec`/`noqa`/`ignore-secret` ajouté) ; **2. Z3** (contrat de mutation prouvé par réfutation, puis preuves RBAC et
+  risque de la v1.28 rejouées sur le code muté, avec un témoin qui doit rester détecté : un vérificateur neutralisé est
+  repéré) ; **3. tests** (pytest ciblé + test auto-généré qui vérifie import et API publique, puis benchmark
+  `time.perf_counter` contre la référence). Au moindre échec, **rollback atomique** (`os.replace` depuis un instantané
+  mémoire, contrôle octet à octet).
+- **Quarantaine** : seules les mutations victorieuses sont ajoutées à `Cerveau2/Propositions-IA/AAAA-MM-JJ.md`
+  (diff applicable par `git apply`, verdicts, case de validation humaine ; idempotent par empreinte). Rien n'est commité.
+
+```bash
+python -m src.auto_reparation_locale --racine . --tests tests/test_parametres_rag.py      # réparation (défaut)
+python -m src.auto_reparation_locale --mode optimisation --cible recherche_hybride.py::fusion_rrf --repetitions 3
+python -m src.auto_reparation_locale --hors-ligne --json                                   # sans modèle, rapport JSON
+```
+
+**Mesures** (Ryzen 5 5600, Windows 11, Python 3.12) :
+
+| Mesure | Résultat |
+|---|---|
+| Rollback atomique (200 essais) | **0,58 ms** médiane, 0,71 ms p95 |
+| Compression d'un échec pytest réel | 5 130 caractères → 161 (4 lignes) |
+| Cycle complet sur dépôt de test, réparation victorieuse | ≈ 2,8 s, dont ≈ 1,2 s par passe pytest ; Juge 1 0,3 ms, Juge 2 2,5 ms |
+| Juge 2 sur ce dépôt (preuves RBAC + risque rejouées) | ≈ 0,33 s (sous-processus) |
+| Cycle sur ce dépôt, `tests/test_parametres_rag.py` | `rien_a_reparer` en 9,1 s, aucune trace laissée dans le dépôt |
+
+**Limites :** le repli déterministe ne corrige que des fautes de frappe ; l'optimisation exige le modèle local ; le
+benchmark mesure des passes pytest (tolérance 1,5× ou +500 ms contre le bruit de démarrage) ; le Juge 2 ne rejoue les
+preuves Z3 que si `outils/verification_formelle_z3.py` existe dans l'arbre ; la validation humaine reste la dernière
+barrière.
+
+Tests : `python -m pytest tests/test_auto_reparation_locale.py` (69 tests : Vulkan simulé, URL hors boucle locale,
+JSON hors contrat, Liste Noire, budget de 40 lignes et 2 fichiers, rollback sur échec de test, Juges 1 à 3, vérificateur
+Z3 neutralisé, isolement du worktree, fiche de quarantaine Obsidian et diff applicable).
+
 ---
 
 ## English summary
@@ -1349,5 +1400,6 @@ réels sur un dépôt git temporaire avec Journal, Roadmap, Index et Radar idemp
 - **Formal verification (v1.28, Phase 5):** `outils/verification_formelle_z3.py` uses the Z3 SMT solver to prove security invariants by refutation (`unsat` on the negated property holds for every parameter combination; `sat` yields an exact rational counterexample). RBAC model: five roles, four sensitivity levels, read/write and symbolic tenants; it proves strict multi-tenant isolation, no privilege escalation and write access restricted to reference roles, and pinpoints the counterexample when a single rule is relaxed (cross-checked in CI against exhaustive enumeration on 40 random policies). Risk guard: per-asset exposure <= 15 %, correlated-basket exposure <= 25 %, committed max loss < 2.5 % (kill-switch) and the daily FinOps budget cap, proven for every executed amount, stop slippage and real cost in symbolic intervals, with exact rational arithmetic. A pre-execution check (p50 2.8 ms, p95 4.6 ms; 13.6 ms p95 with a risk scenario) now gates `executer_action_metier_securisee` and logs a SHA-256 proof certificate to the AI Act audit chain; fail-closed if Z3 is unavailable. Exposed as the RBAC-protected MCP tool `verifier_invariants_formels`; 45 tests in CI.
 - **Reproducible end-to-end benchmark (v1.29, roadmap 40/40):** `bench_architecture_complete.py` measures the real code of six links, fully offline (network connections are blocked and counted: 0), with P50/P95/P99, throughput, memory and success rate per operation: PII/injection guardrails (P50 0.092 ms for the full pipeline), tenant-partitioned semantic cache (hit 0.050 ms, miss 0.036 ms, 0 cross-tenant leaks in 500 attempts), AST-compiled procedural memory (0.143 ms, 0 LLM calls), GBNF (18/18 valid on first try via the deterministic fallback, 18/18 SQL injections rejected), Z3 pre-execution check (2.643 ms, 7.843 ms with a risk scenario) and the SHA-256 audit chain (full verification of 56 rows in 0.801 ms; tampering and deletion detected). The JSON separates a byte-for-byte deterministic block (SHA-256 fingerprint) from machine-dependent timings. Run `python bench_architecture_complete.py --iterations 50 --sortie donnees/rapport_bench_v1_29.json`; the engineering write-up is in `docs/ARTICLE_SYNTHESE_ARCHITECTURE.md`; 23 tests in CI.
 - **AST "X-ray" probe and automatic Obsidian bridge (v1.30, Phase 6):** `src/sonde_ast_rayons_x.py` indexes Python (ast), JS/TS and SQL plus the Obsidian notes into SQLite FTS5 with an incremental SHA-256 cache (12.7 ms warm refresh), computes each symbol's blast radius (direct/indirect callers, LOW/MODERATE/CRITICAL) and serves a token-bounded impact subgraph instead of whole files (-99.4 % tokens on `masquer_pii`, -99.0 % on the five most exposed functions); `src/pont_obsidian_auto.py` installs zero-LLM Git hooks that block plaintext secrets, syntax errors and untested CRITICAL changes, and journal significant commits into the Obsidian vault.
+- **Secure local self-repair (v1.31, Phase 6):** `src/auto_reparation_locale.py` runs nightly repair/optimisation in a throwaway `git worktree` on `auto-amelioration/YYYY-MM-DD` (never `main`), with a strict blacklist (constitutional core, SQL migrations, `.env`, `CLAUDE.md`, CI workflows, tests) and a 40-line / 2-file mutation budget. pytest failures are compressed to at most 5 lines and sent to a loopback-only Vulkan `llama-server` (Qwen2.5-Coder-7B) under a strict JSON schema, with a deterministic offline fallback. Every mutation faces three judges (AST/security, Z3 mutation contract plus the v1.28 RBAC/risk proofs replayed on the mutated code, targeted pytest + an auto-generated API test + a `perf_counter` benchmark); any failure triggers an atomic rollback (0.58 ms median). Winners are only written to an Obsidian quarantine note for human review; 69 tests in CI.
 
 *All company data in `data_demo/` is fictional and for demonstration only.*
