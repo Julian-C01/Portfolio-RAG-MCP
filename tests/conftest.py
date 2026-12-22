@@ -1,7 +1,7 @@
 """Réglages communs de pytest : le journal AI Act (v1.24), la mémoire procédurale (v1.26) et le registre des
 compétences distillées (v1.37) écrivent dans un dossier temporaire, jamais dans le dépôt, tout comme celui des
 hypothèses certifiées (v1.38) et le bus neuronal fédéré avec sa clé (v1.39) ; la génération GBNF (v1.27) reste
-hors ligne."""
+hors ligne ; le rapport de l'arène de benchmark (v1.40) ne remplace jamais celui du dépôt."""
 import pytest
 
 
@@ -22,5 +22,8 @@ def _journal_ai_act_temporaire(tmp_path_factory):
     mp.setenv("BUS_FEDERE_CHEMIN", str(tmp_path_factory.mktemp("bus_federe")))
     mp.setenv("BUS_FEDERE_CLE_CHEMIN", str(tmp_path_factory.mktemp("cle_bus_federe") / "bus_federe.cle"))
     mp.delenv("BUS_FEDERE_CLE", raising=False)
+    # v1.40 : l'arène de benchmark écrit son rapport Markdown hors du dépôt, jamais dans rapports/
+    mp.setenv("ARENE_BENCHMARK_RAPPORT",
+              str(tmp_path_factory.mktemp("arene_benchmark") / "RAPPORT_BENCHMARK_SCIENTIFIQUE.md"))
     yield
     mp.undo()

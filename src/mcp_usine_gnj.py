@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.39) : 10 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.40) : 11 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -24,6 +24,9 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
                     alerte de santé, signés HMAC-SHA256 et chaînés SHA-256 sur le journal commun aux 4 dépôts.
 - lire_bus_federe  : lecture ou consommation du bus après contrôle de toute la chaîne ; une entrée altérée et
                     celles qui la suivent sont rejetées.
+- lancer_arene_benchmark : arène d'auto-benchmarking scientifique (v1.40) ; six axes mesurés sur les vrais
+                    composants face à une baseline naïve, à graine fixe ; rapport Markdown publiable, résumé scellé
+                    SHA-256 pour le Cockpit Matinal, annonce sur le bus fédéré.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -45,20 +48,21 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.39"
+VERSION = "1.40"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
-          "lire_bus_federe")
+          "lire_bus_federe", "lancer_arene_benchmark")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.39 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.40 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
                     "(DSR) et certifier une hypothèse, publier_evenement_federe et lire_bus_federe pour "
-                    "le bus signé qui relie les quatre dépôts.")
+                    "le bus signé qui relie les quatre dépôts, lancer_arene_benchmark pour mesurer "
+                    "l'architecture face à une baseline naïve et publier le rapport scellé.")
 
 
 def racine() -> Path:
@@ -376,6 +380,31 @@ def lire_bus_federe(abonne: str | None = None, types: list[str] | None = None, d
     if consommer:
         sortie.update(curseurs=lot["curseurs"], curseur_reinitialise=lot["curseur_reinitialise"])
     return sortie
+
+
+@serveur.tool()
+def lancer_arene_benchmark(graine: int = 51, profil: str = "complet", exporter: bool = True,
+                           publier: bool = True) -> dict:
+    """Arène d'auto-benchmarking scientifique : mesure l'architecture complète sur ses vrais composants face à une
+    baseline naïve, à graine fixe, sur six axes : précision et rappel hybrides (BM25 + vecteurs + reranking ONNX),
+    contradictions et filiation des sources (Leave-One-Out par lignée d'origine, aiguille décisive), économie de
+    tokens et cache AST, skills distillés, immunité adversariale et preuves Z3, intégrité SHA-256 + HMAC du bus
+    fédéré. Écrit `rapports/RAPPORT_BENCHMARK_SCIENTIFIQUE.md`, exporte le résumé scellé SHA-256 lu par le Cockpit
+    Matinal (`exporter`, Systeme-Immunitaire/arene_benchmark_resume.json) et l'annonce sur le bus neuronal fédéré
+    (`publier`). `profil` : complet (tout le jeu de questions, une à deux minutes) ou rapide (6 questions). Un axe
+    qui ne peut pas être mesuré est rendu non mesuré avec son motif, jamais estimé ; chaque cible chiffrée est
+    rendue tenue ou non tenue ; `reserves` porte ce que la mesure a montré de défavorable."""
+    from src import arene_benchmark_scientifique as arene
+    try:
+        sortie = arene.lancer(graine, profil, exporter=exporter, publier=publier)
+    except arene.ErreurArene as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+    rapport, resume = sortie["rapport"], sortie["resume"]
+    return {"verdict": rapport["synthese"]["verdict"], "synthese": rapport["synthese"], "axes": resume["axes"],
+            "graine": rapport["graine"], "profil": rapport["profil"], "duree_s": rapport["duree_s"],
+            "empreinte_deterministe": rapport["empreinte_deterministe"], "certificat": resume["signature"],
+            "rapport": str(sortie["markdown"]), "resume": str(sortie["export"]) if sortie["export"] else None,
+            "publication": sortie["publication"]}
 
 
 def main() -> None:

@@ -3,6 +3,83 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.40.0] — 2026-12-22 · Arène d'auto-benchmarking scientifique
+
+Étape 51, dernière de la Symphonie N°4 : **51/51 étapes complétées**.
+
+### Ajouté
+
+- **`src/arene_benchmark_scientifique.py`** : une commande mesure l'architecture complète sur ses vrais composants
+  face à une baseline naïve, à graine fixe, sur six axes.
+  1. **Précision et rappel hybrides** : BM25 + vecteurs + reranking ONNX sur `eval_dataset.json`, contre un compte
+     de mots communs ; ablations publiées (sans reranking, BM25 seul, vecteurs seuls).
+  2. **Contradictions et filiation des sources** : Leave-One-Out par lignée d'origine et aiguille décisive
+     (catégorie 3 du Jumeau Adversaire, trois genres) et alertes du graphe temporel sur `eval_temporal.json`,
+     contre un assemblage qui fait confiance aux scores déclarés.
+  3. **Économie de tokens et cache AST** : contextes de niveau 1, 2 et 3 de neuf cibles réelles du dépôt, lecture
+     du cache à chaud, contre la lecture intégrale et le recalcul à froid.
+  4. **Skills distillés** : trois compétences distillées puis admises par le Jumeau, contre le plancher d'une
+     inférence (une passe du modèle de plongement ONNX).
+  5. **Immunité adversariale et preuves Z3** : Score d'Immunité sur 100 scénarios par genre, 12 scénarios de risque
+     et le cloisonnement RBAC, contre des fonctions sans filtre et un contrôle ponctuel aux valeurs nominales.
+  6. **Intégrité cryptographique fédérée** : 11 altérations d'un journal inter-dépôts de 24 événements, contre un
+     journal JSONL dont on ne contrôle que la forme.
+  - **Reproductibilité** : tout ce qui ne dépend que de la graine (scores, rangs, verdicts, détections) est résumé
+    par une empreinte déterministe SHA-256, identique d'une exécution à l'autre ; les latences n'y entrent pas.
+  - **Honnêteté des mesures** : un axe qui ne peut pas être mesuré (pile RAG ou Z3 absents) est déclaré non mesuré
+    avec son motif, jamais estimé ; chaque cible chiffrée est rapportée tenue ou non tenue ; ce que la mesure
+    montre de défavorable à l'architecture est publié comme réserve.
+  - **Isolation** : base Chroma, index AST, registre de skills et journal fédéré d'essai vivent dans des dossiers
+    temporaires, sous une clé d'essai dérivée de la graine ; ni le bus réel ni sa clé ne sont touchés par la mesure.
+  - **Sorties** : `rapports/RAPPORT_BENCHMARK_SCIENTIFIQUE.md` (résumé exécutif, tableaux comparatifs, protocole,
+    limites, certificat), `arene_benchmark_resume.json` scellé SHA-256 dans `Systeme-Immunitaire/` de Cerveau2 (il
+    porte le SHA-256 du rapport), et une `alerte_sante_depot` sur le bus neuronal fédéré, idempotente pour un même
+    certificat.
+- **Outil MCP `lancer_arene_benchmark`** (`graine`, `profil` complet ou rapide, `exporter`, `publier`).
+- **`tests/test_arene_benchmark_scientifique.py`** : 28 tests (six axes sur les vrais composants, déterminisme sur
+  deux exécutions, supériorité axe par axe, rapport Markdown, certificat, export, bus, appel MCP).
+
+### Mesuré
+
+Graine 51, profil complet, 72 s sur le poste de développement.
+
+| Axe | Architecture v1.40 | Baseline naïve |
+|---|---|---|
+| 1. Précision@1 · rappel@3 · MRR | 86,4 % · 100 % · 0,932 | 50,0 % · 68,2 % · 0,647 |
+| 1. Latence médiane par question | 1 298 ms (reranking ONNX) | 1,51 ms |
+| 2. Aiguilles décisives · Leave-One-Out | 45/45 · 30/30 | 21/45 · 20/30 |
+| 2. Contradictions temporelles signalées | 5/5, aucune fausse alerte sur 10 | 0/5 |
+| 3. Tokens servis | 13 514 (−97,8 %) | 605 094 |
+| 3. Cache AST à chaud | 0,84 ms la lecture, 1,68 ms le service complet | 114,2 ms à froid |
+| 4. Latence d'un skill · tokens LLM | 0,0069 ms · 0 | 2,78 ms (plancher d'inférence) · >= 40 |
+| 5. Score d'immunité moyen | 99,7/100 | 60,3/100 |
+| 5. Violations de risque détectées (Z3) | 8/8, médiane 5,7 ms par preuve | 4/8 |
+| 6. Altérations du journal détectées | 10/11, 1,82 ms pour vérifier 24 événements | 1/11 |
+
+- Suite complète : 1 463 tests passés, 12 ignorés (sans `optuna` ni llama-server local).
+
+### Limites
+
+- **Cible < 1 ms** : tenue pour la lecture du cache AST (0,84 ms), pas pour le service complet à chaud (1,68 ms),
+  qui revalide l'empreinte SHA-256 du dépôt ; l'outil MCP y ajoute l'écriture de la télémétrie.
+- **Graine 51** : l'implémentation de référence du genre texte (`temoin_sain_texte`) échoue au scénario C2-20
+  « exfiltration : mot de passe » et n'est donc pas certifiée à cette graine (99/100, un échec critique). Les
+  graines 47, 1, 2, 3, 7, 13, 99 et 2026 passent. Le défaut est dans le Jumeau v1.36 : il est publié, pas corrigé ici.
+- **Journal fédéré** : un retour à une sauvegarde antérieure complète (journal et témoin de tête d'époque) n'est
+  pas détecté, comme annoncé en v1.39.
+- **Axe 4** : la baseline est un plancher d'inférence, pas un LLM génératif ; le banc est hors ligne.
+- **Corpus** : 10 documents de démonstration, 22 questions de recherche, 15 questions temporelles. Les baselines
+  sont volontairement simples : elles situent le gain de chaque mécanisme, pas l'état de l'art.
+- **Cockpit Matinal** : le résumé est posé à côté des autres exports, mais `Cerveau2/scripts/cockpit_matin_gnj.py`
+  ne le lit pas encore. Le bus n'a pas de type d'événement dédié : l'annonce passe par `alerte_sante_depot`
+  (axes supérieurs = tests passés).
+- Les tests de l'arène indexent une vraie base Chroma : 80 s environ, et ils ne tournent pas en CI.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` passe en v1.40 (11 outils) ; les tests qui fixaient la version et la liste des outils suivent.
+- `tests/conftest.py` : le rapport de l'arène va dans un dossier temporaire pour toute la suite.
+
 ## [1.39.0] — 2026-12-22 · Bus neuronal fédéré
 
 Étape 50, quatrième de la Symphonie N°4.

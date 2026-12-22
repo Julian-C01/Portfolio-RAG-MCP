@@ -1376,8 +1376,10 @@ Z3 neutralisé, isolement du worktree, fiche de quarantaine Obsidian et diff app
 
 ## Feuille de route : Symphonie N°4 « L'Architecte Souverain » (étapes 47 à 51)
 
-Les étapes 1 à 46 mènent à la v1.35. Les étapes 47 à 50 sont livrées (v1.36 à v1.39, voir le
-[CHANGELOG](CHANGELOG.md)) ; la dernière est prévue, **elle n'est pas encore développée**.
+**v1.40.0 — Symphonie N°4 51/51 complétée.** Les étapes 1 à 46 mènent à la v1.35 ; les étapes 47 à 51 sont livrées
+(v1.36 à v1.40, voir le [CHANGELOG](CHANGELOG.md)). La dernière mesure toutes les autres : le
+[rapport de benchmark scientifique](rapports/RAPPORT_BENCHMARK_SCIENTIFIQUE.md) se régénère en une commande,
+`python -m src.arene_benchmark_scientifique --graine 51`.
 
 | Étape | Chantier | Contenu visé |
 |---:|---|---|
@@ -1385,7 +1387,7 @@ Les étapes 1 à 46 mènent à la v1.35. Les étapes 47 à 50 sont livrées (v1.
 | 48 | Distillation Nocturne de Compétences (Dreaming & Skill Consolidation) | **Livrée (v1.37).** Raisonnements récurrents convertis en fonctions Python déterministes (< 0,1 ms pour une demande connue, 0 token), activées à partir de 95/100 au Jumeau Adversaire ; analyse locale sur RX 6700 XT, repli hors ligne (`src/distillation_nocturne_skills.py`, outil MCP `distiller_competence`). |
 | 49 | Synthèse Neuro-Symbolique d'Hypothèses (Symbolic Alpha & Code Synthesizer) | **Livrée (v1.38).** Hypothèses en deux lignes (alpha, règle de décision) sous grammaire GBNF ; cinq invariants prouvés par Z3 (ni contradiction, ni lecture du futur, position bornée), DSR >= 0,95 dégonflé par tous les essais, puis Jumeau Adversaire >= 95/100 ; registre scellé SHA-256. Sans série fournie, banc synthétique : aucune preuve d'alpha réel (`src/synthese_neuro_symbolique.py`, outil MCP `synthetiser_hypothese`). |
 | 50 | Orchestrateur Fédéré Multi-Dépôts & Bus de Preuves SHA-256 (Cross-Repo Neural Bus) | **Livrée (v1.39).** Journal JSONL commun aux 4 dépôts, chaîné SHA-256 et signé HMAC-SHA256 sous une clé gardée hors du coffre ; quatre types d'événements sous contrat (anticorps, hypothèse certifiée, télémétrie FinOps, alerte de santé) ; toute entrée altérée est rejetée avec celles qui la suivent ; résumé scellé pour le Cœur du Cockpit (`src/bus_neuronal_federe.py`, outils MCP `publier_evenement_federe` et `lire_bus_federe`). Les trois autres dépôts et le Cockpit ne sont pas encore branchés en lecture. |
-| 51 | Arène d'Auto-Benchmarking Scientifique & Rapport Reproductible en 1 Clic (Autonomous Research Arena) | rapport publiable sur GitHub et LinkedIn. |
+| 51 | Arène d'Auto-Benchmarking Scientifique & Rapport Reproductible en 1 Clic (Autonomous Research Arena) | **Livrée (v1.40).** Six axes mesurés sur les vrais composants face à une baseline naïve, à graine fixe (51) : MRR 0,932 contre 0,647 (reranking ONNX, au prix de 1,3 s par question) ; aiguilles décisives 45/45 contre 21/45 et contradictions temporelles 5/5 contre 0/5 ; tokens servis −97,8 % ; skill distillé à 0,007 ms et 0 token ; immunité 99,7/100 contre 60,3/100 et violations de risque 8/8 contre 4/8 sous Z3 ; altérations du journal fédéré 10/11 contre 1/11. Rapport Markdown, résumé scellé SHA-256 exporté vers Cerveau2 et annoncé sur le bus (`src/arene_benchmark_scientifique.py`, outil MCP `lancer_arene_benchmark`). Trois réserves publiées dans le rapport : le service complet du cache AST à chaud prend 1,68 ms (cible < 1 ms tenue pour la seule lecture du cache, 0,84 ms), l'implémentation de référence du genre texte échoue à un scénario d'exfiltration à cette graine, un retour à une sauvegarde antérieure complète du journal n'est pas détecté. Le Cockpit ne lit pas encore le résumé. |
 
 ## English summary
 
