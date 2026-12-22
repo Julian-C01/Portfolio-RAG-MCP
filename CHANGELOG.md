@@ -3,6 +3,91 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.42.0] — 2026-12-22 · Indexation fractale auto-adaptative
+
+Étape 53, deuxième de la Symphonie N°5 : **53 étapes livrées**.
+
+### Ajouté
+
+- **`src/decoupage_fractal_entropie.py`** : le grain du découpage suit la densité du texte, au lieu d'une taille
+  fixe qui coupe une règle en deux et noie un chiffre dans dix lignes de récit. Bibliothèque standard seule, aucun
+  modèle, 0 token cloud.
+  1. **Segments insécables** (`SegmentAtomique`) : phrases, items de liste, titres, blocs de code, formules,
+     tableaux. Une phrase n'est pas coupée sur une abréviation (« art. 12 », « L. 145-31 »), un décimal, une
+     parenthèse, une citation ou une formule en ligne. Une phrase qui s'achève par « : » reste soudée à la liste,
+     à la formule, au code ou au tableau qu'elle introduit.
+  2. **Mesure** : chaque segment reçoit une densité critique (nombres, dates, symboles logiques et mathématiques,
+     termes normatifs et juridiques, combinés en « OU bruité ») et une entropie de 0 à 1 qui y ajoute la surprise
+     moyenne de ses mots sous le modèle unigramme du document et leur nouveauté. C'est un score composite borné, pas
+     une entropie de Shannon au sens strict.
+  3. **Dérive** : à chaque frontière, 1 moins le cosinus entre les racines des trois segments qui précèdent et des
+     trois qui suivent. Une rupture de sujet est retenue sur un maximum local au-dessus du seuil (0,9 en tête de
+     paragraphe, 0,98 au milieu) ; un titre ouvre toujours une section.
+  4. **Blocs** (`BlocFractal`) : document (niveau 0), sections (niveau 1), blocs larges sur le récit homogène
+     (jusqu'à 1 500 caractères) et blocs fins, un par segment dense ; plusieurs segments denses consécutifs forment
+     une zone dense dont chaque segment est un bloc de niveau 3. Chaque bloc porte `parent_id`, `niveau_fractal`,
+     `entropie`, `derive` et `hash_sha256` (SHA-256 du document entre `debut` et `fin`). Le résultat est scellé
+     SHA-256 au format du Jumeau Adversaire, comme le bilan de l'étape 52.
+  5. **Passerelle** (`evaluer_couverture_fractale`) : un document brut est découpé, ses sections sont auditées par
+     la mémoire prospective (étape 52) et chaque preuve, ou le contexte proche d'une lacune, est rattachée au bloc
+     fin qui la porte. Une rupture de sujet borne l'héritage d'entité et d'année : sur le cas d'essai (une
+     menuiserie nommée, puis une boulangerie dont le chiffre d'affaires est cité), l'étape 52 seule rend `REPONDRE`
+     par héritage à tort, la passerelle rend `REPONDRE_AVEC_RESERVE`.
+- **`controler_integrite(texte, decoupage)`** : signature, empreinte de chaque bloc, filiation, et feuilles qui
+  couvrent le document sans trou ni recouvrement.
+- **Outil MCP `decouper_fractal(texte, sensibilite_entropie=0.55)`** : blocs structurés, scores d'entropie et de
+  dérive, synthèse des ruptures et certificat SHA-256 (`signature`). `sensibilite_entropie` va de 0 (aucun bloc
+  fin) à 1 (un bloc par segment) : un segment est dense quand son entropie atteint `1 - sensibilite_entropie`.
+- **CLI** : `python -m src.decoupage_fractal_entropie --fichier doc.md [--sensibilite 0.55] [--requete "..."]
+  [--resume]`.
+- **`tests/test_decoupage_fractal_entropie.py`** : 34 tests. Phrases jamais coupées (abréviations, décimaux,
+  parenthèses, citations), code, formules et tableaux insécables, introduction soudée à sa liste, positions exactes
+  et couverture totale, fins de ligne Windows, signaux comptés, contraste dense contre récit, nouveauté lexicale,
+  rupture de sujet entre paragraphes et au milieu d'un paragraphe, absence de fausse rupture dans un récit homogène,
+  hiérarchie parent-enfant, aucune règle coupée quels que soient les réglages, monotonie de la sensibilité, scellé
+  et altérations détectées, signature stable d'un processus à l'autre (`PYTHONHASHSEED`), entrées refusées,
+  expressions régulières sous charge, passerelle vers l'étape 52, CLI, latence, appel par le protocole MCP.
+
+### Mesuré
+
+Poste de développement, Python 3.12, médiane sur 1 000 appels (60 pour la plus grande charge).
+
+| Charge | Texte jamais vu | Texte en cache |
+|---|---:|---:|
+| Découpage, 1 776 caractères (19 segments, 14 blocs) | 0,86 ms | 0,25 ms |
+| Découpage, 8 888 caractères (95 segments, 66 blocs) | 3,66 ms | 1,05 ms |
+| Découpage, 71 118 caractères (760 segments, 521 blocs) | 31,98 ms | pas de cache au-delà de 65 536 caractères |
+| Découpage et audit étape 52, 1 776 caractères | 1,57 ms | 0,50 ms |
+| Découpage et audit étape 52, 8 888 caractères | 4,73 ms | 1,37 ms |
+
+La cible de 5 ms est tenue jusqu'à une dizaine de milliers de caractères ; au-delà le temps croît avec la taille,
+de l'ordre de 0,45 ms par millier de caractères (394 ms pour la borne de 400 000 caractères). Suite complète : 1 636 tests passés, 12 ignorés.
+`bandit` : aucune alerte sur le module, le serveur MCP et l'étape 52. `ruff` : aucun signalement sur les deux
+fichiers ajoutés.
+
+### Limites
+
+- La dérive est lexicale. Un changement de sujet qui garde le même vocabulaire n'est pas vu ; deux paragraphes d'un
+  même sujet sans mot commun sont séparés. Aucune rupture n'est cherchée sur les deux premiers segments d'une
+  section.
+- Les termes normatifs viennent d'une liste française et anglaise. Une année isolée compte pour une date, y compris
+  quand c'est une quantité (« 2000 salariés »).
+- Une règle répartie sur deux phrases indépendantes n'est pas soudée. Un segment n'étant jamais coupé, un bloc peut
+  dépasser la taille visée.
+- Les seuils (saturation des signaux, 0,9 de dérive, 1 500 caractères) sont réglés sur le jeu d'essai du dépôt, pas
+  sur un corpus annoté : aucune mesure de qualité de récupération n'est publiée pour ce découpage.
+- Le découpage n'est pas encore branché sur l'ingestion (`rag.py`) : l'index Chroma garde son découpage
+  parent-enfant.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` passe en v1.42 : 13 outils. Le paramètre de l'outil s'écrit `sensibilite_entropie`, sans
+  accent, comme tous les identifiants du dépôt : une clé de schéma accentuée risque d'être refusée par un client
+  ou une API d'outils qui n'admet que l'ASCII (risque non mesuré ici, écarté par précaution). Les tests qui figent
+  la version et le nombre d'outils suivent.
+- `src/memoire_prospective_lacunes.py` : option `--document rapport.md` de la CLI, qui passe par la passerelle
+  fractale. Le moteur et son bilan ne changent pas (version 1.41 conservée).
+
 ## [1.41.0] — 2026-12-22 · Mémoire prospective et détection de lacunes
 
 Étape 52, première de la Symphonie N°5.

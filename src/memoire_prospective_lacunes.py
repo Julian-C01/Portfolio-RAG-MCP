@@ -1,6 +1,7 @@
 """Mémoire prospective et détection de lacunes (v1.41, étape 52) : ce que le corpus prouve, ce qu'il ne prouve pas.
 
 Lancer : python -m src.memoire_prospective_lacunes --requete "..." --passage "..." [--passage "..."] [--fichier p.json]
+         python -m src.memoire_prospective_lacunes --requete "..." --document rapport.md   (découpage fractal, étape 53)
 
 Avant toute réponse, le moteur confronte la requête aux passages récupérés et rend un bilan scellé. Tout est
 déterministe, local et sans modèle : bibliothèque standard seule, 0 token cloud. Mesuré sur le poste de
@@ -845,16 +846,25 @@ def main(argv=None) -> int:
     lecteur.add_argument("--requete", required=True)
     lecteur.add_argument("--passage", action="append", default=[], help="texte d'un passage (répétable)")
     lecteur.add_argument("--fichier", help="fichier JSON : liste de textes ou d'objets {texte, source}")
+    lecteur.add_argument("--document", help="document brut (UTF-8) : découpé fractalement (étape 53), puis audité "
+                                            "section par section, chaque preuve rattachée à son bloc fin")
     options = lecteur.parse_args(argv)
     try:
-        passages = list(options.passage)
-        if options.fichier:
-            charge = json.loads(Path(options.fichier).read_text(encoding="utf-8"))
-            if not isinstance(charge, list):
-                raise ErreurLacunes("fichier de passages : une liste JSON est attendue")
-            passages += charge
-        bilan = analyser_lacunes_prospectives(options.requete, passages)
-    except (ErreurLacunes, OSError, json.JSONDecodeError) as exc:
+        if options.document:
+            if options.passage or options.fichier:
+                raise ErreurLacunes("--document s'emploie sans --passage ni --fichier")
+            from src import decoupage_fractal_entropie as fractal
+            bilan = fractal.evaluer_couverture_fractale(options.requete,
+                                                        Path(options.document).read_text(encoding="utf-8"))
+        else:
+            passages = list(options.passage)
+            if options.fichier:
+                charge = json.loads(Path(options.fichier).read_text(encoding="utf-8"))
+                if not isinstance(charge, list):
+                    raise ErreurLacunes("fichier de passages : une liste JSON est attendue")
+                passages += charge
+            bilan = analyser_lacunes_prospectives(options.requete, passages)
+    except (OSError, ValueError) as exc:  # ErreurLacunes, refus du découpage, JSON ou UTF-8 illisible
         print(f"refus : {exc}", file=sys.stderr)
         return 2
     try:  # une console qui ne sait pas écrire « € » ou « … » rend le caractère échappé plutôt qu'une erreur

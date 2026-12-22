@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.41) : 12 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.42) : 13 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -30,6 +30,9 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
 - analyser_lacunes_prospectives : mémoire prospective (v1.41) ; la requête est décomposée en besoins de preuve,
                     chacun rendu COUVERTE, PARTIELLE ou ABSENTE face aux passages récupérés ; bilan scellé SHA-256
                     et recommandation REPONDRE, REPONDRE_AVEC_RESERVE ou ABSTENTION_LACUNE_CRITIQUE, sans modèle.
+- decouper_fractal : indexation fractale auto-adaptative (v1.42) ; le document est découpé en blocs fins là où il
+                    est dense (chiffres, dates, formules, règles) et en blocs larges là où il raconte, sans couper
+                    une phrase, une formule ou une règle ; ruptures de sujet, arbre parent-enfant, scellé SHA-256.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -51,15 +54,15 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.41"
+VERSION = "1.42"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
-          "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives")
+          "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.41 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.42 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -67,7 +70,9 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.41 : contexte_chirur
                     "le bus signé qui relie les quatre dépôts, lancer_arene_benchmark pour mesurer "
                     "l'architecture face à une baseline naïve et publier le rapport scellé, "
                     "analyser_lacunes_prospectives avant de répondre à partir de passages récupérés : ce "
-                    "qu'ils prouvent, ce qui manque, et s'il faut répondre, réserver ou s'abstenir.")
+                    "qu'ils prouvent, ce qui manque, et s'il faut répondre, réserver ou s'abstenir, "
+                    "decouper_fractal pour indexer un document brut : blocs fins sur les zones denses, blocs "
+                    "larges sur le récit, ruptures de sujet et arbre scellé SHA-256.")
 
 
 def racine() -> Path:
@@ -429,6 +434,29 @@ def analyser_lacunes_prospectives(requete: str, passages: list[str]) -> dict:
     try:
         return lacunes.analyser_lacunes_prospectives(requete, passages)
     except lacunes.ErreurLacunes as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def decouper_fractal(texte: str, sensibilite_entropie: float = 0.55) -> dict:
+    """Indexation fractale auto-adaptative : à appeler pour découper un document brut AVANT de l'indexer ou de
+    l'auditer. Le texte est lu en segments insécables (phrases, items, titres, blocs de code, formules, tableaux ;
+    une phrase en « : » reste soudée à ce qu'elle introduit). Chaque segment reçoit une `densite` critique
+    (nombres, dates, symboles logiques et mathématiques, termes normatifs et juridiques) et une `entropie` de 0.0 à
+    1.0 qui y ajoute la surprise et la nouveauté lexicales ; chaque frontière reçoit une `derive` (1 - cosinus des
+    racines de part et d'autre). Rend `blocs`, en ordre de lecture : le document (niveau 0), ses sections (niveau
+    1, ouvertes par un titre ou une rupture de sujet), puis des blocs larges `narratif` sur le récit homogène et
+    des blocs fins `atome` sur les zones denses, regroupés en `zone_dense` quand ils se suivent. Chaque bloc porte
+    `id`, `parent_id`, `niveau_fractal`, `entropie`, `derive`, `debut`, `fin` et `hash_sha256` (SHA-256 du texte
+    entre `debut` et `fin`) ; seule une feuille porte son `texte`. `sensibilite_entropie` : 0.0 aucun bloc fin, 1.0
+    un bloc par segment, 0.55 par défaut. `synthese` compte les blocs et liste les `ruptures` ; `signature` est le
+    certificat SHA-256 du résultat. Déterministe, local, 0 token cloud, de l'ordre de la milliseconde pour quelques
+    milliers de caractères ; `latence_ms` est mesurée à chaque appel et n'entre pas dans le scellé. La dérive est
+    lexicale : un changement de sujet qui garde le même vocabulaire n'est pas vu."""
+    from src import decoupage_fractal_entropie as fractal
+    try:
+        return fractal.decouper_fractal(texte, sensibilite_entropie)
+    except fractal.ErreurDecoupage as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 
