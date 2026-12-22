@@ -1,6 +1,6 @@
 """Réglages communs de pytest : le journal AI Act (v1.24), la mémoire procédurale (v1.26) et le registre des
-compétences distillées (v1.37) écrivent dans un dossier temporaire, jamais dans le dépôt ; la génération GBNF (v1.27)
-reste hors ligne."""
+compétences distillées (v1.37) écrivent dans un dossier temporaire, jamais dans le dépôt, tout comme celui des
+hypothèses certifiées (v1.38) ; la génération GBNF (v1.27) reste hors ligne."""
 import pytest
 
 
@@ -15,5 +15,7 @@ def _journal_ai_act_temporaire(tmp_path_factory):
     mp.setenv("GBNF_MODE_HORS_LIGNE", "1")  # v1.27 : jamais d'appel au llama-server local pendant les tests
     # v1.37 : les compétences distillées pendant les tests ne vont jamais dans src/skills_distilles/
     mp.setenv("SKILLS_DISTILLES_CHEMIN", str(tmp_path_factory.mktemp("skills_distilles")))
+    # v1.38 : les hypothèses synthétisées pendant les tests ne vont jamais dans src/hypotheses_certifiees/
+    mp.setenv("HYPOTHESES_CERTIFIEES_CHEMIN", str(tmp_path_factory.mktemp("hypotheses_certifiees")))
     yield
     mp.undo()

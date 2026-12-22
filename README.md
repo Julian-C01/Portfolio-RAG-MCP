@@ -1376,14 +1376,14 @@ Z3 neutralisé, isolement du worktree, fiche de quarantaine Obsidian et diff app
 
 ## Feuille de route : Symphonie N°4 « L'Architecte Souverain » (étapes 47 à 51)
 
-Les étapes 1 à 46 mènent à la v1.35. Les étapes 47 et 48 sont livrées (v1.36 et v1.37, voir le
-[CHANGELOG](CHANGELOG.md)) ; les trois suivantes sont prévues, **aucune n'est encore développée**.
+Les étapes 1 à 46 mènent à la v1.35. Les étapes 47 à 49 sont livrées (v1.36 à v1.38, voir le
+[CHANGELOG](CHANGELOG.md)) ; les deux suivantes sont prévues, **aucune n'est encore développée**.
 
 | Étape | Chantier | Contenu visé |
 |---:|---|---|
 | 47 | Jumeau Numérique de Simulation & Banc d'Essai Adversaire Universel (Shadow Twin Engine) | **Livrée (v1.36).** 100 scénarios d'attaque, Cluster Leave-One-Out, Score d'Immunité (`src/jumeau_adversaire_universel.py`, outil MCP `tester_immunite`). |
 | 48 | Distillation Nocturne de Compétences (Dreaming & Skill Consolidation) | **Livrée (v1.37).** Raisonnements récurrents convertis en fonctions Python déterministes (< 0,1 ms pour une demande connue, 0 token), activées à partir de 95/100 au Jumeau Adversaire ; analyse locale sur RX 6700 XT, repli hors ligne (`src/distillation_nocturne_skills.py`, outil MCP `distiller_competence`). |
-| 49 | Synthèse Neuro-Symbolique d'Hypothèses (Symbolic Alpha & Code Synthesizer) | grammaire GBNF Vulkan + preuves formelles Z3 + DSR >= 0,95. |
+| 49 | Synthèse Neuro-Symbolique d'Hypothèses (Symbolic Alpha & Code Synthesizer) | **Livrée (v1.38).** Hypothèses en deux lignes (alpha, règle de décision) sous grammaire GBNF ; cinq invariants prouvés par Z3 (ni contradiction, ni lecture du futur, position bornée), DSR >= 0,95 dégonflé par tous les essais, puis Jumeau Adversaire >= 95/100 ; registre scellé SHA-256. Sans série fournie, banc synthétique : aucune preuve d'alpha réel (`src/synthese_neuro_symbolique.py`, outil MCP `synthetiser_hypothese`). |
 | 50 | Orchestrateur Fédéré Multi-Dépôts & Bus de Preuves SHA-256 (Cross-Repo Neural Bus) | relie les 4 dépôts et alimente le Cœur Anatomique du Cockpit. |
 | 51 | Arène d'Auto-Benchmarking Scientifique & Rapport Reproductible en 1 Clic (Autonomous Research Arena) | rapport publiable sur GitHub et LinkedIn. |
 

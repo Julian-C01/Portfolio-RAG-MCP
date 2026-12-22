@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.37) : 7 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.38) : 8 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -17,6 +17,9 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
 - distiller_competence : distillation nocturne (v1.37) ; un raisonnement récurrent devient une fonction Python
                     déterministe (< 0,1 ms, 0 token), activée seulement si le Jumeau Adversaire lui donne au moins
                     95/100, mise en quarantaine sinon ; résumé scellé pour le Cockpit Matinal.
+- synthetiser_hypothese : synthèse neuro-symbolique (v1.38) ; une hypothèse écrite ou générée sous grammaire GBNF
+                    n'est certifiée que prouvée par Z3 (ni contradiction, ni lecture du futur, position bornée),
+                    significative (DSR >= 0,95) et admise par le Jumeau Adversaire (>= 95/100) ; registre scellé.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -38,17 +41,18 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.37"
+VERSION = "1.38"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
-          "tester_immunite", "distiller_competence")
+          "tester_immunite", "distiller_competence", "synthetiser_hypothese")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.37 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.38 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
-                    "récurrent en fonction à 0 token.")
+                    "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
+                    "(DSR) et certifier une hypothèse.")
 
 
 def racine() -> Path:
@@ -262,6 +266,47 @@ def distiller_competence(declencheurs: list[str] | None = None, conclusion: str 
     if essai is not None:
         sortie["essai"] = {c: essai.get(c) for c in ("reconnu", "competence", "voie", "tokens_llm")}
     return sortie
+
+
+@serveur.tool()
+def synthetiser_hypothese(formule: str | None = None, series: dict | None = None, bornes: dict | None = None,
+                          candidats: int = 8, graine: int = 49, hors_ligne: bool | None = None,
+                          exporter: bool = True) -> dict:
+    """Synthèse neuro-symbolique : certifie une hypothèse de deux lignes, « alpha = … » (sur les séries passées :
+    retard(s, d), moy/mini/maxi(s, d, n)) puis « position = … » (sur a, la conviction bornée dans [-1, 1] ; abs, min,
+    max, borner, si). Avec `formule` : juge cette hypothèse. Sans : en génère `candidats` (modèle Vulkan local sous
+    grammaire GBNF, moteur déterministe hors ligne). Double filtre : Z3 prouve l'absence de contradiction et de
+    lecture du présent ou du futur, la position dans [-1, 1] et du signe de la conviction ; puis DSR >= 0,95
+    (Deflated Sharpe Ratio, dégonflé par tous les essais menés sur ces données) et Jumeau Adversaire >= 95/100.
+    `series` : {nom: [valeurs]} avec « rendement », `bornes` : {nom: [bas, haut]} ([-1, 1] par défaut) ; sans
+    série, banc synthétique à effet planté, qui éprouve la chaîne sans prouver d'alpha réel. `exporter` écrit le
+    registre scellé SHA-256 pour le Cockpit Matinal et QuantLab (Systeme-Immunitaire/hypotheses_certifiees.json)."""
+    from src import synthese_neuro_symbolique as sn
+    if isinstance(candidats, bool) or not 1 <= candidats <= sn.MAX_CANDIDATS:
+        raise ToolError(f"candidats : entre 1 et {sn.MAX_CANDIDATS}")
+    try:
+        rapport = sn.synthetiser([sn.normaliser(formule)] if formule is not None else None, candidats=candidats,
+                                 series=series, bornes=bornes, graine=graine, hors_ligne=hors_ligne, exporter=exporter)
+    except sn.ErreurSynthese as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+    hypotheses = []
+    for h in rapport["hypotheses"]:
+        stats, preuve = h.get("statistiques") or {}, h.get("preuve") or {}
+        hypotheses.append({
+            "nom": h["nom"], "formule": _masquer(h["formule"]), "voie": h["voie"], "statut": h["statut"],
+            "etape": h["etape"], "motifs": [_masquer(m) for m in h["motifs"][:4]], "preuve": preuve.get("verdict"),
+            "invariants": {i["nom"]: i["verdict"] for i in preuve.get("invariants", [])},
+            "contre_exemples": {i["nom"]: i["contre_exemple"] for i in preuve.get("invariants", [])
+                                if "contre_exemple" in i},
+            "dsr": stats.get("dsr"), "sharpe": stats.get("sharpe"), "sharpe_annualise": stats.get("sharpe_annualise"),
+            "essais": stats.get("essais"), "observations": stats.get("observations"),
+            "immunite": (h.get("immunite") or {}).get("score")})
+    return {"mode": "formule" if formule is not None else "generation", "generation": rapport["generation"],
+            "donnees": {c: rapport["donnees"][c] for c in ("origine", "sha256", "observations", "ecretees")},
+            "hypotheses": hypotheses, "certifiees": rapport["certifiees"], "rejets": rapport["rejets"],
+            "retirees": rapport["retirees"], "registre": rapport["registre"],
+            "seuils": {"dsr": sn.SEUIL_DSR, "immunite": sn.SEUIL_IMMUNITE}, "export": rapport["chemin_export"],
+            "duree_ms": rapport["duree_ms"]}
 
 
 def main() -> None:

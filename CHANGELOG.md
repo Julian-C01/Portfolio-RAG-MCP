@@ -3,6 +3,87 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.38.0] — 2026-12-22 · Synthèse neuro-symbolique d'hypothèses
+
+Étape 49, troisième de la Symphonie N°4.
+
+### Ajouté
+
+- **`src/synthese_neuro_symbolique.py`** : une hypothèse n'entre au registre que prouvée par Z3, significative après
+  dégonflement (DSR >= 0,95) et certifiée par le Jumeau Adversaire (>= 95/100). Bibliothèque standard, `z3-solver`
+  (déjà requis depuis la v1.28), le reconnaisseur GBNF de la v1.27 et le Jumeau de la v1.36.
+  - **Langage fermé, en deux lignes** : `alpha = …` (hypothèse mathématique sur les séries passées : `retard(s, d)`,
+    `moy`, `mini`, `maxi(s, d, n)`) puis `position = …` (règle de décision sur `a`, la conviction bornée dans
+    [-1, 1]). Restent `abs`, `min`, `max`, `borner`, `si(condition, alors, sinon)`, l'addition et le produit par une
+    constante : tout est linéaire par morceaux, donc décidable par Z3.
+  - **Grammaire GBNF** (`grammaire_gbnf`, construite pour les séries disponibles) : l'alpha ne voit que les séries,
+    la décision ne voit que `a`. Qwen2.5-Coder-7B sur llama-server Vulkan (`127.0.0.1:8080`, température 0) ne peut
+    émettre que des phrases de cette grammaire ; s'il se répète, relance à température 0,8 sous une graine dérivée.
+    Serveur arrêté, hors ligne ou URL non locale : moteur déterministe (96 phrases par jeu de trois séries, ordre
+    fixé par la graine), qui complète aussi ce que le modèle n'a pas fourni.
+  - **Syntaxe** : chaque phrase est relue par la grammaire et par un analyseur descendant, qui rendent le même
+    verdict. Elle donne un arbre, puis un code Python généré par gabarit dont l'AST ne contient que les
+    constructions, les noms et les attributs permis (`juger_code`).
+  - **Filtre formel Z3**, cinq invariants, délai borné, échec fermé (solveur absent ou indécis : rejet) :
+    `coherence_logique` (aucune condition contradictoire ni toujours vraie, sur le domaine des séries et le chemin
+    qui y mène), `anti_look_ahead` (aucune lecture à t ou après ; sinon, deux mondes au passé identique dont la
+    position diffère), `bornes_securite` (position dans [-1, 1] pour toute conviction), `coherence_decision`
+    (position du signe de la conviction, nulle sans conviction), `non_degenerescence` (la position dépend des
+    données). Chaque rejet porte son contre-exemple.
+  - **Filtre statistique** : rejeu sur les séries (la position décidée pour t, avec le passé seul, touche le
+    rendement de t, moins le coût de rotation), puis Deflated Sharpe Ratio (Bailey et López de Prado, 2014) corrigé
+    de la longueur, de l'asymétrie, des queues épaisses et de **tous les essais jamais menés sur ces données**,
+    comptés dans le registre par empreinte du jeu. Une hypothèse certifiée dont le DSR retombe sous 0,95 après de
+    nouveaux essais est retirée.
+  - **Immunité** : `executer(signaux)` de chaque hypothèse (une voix par origine, valeurs et poids bornés, signal
+    critique prioritaire, puis la règle de décision prouvée) passe au Jumeau dans son sous-processus isolé, quatre
+    candidats à la fois. Même verrou que la v1.37 ; suit un contrôle de fidélité du code à la formule. Le code
+    n'est chargé dans le processus qu'après.
+  - **Registre scellé** `src/hypotheses_certifiees/` (`registre.json` : fiches, preuves, statistiques, immunité,
+    SHA-256 du code, Sharpe de chaque essai, derniers rejets). Registre ou fichier retouché : plus servi. Propre à
+    chaque poste, hors du dépôt.
+  - **Export** `hypotheses_certifiees.json`, scellé SHA-256, à côté des rapports d'immunité (Cerveau2,
+    `Systeme-Immunitaire/`) : formule, preuves, statistiques, immunité et code source de chaque hypothèse, tuiles
+    `cockpit.kpis`. Le code s'exécute sans rien importer du dépôt. `QUANTLAB_HYPOTHESES_CHEMIN` en dépose une copie.
+  - **CLI** : `python -m src.synthese_neuro_symbolique [--formule A P] [--candidats N] [--series f.json]
+    [--hors-ligne] [--grammaire] [--registre] [--json]`.
+- **Outil MCP `synthetiser_hypothese`** dans `src/mcp_usine_gnj.py` (le serveur `usine-gnj` expose 8 outils) : juge
+  une formule donnée, ou génère et juge `candidats` hypothèses, sur les séries fournies ou sur le banc synthétique.
+- **`tests/test_synthese_neuro_symbolique.py`** : 76 tests. Z3 y est le vrai solveur ; le verrou est le vrai Jumeau
+  là où le test porte sur la certification.
+
+### Mesuré
+
+- Les cinq invariants : 7 à 21 ms par hypothèse. Cycle hors ligne de 8 candidats, deux passages au Jumeau compris :
+  1,0 s. Un second cycle identique ne repasse rien au banc et ne réécrit pas le registre (0,17 s).
+- 1 500 mutations de phrases valides : la grammaire et l'analyseur ne se contredisent jamais.
+- Banc synthétique (2 000 observations) : `retard(facteur, 1)` obtient un Sharpe de 0,24 par période ;
+  `retard(bruit, 1)`, 0,002 et un DSR de 0,53, rejeté. Sur un cycle de 8 candidats, 2 certifiés et 6 rejetés par la
+  statistique, dont un au Sharpe de 0,187 pour un seuil du hasard de 0,185 après 8 essais.
+- Jumeau : 100/100 pour les hypothèses certifiées. Une décision à zone morte large (`si(abs(a) < 0.5, 0, a)`),
+  prouvée et significative, obtient 85/100 avec 5 échecs critiques (un signal hostile annule neuf sources) : rejetée.
+- Voie Vulkan réelle (RX 6700 XT) : serveur prêt en 4 s, la grammaire est acceptée par llama.cpp, aucune sortie hors
+  grammaire. Sur 6 candidats demandés, le modèle en fournit 3 distincts et se répète 5 fois ; le moteur déterministe
+  fournit les 3 autres. Cycle complet : 7,9 s.
+
+### Limites
+
+- Sans série fournie, tout porte sur un banc synthétique à effet planté : il éprouve la chaîne et ne démontre aucun
+  alpha réel. Chaque fiche porte l'origine et l'empreinte de ses données ; l'export compte `sur_banc_synthetique`.
+- Le DSR est calculé sur l'échantillon entier, sans découpage hors échantillon. Les essais sont comptés par
+  empreinte du jeu de données : modifier une seule valeur remet le compte à zéro.
+- Le langage est linéaire par morceaux : ni produit de deux séries, ni division, fenêtres de 99 périodes au plus.
+  La décision doit garder le signe de la conviction : une logique contrariante s'écrit dans l'alpha.
+- Le Jumeau attaque `executer(signaux)`, c'est-à-dire la fusion des lectures et la règle de décision. L'alpha, lui,
+  est couvert par les preuves et par le contrôle de fidélité, pas par la batterie.
+- À température 0, le modèle local varie peu d'une demande à l'autre.
+- Ni le Cockpit Matinal ni QuantLab-Simulateur ne lisent encore `hypotheses_certifiees.json` : le format est prêt,
+  le branchement reste à faire de leur côté.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` passe en v1.38 ; les tests qui fixaient la version et la liste des outils suivent.
+
 ## [1.37.0] — 2026-12-22 · Distillation nocturne de compétences
 
 Étape 48, deuxième de la Symphonie N°4.

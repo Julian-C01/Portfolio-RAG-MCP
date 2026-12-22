@@ -51,3 +51,9 @@ donnees/
 
 # Distillation nocturne (v1.37) : les candidats non certifiés ne quittent pas le poste.
 src/skills_distilles/quarantaine/
+
+# Synthèse neuro-symbolique (v1.38) : registre local et code généré, reconstruits par le module ; les candidats
+# non certifiés ne quittent pas le poste.
+src/hypotheses_certifiees/registre.json
+src/hypotheses_certifiees/hyp_*.py
+src/hypotheses_certifiees/quarantaine/
