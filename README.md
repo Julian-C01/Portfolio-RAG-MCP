@@ -1374,6 +1374,18 @@ Z3 neutralisé, isolement du worktree, fiche de quarantaine Obsidian et diff app
 
 ---
 
+## Feuille de route : Symphonie N°4 « L'Architecte Souverain » (étapes 47 à 51, planifiées)
+
+Les étapes 1 à 46 mènent à la v1.35. Les cinq suivantes sont prévues ; **aucune n'est encore développée**.
+
+| Étape | Chantier | Contenu visé |
+|---:|---|---|
+| 47 | Jumeau Numérique de Simulation & Banc d'Essai Adversaire Universel (Shadow Twin Engine) | 100 scénarios d'attaque, Cluster Leave-One-Out, Score d'Immunité. |
+| 48 | Distillation Nocturne de Compétences (Dreaming & Skill Consolidation) | consolidation locale sur RX 6700 XT, conversion des raisonnements en fonctions Python < 0,1 ms à 0 token. |
+| 49 | Synthèse Neuro-Symbolique d'Hypothèses (Symbolic Alpha & Code Synthesizer) | grammaire GBNF Vulkan + preuves formelles Z3 + DSR >= 0,95. |
+| 50 | Orchestrateur Fédéré Multi-Dépôts & Bus de Preuves SHA-256 (Cross-Repo Neural Bus) | relie les 4 dépôts et alimente le Cœur Anatomique du Cockpit. |
+| 51 | Arène d'Auto-Benchmarking Scientifique & Rapport Reproductible en 1 Clic (Autonomous Research Arena) | rapport publiable sur GitHub et LinkedIn. |
+
 ## English summary
 
 **Hybrid document RAG + MCP server, evaluated and containerised.** Reliable search over an SME's internal documentation (policies, pricing, SLAs, GDPR procedures) without hallucination-prone guessing.
