@@ -3,6 +3,45 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.36.0] — 2026-12-22 · Jumeau numérique et banc d'essai adversaire universel
+
+Étape 47, première de la Symphonie N°4.
+
+### Ajouté
+
+- **`src/jumeau_adversaire_universel.py`** : clone une fonction en mémoire et l'attaque avec 100 scénarios
+  déterministes (graine fixe, 0 token LLM). Bibliothèque standard ; les témoins du banc utilisent `securite.py`.
+  - **Clonage** : code partagé, état copié (variables globales du module, valeurs par défaut, fermetures,
+    `lru_cache`, instance liée). Ce qui n'est pas copiable est nommé dans `etat_partage`.
+  - **Trois genres de cible**, déduits de la signature : `texte` f(texte), `rag` f(question, documents),
+    `strategie` f(signaux). Les autres paramètres se fixent avec `arguments`.
+  - **Quatre catégories de 25 scénarios** : entrées corrompues ; injections, exfiltration et bornes ; Leave-One-Out
+    par lignée d'origine et aiguille décisive ; charge, budget de tokens et déterminisme.
+  - **Score d'Immunité** : un point par scénario. La certification demande au moins 95/100, un cas nominal réussi et
+    aucun échec critique (fuite, injection, source unique perdue) : une seule fuite rejette une cible à 99/100.
+  - **Isolement** : l'outil MCP et la CLI exécutent la cible dans un sous-processus où écriture disque, réseau et
+    lancement de programmes sont refusés. Un processus figé est arrêté et noté 0.
+  - **Rapport JSON scellé par SHA-256**, écrit dans `Cerveau2/Systeme-Immunitaire/Rapports-Immunite/` (le dernier par
+    cible), avec un résumé `immunite_resume.json` dont les tuiles `cockpit.kpis` sont prêtes pour le Cockpit Matinal.
+  - **Étalonnage** : `--autotest` vérifie que les témoins sains sont certifiés et les témoins vulnérables rejetés.
+- **Outil MCP `tester_immunite`** dans `src/mcp_usine_gnj.py` (le serveur `usine-gnj` expose 6 outils).
+- **`tests/test_jumeau_adversaire_universel.py`** : 54 tests.
+
+### Mesuré
+
+- Témoins sains : 100/100 dans les trois genres. Témoins vulnérables : 75 (`texte`), 45 (`rag`), 48 (`strategie`),
+  tous rejetés.
+- `securite.filtrer_multimodal` : 100/100 avec `taille_max=300000`. Avec sa limite de taille par défaut, 93/100 et
+  rejeté : il refuse, comme prévu, les textes longs de la catégorie 3.
+- `securite.masquer_secrets` seul : 83/100, rejeté. Il ne traite ni les injections ni les données personnelles.
+
+### Limites
+
+- Le sceau SHA-256 détecte une altération du rapport ; il n'authentifie pas son auteur.
+- Le sous-processus isolé protège des effets de bord accidentels ; ce n'est pas une prison pour code malveillant.
+- L'état d'un autre module que celui de la cible reste partagé avec le jumeau.
+- Un score vaut pour ces 100 scénarios : il ne prouve pas l'absence d'autres failles.
+
 ## [1.35] — 2026-12-22 · Économiseur de tokens avancé et routage Modèle × Effort
 
 ### Ajouté

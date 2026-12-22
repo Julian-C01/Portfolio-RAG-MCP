@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.35) : 5 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.36) : 6 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -12,6 +12,8 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
 - verifier_contrat : invariants déclaratifs (types, bornes, champs requis ou non vides) d'un objet, < 1 ms.
 - reparer_local    : diagnostic compressé et proposition de correctif jugée (Juge 1 AST/secrets) sans rien écrire,
                     ou cycle complet d'auto-réparation dans un worktree isolé (v1.31).
+- tester_immunite  : jumeau d'une fonction attaqué par 100 scénarios déterministes dans un sous-processus sans
+                    écriture ni réseau ; Score d'Immunité, rapport scellé SHA-256 exporté vers Cerveau2 (v1.36).
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -33,15 +35,16 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.35"
-OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local")
+VERSION = "1.36"
+OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
+          "tester_immunite")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.35 : contexte_chirurgical (ou rayons_x) avant toute "
-                    "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat et reparer_local avant "
-                    "livraison.")
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.36 : contexte_chirurgical (ou rayons_x) avant toute "
+                    "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
+                    "tester_immunite avant livraison.")
 
 
 def racine() -> Path:
@@ -188,6 +191,34 @@ def reparer_local(traceback: str, mode: str = "diagnostic", tests: list[str] | N
         sortie.update(diff=_masquer(plan["diff"]), lignes=plan["lignes"],
                       juge={"ok": juge["ok"], "motifs": juge["motifs"]})
     return sortie
+
+
+@serveur.tool()
+def tester_immunite(cible: str, genre: str | None = None, arguments: dict | None = None, graine: int = 47,
+                    delai_max_ms: int = 2000, exporter: bool = True) -> dict:
+    """Attaque un clone de `chemin.py::fonction` avec 100 scénarios déterministes (entrées corrompues, injections et
+    exfiltration, Leave-One-Out par lignée d'origine, charge et budget) et rend son Score d'Immunité sur 100.
+    genre : "texte" f(texte), "rag" f(question, documents) ou "strategie" f(signaux) ; déduit de la signature sinon.
+    `arguments` fixe les autres paramètres. `certifie` exige 95/100 et aucun échec critique. La cible s'exécute dans
+    un sous-processus sans écriture, réseau ni programme lancé. `exporter` écrit le rapport complet, scellé SHA-256,
+    dans Cerveau2 (Systeme-Immunitaire/)."""
+    from src import jumeau_adversaire_universel as jumeau
+    if not 10 <= delai_max_ms <= 30_000:
+        raise ToolError("delai_max_ms : entre 10 et 30000")
+    try:
+        rapport = jumeau.tester_isole(racine(), _cible_sure(cible), genre, arguments, graine, delai_max_ms)
+    except jumeau.ErreurJumeau as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+    chemin = jumeau.exporter(rapport) if exporter else None
+    echecs = [{"id": s["id"], "nom": s["nom"], "critique": s["critique"], "motif": _masquer(s["motif"])}
+              for s in rapport["scenarios"] if not s["ok"]]
+    echecs.sort(key=lambda e: not e["critique"])
+    return {"cible": cible, "genre": rapport["cible"]["genre"], "score": rapport["score"],
+            "certifie": rapport["certifie"], "verdict": rapport["verdict"], "nominal": rapport["nominal"],
+            "categories": {c["nom"]: f"{c['reussis']}/{c['total']}" for c in rapport["categories"]},
+            "echecs": echecs[:15], "echecs_total": len(echecs), "echecs_critiques": len(rapport["echecs_critiques"]),
+            "effets_bloques": rapport["effets_bloques"], "signature": rapport["signature"],
+            "rapport": str(chemin) if chemin else None, "duree_ms": rapport["duree_ms"]}
 
 
 def main() -> None:

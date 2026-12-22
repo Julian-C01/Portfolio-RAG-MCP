@@ -1374,13 +1374,14 @@ Z3 neutralisé, isolement du worktree, fiche de quarantaine Obsidian et diff app
 
 ---
 
-## Feuille de route : Symphonie N°4 « L'Architecte Souverain » (étapes 47 à 51, planifiées)
+## Feuille de route : Symphonie N°4 « L'Architecte Souverain » (étapes 47 à 51)
 
-Les étapes 1 à 46 mènent à la v1.35. Les cinq suivantes sont prévues ; **aucune n'est encore développée**.
+Les étapes 1 à 46 mènent à la v1.35. L'étape 47 est livrée (v1.36, voir le [CHANGELOG](CHANGELOG.md)) ; les quatre
+suivantes sont prévues, **aucune n'est encore développée**.
 
 | Étape | Chantier | Contenu visé |
 |---:|---|---|
-| 47 | Jumeau Numérique de Simulation & Banc d'Essai Adversaire Universel (Shadow Twin Engine) | 100 scénarios d'attaque, Cluster Leave-One-Out, Score d'Immunité. |
+| 47 | Jumeau Numérique de Simulation & Banc d'Essai Adversaire Universel (Shadow Twin Engine) | **Livrée (v1.36).** 100 scénarios d'attaque, Cluster Leave-One-Out, Score d'Immunité (`src/jumeau_adversaire_universel.py`, outil MCP `tester_immunite`). |
 | 48 | Distillation Nocturne de Compétences (Dreaming & Skill Consolidation) | consolidation locale sur RX 6700 XT, conversion des raisonnements en fonctions Python < 0,1 ms à 0 token. |
 | 49 | Synthèse Neuro-Symbolique d'Hypothèses (Symbolic Alpha & Code Synthesizer) | grammaire GBNF Vulkan + preuves formelles Z3 + DSR >= 0,95. |
 | 50 | Orchestrateur Fédéré Multi-Dépôts & Bus de Preuves SHA-256 (Cross-Repo Neural Bus) | relie les 4 dépôts et alimente le Cœur Anatomique du Cockpit. |
