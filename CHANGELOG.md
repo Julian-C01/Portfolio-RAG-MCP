@@ -3,6 +3,68 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.39.0] — 2026-12-22 · Bus neuronal fédéré
+
+Étape 50, quatrième de la Symphonie N°4.
+
+### Ajouté
+
+- **`src/bus_neuronal_federe.py`** : un journal d'événements signés relie Portfolio-RAG-MCP, QuantLab-Simulateur,
+  Revision-Master-CCA et Cerveau2. Bibliothèque standard seule, aucun réseau.
+  - **Emplacement** : `Bus-Neuronal/bus_federe.jsonl` du coffre Cerveau2, `$BUS_FEDERE_CHEMIN` sinon ; coffre absent,
+    repli isolé dans `telemetrie/bus_federe/` (hors Git). Les tests n'écrivent que dans des dossiers temporaires.
+  - **Quatre types sous contrat strict** (champ inconnu, absent ou hors bornes : refus, rien n'est écrit) :
+    `anticorps_immunitaire` (routé vers les trois autres dépôts), `hypothese_certifiee` (émise par ce dépôt seul,
+    vers QuantLab-Simulateur et le Cockpit Matinal ; preuve `PROUVE`, DSR >= 0,95, immunité >= 95 si elle est
+    donnée, nom dérivé de la formule), `telemetrie_finops` (tokens économisés, skills distillés, vers les trois
+    autres dépôts), `alerte_sante_depot` (tests, preuves Z3, dette technique, vers le Cockpit ; le niveau vert,
+    orange ou rouge est calculé par le bus). Une charge porteuse d'un secret (`securite.masquer_secrets`) est refusée.
+  - **Preuves** : chaque entrée est une ligne JSON canonique qui porte `precedent` (empreinte de l'entrée d'avant),
+    `signature` (HMAC-SHA256 sous une clé dérivée de la clé locale et du dépôt émetteur) et `empreinte` (SHA-256
+    du tout). La clé de 32 octets vit hors du coffre (`$BUS_FEDERE_CLE`, sinon `~/.usine-gnj/bus_federe.cle`, créée
+    à la première publication, jamais à côté d'un journal existant) : sans elle, recalculer toute la chaîne ne
+    suffit pas. Un témoin de tête signé atteste le nombre d'entrées et révèle une troncature.
+  - **Vérification stricte** à chaque lecture et avant chaque écriture, sur tout le journal : forme canonique,
+    séquence, maillon, empreinte, signature, témoin. La première entrée fautive est rejetée avec toutes celles qui
+    la suivent ; lire rend le préfixe vérifié et le motif, publier et consommer sont refusés (`ErreurIntegrite`).
+    `isoler_rupture` (CLI `--isoler`, geste humain) copie le journal en quarantaine et le ramène au préfixe sain.
+  - **Consommation** : un curseur par abonné et par type, une seule livraison ; publication idempotente par
+    (type, source, référence) ; verrou entre processus, repris après 30 s d'abandon.
+  - **Relais** : `relayer_anticorps` publie le registre immunitaire d'un dépôt, `immuniser` inscrit dans le
+    registre d'un dépôt les anticorps reçus (sans double compte), `relayer_hypotheses` ne tire les hypothèses que
+    du registre scellé de la v1.38, revérifié d'abord.
+  - **Cockpit** : `bus_federe_resume.json` (Systeme-Immunitaire/, même sceau SHA-256 que les autres exports) donne
+    le dernier état de santé de chaque dépôt, le niveau du Cœur, les compteurs par type et les économies partagées.
+- **Outils MCP `publier_evenement_federe` et `lire_bus_federe`** (`src/mcp_usine_gnj.py`, 10 outils). Par MCP, une
+  hypothèse se publie par son nom : preuve, source et destinataires viennent du registre, jamais d'une déclaration.
+- **`tests/test_bus_neuronal_federe.py`** : 70 tests. Empreintes et signatures recalculées hors du module, douze
+  altérations d'un attaquant sans la clé (retouche, chaîne entièrement recalculée, source usurpée, suppression,
+  permutation, rejeu, troncature), clé absente ou différente, contrats, curseurs, propagation d'un anticorps vers
+  les trois autres registres, publications concurrentes, CLI et protocole MCP.
+
+### Mesuré
+
+- Vérification complète : 52 µs par entrée (1 000 entrées en 52 ms). Publication sur un journal de 1 000 entrées :
+  38 ms, vérification comprise. Lot de 999 événements : 98 ms. Une entrée de télémétrie pèse 564 octets.
+- Suite complète : 1 435 tests passés, 12 ignorés (sans `optuna` ni llama-server local).
+
+### Limites
+
+- Seul ce dépôt est modifié. Les trois autres et le Cockpit Matinal (`Cerveau2/scripts/cockpit_matin_gnj.py`) ne
+  lisent pas encore le journal ni `bus_federe_resume.json` : il leur reste à appeler `consommer` ou `immuniser`.
+- Rien n'est publié automatiquement : ni le crochet post-commit ni la synthèse n'écrivent sur le bus ; cela passe
+  par `--relayer` ou l'outil MCP.
+- La clé est partagée entre les dépôts : une signature atteste un détenteur de la clé locale, pas tel dépôt contre
+  les autres. Elle n'est pas synchronisée avec le coffre : sur un autre poste, la transmettre par `$BUS_FEDERE_CLE`.
+- Un retour simultané du journal et du témoin de tête à un état antérieur cohérent n'est pas décelable localement.
+- Une alerte de santé porte les chiffres que déclare son émetteur : le bus calcule le niveau, il ne relance ni les
+  tests ni les preuves.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` passe en v1.39 ; les tests qui fixaient la version et la liste des outils suivent.
+- `tests/conftest.py` : le bus et sa clé vont dans des dossiers temporaires pour toute la suite.
+
 ## [1.38.0] — 2026-12-22 · Synthèse neuro-symbolique d'hypothèses
 
 Étape 49, troisième de la Symphonie N°4.

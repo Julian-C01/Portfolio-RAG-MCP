@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.38) : 8 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.39) : 10 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -20,6 +20,10 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
 - synthetiser_hypothese : synthèse neuro-symbolique (v1.38) ; une hypothèse écrite ou générée sous grammaire GBNF
                     n'est certifiée que prouvée par Z3 (ni contradiction, ni lecture du futur, position bornée),
                     significative (DSR >= 0,95) et admise par le Jumeau Adversaire (>= 95/100) ; registre scellé.
+- publier_evenement_federe : bus neuronal fédéré (v1.39) ; anticorps, hypothèse certifiée, télémétrie FinOps ou
+                    alerte de santé, signés HMAC-SHA256 et chaînés SHA-256 sur le journal commun aux 4 dépôts.
+- lire_bus_federe  : lecture ou consommation du bus après contrôle de toute la chaîne ; une entrée altérée et
+                    celles qui la suivent sont rejetées.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -41,18 +45,20 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.38"
+VERSION = "1.39"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
-          "tester_immunite", "distiller_competence", "synthetiser_hypothese")
+          "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
+          "lire_bus_federe")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.38 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.39 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
-                    "(DSR) et certifier une hypothèse.")
+                    "(DSR) et certifier une hypothèse, publier_evenement_federe et lire_bus_federe pour "
+                    "le bus signé qui relie les quatre dépôts.")
 
 
 def racine() -> Path:
@@ -307,6 +313,69 @@ def synthetiser_hypothese(formule: str | None = None, series: dict | None = None
             "retirees": rapport["retirees"], "registre": rapport["registre"],
             "seuils": {"dsr": sn.SEUIL_DSR, "immunite": sn.SEUIL_IMMUNITE}, "export": rapport["chemin_export"],
             "duree_ms": rapport["duree_ms"]}
+
+
+@serveur.tool()
+def publier_evenement_federe(type_evenement: str, charge: dict | None = None, source: str = "Portfolio-RAG-MCP",
+                             destinataires: list[str] | None = None, exporter: bool = True) -> dict:
+    """Bus neuronal fédéré : publie un événement signé (HMAC-SHA256) et chaîné (SHA-256) sur le journal commun aux
+    quatre dépôts (Portfolio-RAG-MCP, QuantLab-Simulateur, Revision-Master-CCA, Cerveau2). `type_evenement` :
+    anticorps_immunitaire (charge : zone_code, symptome, cause_racine, regle_or, test_associe ; routé vers les trois
+    autres dépôts), hypothese_certifiee (charge : {nom} ou rien pour toutes ; la preuve Z3 et le DSR >= 0,95 sont
+    lus dans le registre scellé, jamais déclarés ; vers QuantLab-Simulateur et le Cockpit Matinal),
+    telemetrie_finops (tokens_economises, skills_distilles ; vers les trois autres dépôts), alerte_sante_depot
+    (tests {passes, echecs}, preuves_z3 {prouvees, refutees}, dette_technique {code_mort, blocs_longs, critiques} ;
+    niveau calculé, vers le Cockpit Matinal). Idempotent pour un anticorps ou une hypothèse déjà publiés. Refusé si
+    la chaîne est rompue, la charge hors contrat ou porteuse d'un secret. `exporter` écrit le résumé scellé du
+    Cockpit (Systeme-Immunitaire/bus_federe_resume.json)."""
+    from src import bus_neuronal_federe as bn
+    charge = charge or {}
+    try:
+        bus = bn.Bus()
+        if type_evenement == "hypothese_certifiee":
+            if set(charge) - {"nom"} or source != bn.DEPOT_LOCAL or destinataires is not None:
+                raise ToolError("hypothese_certifiee : donner seulement « nom » (ou rien) ; preuve, source et "
+                                "destinataires viennent du registre scellé")
+            relais = bn.relayer_hypotheses([charge["nom"]] if charge else None, bus=bus)
+            evenements, refuses = relais["evenements"], relais["refusees"]
+        else:
+            evenements, refuses = [bus.publier(type_evenement, charge, source=source,
+                                               destinataires=destinataires)], []
+        resume = bn.composer_resume(bus)
+        export = bn.exporter_resume(resume) if exporter else None
+    except bn.ErreurBus as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+    apercu = [{c: e[c] for c in ("id", "seq", "type", "source", "destinataires", "reference", "horodatage",
+                                 "empreinte", "deja_publie")} for e in evenements]
+    return {"publies": [e for e in apercu if not e["deja_publie"]],
+            "deja_publies": [e for e in apercu if e["deja_publie"]], "refuses": refuses,
+            "integrite": resume["integrite"], "coeur": resume["coeur"], "resume": str(export) if export else None}
+
+
+@serveur.tool()
+def lire_bus_federe(abonne: str | None = None, types: list[str] | None = None, depuis: int = 0, limite: int = 20,
+                    consommer: bool = False) -> dict:
+    """Bus neuronal fédéré : lit les événements du journal commun après avoir recontrôlé toute la chaîne (forme
+    canonique, séquence, maillon SHA-256, empreinte, signature HMAC, témoin de tête). Une entrée altérée et toutes
+    celles qui la suivent sont rejetées : `integrite` donne la ligne et le motif, seuls les événements vérifiés
+    sont rendus. `abonne` (un des quatre dépôts ou Cockpit-Matinal) ne garde que ce qui lui est adressé, `types`
+    filtre, `depuis` reprend après un numéro de séquence. `consommer` : livre à l'abonné ce qu'il n'a pas encore
+    reçu et avance son curseur (une seule livraison) ; refusé tant que la chaîne est rompue."""
+    from src import bus_neuronal_federe as bn
+    if consommer and (abonne is None or depuis):
+        raise ToolError("consommer : exige un abonné et ignore « depuis » (le curseur de l'abonné fait foi)")
+    try:
+        bus = bn.Bus()
+        lot = bus.consommer(abonne, types, limite) if consommer else bus.lire(abonne, types, depuis, limite)
+    except bn.ErreurBus as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+    sortie = {"mode": "consommation" if consommer else "lecture", "abonne": abonne,
+              "evenements": [{c: e[c] for c in ("id", "seq", "type", "source", "destinataires", "reference",
+                                                "horodatage", "charge", "empreinte")} for e in lot["evenements"]],
+              "restants": lot["restants"], "integrite": lot["integrite"]}
+    if consommer:
+        sortie.update(curseurs=lot["curseurs"], curseur_reinitialise=lot["curseur_reinitialise"])
+    return sortie
 
 
 def main() -> None:

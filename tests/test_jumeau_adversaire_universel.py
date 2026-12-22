@@ -471,7 +471,7 @@ def test_mcp_par_le_protocole(usine):
     outil = outils["tester_immunite"]
     schema = getattr(outil, "input_schema", None) or getattr(outil, "inputSchema", None)
     assert set(schema["properties"]) == {"cible", "genre", "arguments", "graine", "delai_max_ms", "exporter"}
-    assert schema["required"] == ["cible"] and jau.VERSION == "1.36" and usine.VERSION == "1.38"
+    assert schema["required"] == ["cible"] and jau.VERSION == "1.36" and usine.VERSION == "1.39"
 
 
 # ------------------------------------------------------------------------------------ CLI

@@ -1,6 +1,7 @@
 """Réglages communs de pytest : le journal AI Act (v1.24), la mémoire procédurale (v1.26) et le registre des
 compétences distillées (v1.37) écrivent dans un dossier temporaire, jamais dans le dépôt, tout comme celui des
-hypothèses certifiées (v1.38) ; la génération GBNF (v1.27) reste hors ligne."""
+hypothèses certifiées (v1.38) et le bus neuronal fédéré avec sa clé (v1.39) ; la génération GBNF (v1.27) reste
+hors ligne."""
 import pytest
 
 
@@ -17,5 +18,9 @@ def _journal_ai_act_temporaire(tmp_path_factory):
     mp.setenv("SKILLS_DISTILLES_CHEMIN", str(tmp_path_factory.mktemp("skills_distilles")))
     # v1.38 : les hypothèses synthétisées pendant les tests ne vont jamais dans src/hypotheses_certifiees/
     mp.setenv("HYPOTHESES_CERTIFIEES_CHEMIN", str(tmp_path_factory.mktemp("hypotheses_certifiees")))
+    # v1.39 : le bus fédéré et sa clé de signature ne touchent jamais Cerveau2 ni le dossier personnel
+    mp.setenv("BUS_FEDERE_CHEMIN", str(tmp_path_factory.mktemp("bus_federe")))
+    mp.setenv("BUS_FEDERE_CLE_CHEMIN", str(tmp_path_factory.mktemp("cle_bus_federe") / "bus_federe.cle"))
+    mp.delenv("BUS_FEDERE_CLE", raising=False)
     yield
     mp.undo()
