@@ -19,12 +19,10 @@ os.environ["CACHE_DB"] = str(_TEMP / "cache.sqlite")  # avant les imports : lus 
 os.environ["TRACES_FICHIER"] = str(_TEMP / "traces.jsonl")
 os.environ["CACHE_SEMANTIQUE"] = "1"
 
-import chromadb  # noqa: E402
-from chromadb.config import Settings  # noqa: E402
-
 import cache_semantique  # noqa: E402
 import indexeur  # noqa: E402
 import observabilite  # noqa: E402
+from outils_tests import base_chroma_temporaire  # noqa: E402
 from recherche_hybride import (COLLECTION, MESSAGE_ABSTENTION, SEUIL_ABSTENTION_CONFIANCE,  # noqa: E402
                                SEUIL_ABSTENTION_SIMILARITE, chercher_avec_garde_fous, plongement)
 
@@ -148,12 +146,10 @@ def test_reindexation_invalide_le_cache():
     lister = indexeur.lister_documents
     indexeur.lister_documents = lambda *a, **k: []  # réindexation à vide : rapide, sans toucher à la collection servie
     try:
-        indexeur.indexer(nom_collection=collection, verbeux=False)
+        with base_chroma_temporaire():
+            indexeur.indexer(nom_collection=collection, verbeux=False)
     finally:
         indexeur.lister_documents = lister
-        client = chromadb.PersistentClient(path=str(indexeur.BASE), settings=Settings(anonymized_telemetry=False))
-        if collection in [c.name for c in client.list_collections()]:
-            client.delete_collection(collection)
     assert cache_semantique.trouver(vecteur, QUESTION, filtres) is None
 
 

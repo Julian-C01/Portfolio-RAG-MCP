@@ -3,6 +3,19 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [Non publié]
+
+### Corrigé
+
+- **Tests instables** de `test_securite.py` et `test_self_rag.py`. Créer puis supprimer une collection dans la base
+  partagée rend parfois `documents` illisible pour tout le processus (chromadb 1.5.9, « Nothing found on disk » :
+  10 fois sur 773 cycles, 0 sur 1 732 avec une base séparée). Les tests qui écrivent, dont celui de
+  `test_garde_fous.py`, utilisent maintenant une base temporaire (`outils_tests.py`).
+- `test_traces_sans_donnees_personnelles` ne cherche plus « 3000 » dans les identifiants aléatoires (faux échec 1 fois
+  sur 3 200) ; leur format est vérifié à la place.
+- Tests de latence : plafonds inchangés (15 ms), mais évalués sur la meilleure série de mesures ; pour les garde-fous de
+  sortie, un calcul étalon retire l'effet de la charge du poste.
+
 ## [1.36.0] — 2026-12-22 · Jumeau numérique et banc d'essai adversaire universel
 
 Étape 47, première de la Symphonie N°4.
