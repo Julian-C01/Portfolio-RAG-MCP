@@ -3,6 +3,67 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.41.0] — 2026-12-22 · Mémoire prospective et détection de lacunes
+
+Étape 52, première de la Symphonie N°5.
+
+### Ajouté
+
+- **`src/memoire_prospective_lacunes.py`** : avant de répondre, le moteur dit ce que les passages récupérés
+  prouvent et ce qu'ils ne prouvent pas. Bibliothèque standard seule, aucun modèle, 0 token cloud.
+  1. **Décomposition** : la requête devient des besoins de preuve atomiques (`BesoinPreuve` : sujet, termes,
+     entités, années exigées, valeurs citées, chiffre ou date exigés, criticité). Une proposition elliptique hérite
+     l'entité, l'année et l'exigence de chiffre de la question qu'elle prolonge.
+  2. **Couverture** : chaque passage est lu phrase par phrase. Une phrase prouve un besoin si elle aligne ses termes
+     (racine commune, concept commun comme « ventes » et « chiffre d'affaires », préfixe commun), si l'entité y est
+     nommée ou héritée du passage sans autre nom propre intercalé, et si l'année et la valeur demandées y figurent.
+  3. **Lacunes** (`LacuneDetectee`) : COUVERTE (preuve rendue avec sa source et le SHA-256 du passage), PARTIELLE
+     (mauvaise année, chiffre manquant, entité non rattachée, sujet incomplet) ou ABSENTE (aucune preuve : le verrou
+     anti-hallucination s'arme sur ce besoin, sans passage de substitution).
+  4. **Bilan** (`BilanProspectif`) : `taux_couverture` de 0.0 à 1.0 pondéré par la criticité, preuves validées,
+     lacunes avec motif, horizon du corpus et consigne, recommandation `REPONDRE`, `REPONDRE_AVEC_RESERVE` ou
+     `ABSTENTION_LACUNE_CRITIQUE`, signature SHA-256 au format du Jumeau Adversaire (v1.36).
+- **Outil MCP `analyser_lacunes_prospectives(requete, passages)`** : le bilan complet en JSON structuré.
+- **CLI** : `python -m src.memoire_prospective_lacunes --requete "..." --passage "..." [--fichier passages.json]`.
+- **`tests/test_memoire_prospective_lacunes.py`** : 38 tests. Couverture complète, lacune temporelle (2026 demandé,
+  corpus arrêté en 2025), lacune numérique (chiffre absent, valeur non confirmée, 12 M€ contre 12 %), entité absente
+  malgré un contexte identique, passage à deux entités, sens contraire (hausse contre baisse), injection dans un
+  passage, entrées hostiles, expressions régulières sous charge, signature stable d'un processus à l'autre
+  (`PYTHONHASHSEED`), appel par le protocole MCP.
+
+### Mesuré
+
+Poste de développement, Python 3.12, médiane sur 1 000 appels.
+
+| Charge | Passages jamais vus | Passages en cache |
+|---|---:|---:|
+| 1 besoin, 10 passages courts (27 phrases) | 0,56 ms | 0,17 ms |
+| 3 besoins, 10 passages courts (27 phrases) | 0,72 ms | 0,31 ms |
+| 3 besoins, 10 passages denses (430 phrases, 15 840 caractères) | 6,85 ms | 1,66 ms |
+
+La cible de 5 ms est tenue sur une récupération courante ; elle ne l'est pas à la première lecture d'un corpus
+dense, où le découpage en phrases domine. Suite complète : 1 501 tests passés, 12 ignorés. `bandit` : aucune
+alerte sur le module et le serveur MCP. `ruff` : aucun signalement sur les deux fichiers ajoutés.
+
+### Limites
+
+- L'alignement est lexical. Une paraphrase sans racine ni concept commun n'est pas reconnue : le besoin est rendu
+  PARTIELLE ou ABSENTE alors que la preuve existe.
+- Les noms propres sont repérés à la majuscule. Un mot inconnu en tête de requête est tenu pour une entité ; un
+  autre nom propre entre l'entité et la preuve coupe l'héritage du contexte, sauf complément manifeste (« est à
+  Lyon », « en France »).
+- Un nombre sans unité cité dans la requête doit se retrouver tel quel dans la preuve.
+- Trois raccourcis peuvent rendre COUVERTE à tort. « Chiffre exigé » vérifie qu'un chiffre figure dans la phrase
+  alignée, pas qu'il se rapporte au sujet. Une phrase sans année hérite de la dernière année citée avant elle dans
+  le passage. Une phrase sans nom propre hérite de l'entité nommée plus haut. Chaque preuve dit lequel a joué
+  (`contexte_temporel`, `portee_entite`).
+- Le moteur n'est pas encore branché sur le pipeline de réponse (`rag.py`, Self-RAG) : c'est à l'appelant de lui
+  passer la requête et les passages.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` passe en v1.41 : 12 outils. Les tests qui figent la version et le nombre d'outils suivent.
+
 ## [1.40.0] — 2026-12-22 · Arène d'auto-benchmarking scientifique
 
 Étape 51, dernière de la Symphonie N°4 : **51/51 étapes complétées**.

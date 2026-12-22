@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.40) : 11 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.41) : 12 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -27,6 +27,9 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
 - lancer_arene_benchmark : arène d'auto-benchmarking scientifique (v1.40) ; six axes mesurés sur les vrais
                     composants face à une baseline naïve, à graine fixe ; rapport Markdown publiable, résumé scellé
                     SHA-256 pour le Cockpit Matinal, annonce sur le bus fédéré.
+- analyser_lacunes_prospectives : mémoire prospective (v1.41) ; la requête est décomposée en besoins de preuve,
+                    chacun rendu COUVERTE, PARTIELLE ou ABSENTE face aux passages récupérés ; bilan scellé SHA-256
+                    et recommandation REPONDRE, REPONDRE_AVEC_RESERVE ou ABSTENTION_LACUNE_CRITIQUE, sans modèle.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -48,21 +51,23 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.40"
+VERSION = "1.41"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
-          "lire_bus_federe", "lancer_arene_benchmark")
+          "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.40 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.41 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
                     "(DSR) et certifier une hypothèse, publier_evenement_federe et lire_bus_federe pour "
                     "le bus signé qui relie les quatre dépôts, lancer_arene_benchmark pour mesurer "
-                    "l'architecture face à une baseline naïve et publier le rapport scellé.")
+                    "l'architecture face à une baseline naïve et publier le rapport scellé, "
+                    "analyser_lacunes_prospectives avant de répondre à partir de passages récupérés : ce "
+                    "qu'ils prouvent, ce qui manque, et s'il faut répondre, réserver ou s'abstenir.")
 
 
 def racine() -> Path:
@@ -405,6 +410,26 @@ def lancer_arene_benchmark(graine: int = 51, profil: str = "complet", exporter: 
             "empreinte_deterministe": rapport["empreinte_deterministe"], "certificat": resume["signature"],
             "rapport": str(sortie["markdown"]), "resume": str(sortie["export"]) if sortie["export"] else None,
             "publication": sortie["publication"]}
+
+
+@serveur.tool()
+def analyser_lacunes_prospectives(requete: str, passages: list[str]) -> dict:
+    """Mémoire prospective et détection de lacunes : à appeler AVANT de répondre à partir de passages récupérés.
+    La requête est décomposée en besoins de preuve atomiques (sujet, entités, contrainte temporelle, contrainte
+    numérique, criticité) ; chaque besoin est confronté phrase par phrase aux passages : COUVERTE (preuve explicite,
+    rendue avec sa source et le SHA-256 du passage), PARTIELLE (contexte proche mais contrainte clé absente : mauvaise
+    année, chiffre manquant, entité non rattachée, sujet incomplet) ou ABSENTE (aucune preuve : le verrou
+    anti-hallucination s'arme, rien ne doit être affirmé sur ce besoin). Rend le bilan prospectif scellé SHA-256 :
+    `taux_couverture` de 0.0 à 1.0, `preuves_validees`, `lacunes` (motif, contrainte manquante, horizon du corpus,
+    consigne), `verrou_anti_hallucination` et `recommandation` : REPONDRE, REPONDRE_AVEC_RESERVE ou
+    ABSTENTION_LACUNE_CRITIQUE. Déterministe, local, 0 token cloud, de l'ordre de la milliseconde pour une dizaine
+    de passages ; `latence_ms` est mesurée à chaque appel et n'entre pas dans le scellé. L'alignement est lexical
+    (racines, concepts, préfixes) : dans le doute le moteur rend une réserve, jamais une couverture."""
+    from src import memoire_prospective_lacunes as lacunes
+    try:
+        return lacunes.analyser_lacunes_prospectives(requete, passages)
+    except lacunes.ErreurLacunes as exc:
+        raise ToolError(_masquer(str(exc))) from exc
 
 
 def main() -> None:
