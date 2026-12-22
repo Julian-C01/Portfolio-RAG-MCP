@@ -3,6 +3,103 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.43.0] — 2026-12-23 · Tribunal de vérité contrefactuelle
+
+Étape 54, troisième de la Symphonie N°5 : **54 étapes livrées**.
+
+### Ajouté
+
+- **`src/tribunal_contrefactuel.py`** : une réponse candidate est attaquée avant d'être servie. L'étape 52 dit ce
+  que les passages prouvent ; celle-ci cherche ce qui ferait tomber la réponse. Trois contre-hypothèses adverses
+  (`ContreHypothese`) la visent, chacune est confrontée phrase par phrase aux passages sources.
+  1. **Exception ou condition limitative** : une phrase source liée à la réponse porte « sauf », « à condition »,
+     « ne s'applique pas », « au-delà de », « toutefois »... et la réponse la passe sous silence. Le lien est fort
+     quand la phrase appuie une affirmation, ou suit une phrase d'appui en la reprenant (« ce délai »), y compris
+     d'un passage au suivant ; il est faible sur un seul mot commun, et l'attaque reste alors indéterminée.
+  2. **Glissement numérique ou temporel** : un chiffre, un taux, une quantité ou une date de la réponse ne se
+     retrouve pas dans les phrases sources alignées, qui portent une autre valeur de même nature ; ou la valeur
+     est attestée, mais pour une autre année (« 10 M€ est attesté pour 2022, pas pour 2023 »).
+  3. **Contradiction inter-blocs** : deux passages alignés sur la même affirmation portent des valeurs
+     incompatibles dans le même contexte d'année, ou l'un nie ce que l'autre affirme ; ou un passage nie la
+     réponse elle-même. Deux entités nommées distinctes ou deux années d'une série ne sont pas une contradiction.
+- **Jugement** : chaque attaque est rendue `REFUTEE` (la réponse tient bon, résistance 1), `CORROBOREE` (elle est
+  fausse ou incomplète, 0) ou `INDETERMINEE` (0,5), avec ses preuves : phrase source exacte, source, SHA-256 du
+  passage, rôle et constat.
+- **`VerdictTribunal`** scellé SHA-256, au format du Jumeau Adversaire : `indice_resistance` (moyenne des trois
+  résistances, réduite de 40 % de la part des affirmations sans appui), `statut_verdict`, les trois
+  contre-hypothèses jugées et `motif_revision`. Une attaque corroborée rejette la réponse (`REJETE_CONTREDIT`) ;
+  sinon elle est acquittée (`ACQUITTE`) à partir de 0,85 et réservée (`RESERVE_MINEURE`) en dessous.
+  `RESERVE_MINEURE` veut dire « ni confirmée ni contredite » : c'est aussi le verdict d'une réponse sans appui.
+- **Deux moteurs.** Le moteur symbolique juge seul par défaut : bibliothèque standard, aucun modèle, 0 token
+  cloud. Avec `mode_local_llm`, le modèle local (llama-server Vulkan, boucle locale uniquement) répond en un seul
+  appel à une question fermée par attaque, température 0, sortie contrainte par schéma JSON, sans connaître l'avis
+  symbolique. Son pouvoir est borné : il lève un doute ou en soulève un. Une attaque n'est corroborée que par une
+  preuve symbolique, que son vote ne peut ni effacer ni remplacer, et il ne vote pas sur une attaque sans extrait.
+  Serveur absent, URL non locale, sortie invalide ou mode hors ligne : repli symbolique, motif consigné dans
+  `arbitrage_local.repli`.
+- **Étape 53** : les passages peuvent être des `BlocFractal`, un `DecoupageFractal` ou la sortie JSON de
+  `decouper_fractal`. Seules les feuilles sont lues (un parent répète le texte de ses enfants) ; la source d'une
+  preuve est l'identifiant du bloc et son empreinte est le `hash_sha256` du bloc.
+- **`controler_verdict(verdict, passages)`** : scellé, cohérence des statuts, de l'indice et du verdict, et relecture
+  de chaque preuve dans le passage dont elle porte l'empreinte.
+- **Outil MCP `juger_contrefactuel(requete, reponse_candidate, passages, mode_local_llm=False)`** : le verdict
+  complet en JSON. Le serveur passe à 14 outils.
+- **CLI** : `python -m src.tribunal_contrefactuel --requete "..." --reponse "..." --passage "..." [--document
+  doc.md] [--local] [--resume] [--strict]` ; `--strict` rend le code 1 si la réponse n'est pas acquittée.
+- **`tests/test_tribunal_contrefactuel.py`** : 95 tests. Réponse solide acquittée, exception cachée dans un second
+  passage, dans la phrase d'appui ou dans le passage voisin, exception reprise par la réponse, cas exclu cité sans
+  sa restriction, marqueurs français et anglais, chiffre et date falsifiés, glissement d'année, série temporelle
+  légitime, approximation dite, conversion d'unité laissée indéterminée, contradiction entre passages, divergence
+  rapportée par la réponse, passage qui nie la réponse, entités distinctes, réponse sans appui, blocs fractals sous
+  toutes leurs formes, scellé stable d'un processus à l'autre (`PYTHONHASHSEED`), altérations détectées, entrées
+  refusées, expressions régulières sous charge, latence, table d'arbitrage, vote sans pièce, treize replis du mode
+  local, invite désarmée face à une consigne cachée, faux llama-server en HTTP réel sur la boucle locale, CLI, appel
+  par le protocole MCP.
+
+### Mesuré
+
+Poste de développement, Python 3.12, moteur symbolique, médiane sur 1 000 appels (200 pour la plus grande charge).
+
+| Charge | Passages jamais vus | Passages en cache |
+|---|---:|---:|
+| 2 passages (199 caractères, 3 phrases sources) | 0,32 ms | 0,09 ms |
+| 10 passages (1 421 caractères, 18 phrases sources) | 1,30 ms | 0,13 ms |
+| 50 passages (8 012 caractères, 98 phrases sources) | 6,62 ms | 0,34 ms |
+| 256 passages (42 114 caractères, 510 phrases sources) | 35,44 ms | 1,34 ms |
+
+À chaud, la cible de 5 ms est tenue à toutes les charges, borne de 256 passages comprise. Sur des passages jamais
+vus elle l'est jusqu'à environ 70 phrases sources ; au-delà la première lecture coûte de l'ordre de 0,07 ms par
+phrase, dont près de la moitié dans le découpage en phrases de l'étape 52. Suite complète : 1 731 tests passés, 12
+ignorés (sans `optuna` ni llama-server local), en 7 min 45 s.
+`bandit` : aucune alerte sur le module et le serveur MCP. `ruff` : aucun signalement sur les deux fichiers
+ajoutés ; `src/mcp_usine_gnj.py` garde ses deux signalements d'avant (RUF100), aucun nouveau.
+
+Mode local, sur le vrai Qwen2.5-Coder-7B (Q4_K_M, llama-server Vulkan, 127.0.0.1:8080) : 0,8 à 1,0 s par
+arbitrage, verdict rejouable à l'identique. Sur huit cas d'essai, ses trois votes rejoignent le jugement attendu
+dans cinq (réponse solide, exception cachée, chiffre falsifié, contradiction, restriction sans rapport dont il
+lève le doute à raison). Il se trompe sur les deux cas de conversion d'unité : il y voit une restriction et une
+contradiction qui n'existent pas, et lève à tort le doute sur « 3 ans » contre « 24 mois ». Il répond NON à tout
+quand aucun extrait ne lui est soumis, ce pourquoi son vote ne compte que sur pièces. Dans les huit cas, aucun
+de ses votes n'a changé un rejet ni produit un rejet. Huit cas ne font pas une mesure de justesse : le mode
+local reste une option, le moteur symbolique la référence.
+
+### Limites
+
+- L'alignement est lexical (racines et concepts de l'étape 52). Une paraphrase sans mot commun n'est pas alignée :
+  la réponse est réservée faute d'appui, pas contredite. Le tribunal ne remplace pas l'audit de couverture de
+  l'étape 52.
+- Une exception est reconnue à ses marqueurs ; un marqueur de pure forme (« sauf mention contraire ») compte comme
+  une condition omise et rejette la réponse.
+- Les nombres écrits en lettres et les conversions d'unité (« 2 ans » contre « 24 mois ») ne sont pas rapprochés.
+- Deux phrases quasi identiques qui ne diffèrent que par une valeur sont tenues pour contradictoires, même quand
+  elles décrivent deux objets distincts que rien ne nomme. La contradiction est cherchée entre deux passages, pas
+  à l'intérieur d'un même passage.
+- Les seuils (0,85 d'acquittement, 40 % de pénalité, moitié des clés pour un appui) sont réglés sur le jeu d'essai
+  du dépôt, pas sur un corpus annoté : aucun taux de fausse alerte ni de faille manquée n'est publié.
+- En mode local, les passages entrent dans l'invite du modèle. Une consigne cachée dans un passage peut, au pire,
+  lever un doute à tort ; elle ne peut ni effacer une preuve symbolique ni produire un rejet.
+- Le tribunal n'est pas encore branché sur la chaîne de réponse (`rag.py`) : c'est un outil à appeler.
+
 ## [1.42.0] — 2026-12-22 · Indexation fractale auto-adaptative
 
 Étape 53, deuxième de la Symphonie N°5 : **53 étapes livrées**.

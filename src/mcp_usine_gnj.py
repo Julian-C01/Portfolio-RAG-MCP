@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.42) : 13 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.43) : 14 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -33,6 +33,10 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
 - decouper_fractal : indexation fractale auto-adaptative (v1.42) ; le document est découpé en blocs fins là où il
                     est dense (chiffres, dates, formules, règles) et en blocs larges là où il raconte, sans couper
                     une phrase, une formule ou une règle ; ruptures de sujet, arbre parent-enfant, scellé SHA-256.
+- juger_contrefactuel : tribunal de vérité contrefactuelle (v1.43) ; trois contre-hypothèses adverses (exception
+                    cachée, chiffre ou date altéré, passages qui se contredisent) sont confrontées aux passages
+                    sources ; verdict scellé SHA-256 ACQUITTE, RESERVE_MINEURE ou REJETE_CONTREDIT, sans modèle,
+                    ou sous l'arbitrage du modèle local Vulkan.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -54,15 +58,16 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.42"
+VERSION = "1.43"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
-          "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal")
+          "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
+          "juger_contrefactuel")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.42 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.43 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -72,7 +77,9 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.42 : contexte_chirur
                     "analyser_lacunes_prospectives avant de répondre à partir de passages récupérés : ce "
                     "qu'ils prouvent, ce qui manque, et s'il faut répondre, réserver ou s'abstenir, "
                     "decouper_fractal pour indexer un document brut : blocs fins sur les zones denses, blocs "
-                    "larges sur le récit, ruptures de sujet et arbre scellé SHA-256.")
+                    "larges sur le récit, ruptures de sujet et arbre scellé SHA-256, juger_contrefactuel "
+                    "avant de servir une réponse : exception cachée, chiffre ou date altéré, passages "
+                    "qui se contredisent, et verdict scellé ACQUITTE, RESERVE_MINEURE ou REJETE_CONTREDIT.")
 
 
 def racine() -> Path:
@@ -457,6 +464,33 @@ def decouper_fractal(texte: str, sensibilite_entropie: float = 0.55) -> dict:
     try:
         return fractal.decouper_fractal(texte, sensibilite_entropie)
     except fractal.ErreurDecoupage as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def juger_contrefactuel(requete: str, reponse_candidate: str, passages: list[str],
+                        mode_local_llm: bool = False) -> dict:
+    """Tribunal de vérité contrefactuelle : à appeler APRÈS avoir rédigé une réponse à partir de passages, AVANT
+    de la servir. Trois contre-hypothèses adverses visent `reponse_candidate` : EXCEPTION_CONDITION (une source pose
+    « sauf », une condition, un seuil ou une exclusion que la réponse tait), GLISSEMENT_NUMERIQUE_TEMPOREL (un
+    chiffre, un taux, une quantité ou une date de la réponse diffère des sources, ou vaut pour une autre année) et
+    CONTRADICTION_INTER_BLOCS (deux passages se contredisent, ou l'un dit l'inverse de la réponse). Chacune est
+    confrontée phrase par phrase aux `passages` et rendue REFUTEE (la réponse tient bon), CORROBOREE (elle est
+    fausse ou incomplète) ou INDETERMINEE, avec ses `preuves` : extrait exact, `source`, `sha256` du passage,
+    `role` et `constat`. Rend le verdict scellé SHA-256 : `indice_resistance` de 0.0 à 1.0, `statut_verdict`
+    (ACQUITTE à partir de 0.85 sans attaque corroborée, REJETE_CONTREDIT dès qu'une attaque est corroborée,
+    RESERVE_MINEURE sinon : ni confirmée ni contredite, c'est aussi le verdict d'une réponse sans appui), les trois
+    `contre_hypotheses`, `motif_revision` (absent si la réponse est acquittée), `ancrage`, `corpus` et `signature`.
+    Par défaut le moteur symbolique juge seul : déterministe, local, 0 token cloud, de l'ordre de la milliseconde ;
+    `latence_ms` est mesurée à chaque appel et n'entre pas dans le scellé. `mode_local_llm` soumet les trois
+    attaques à l'arbitrage du modèle local (llama-server Vulkan, 127.0.0.1) : il lève un doute ou en soulève un,
+    ne condamne jamais seul et ne peut pas effacer une preuve symbolique ; son absence vaut repli symbolique
+    (`arbitrage_local.repli`). L'alignement est lexical : une paraphrase sans mot commun est réservée faute
+    d'appui, jamais contredite."""
+    from src import tribunal_contrefactuel as tribunal
+    try:
+        return tribunal.juger_contrefactuel(requete, reponse_candidate, passages, mode_local_llm)
+    except tribunal.ErreurTribunal as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 
