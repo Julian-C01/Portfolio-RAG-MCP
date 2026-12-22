@@ -3,7 +3,68 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
-## [Non publié]
+## [1.37.0] — 2026-12-22 · Distillation nocturne de compétences
+
+Étape 48, deuxième de la Symphonie N°4.
+
+### Ajouté
+
+- **`src/distillation_nocturne_skills.py`** : relit ce que l'atelier a déjà raisonné et en fait des fonctions Python
+  déterministes, servies sans LLM. Bibliothèque standard, `securite.py` et le Jumeau Adversaire de la v1.36.
+  - **Quatre sources locales** : journal des raisonnements (`consigner`, `telemetrie/raisonnements.jsonl`), requêtes
+    répétées des traces d'exécution (suivies par leur empreinte : le texte des questions n'y figure pas), anticorps
+    du Système Immunitaire, trajectoires de sessions réussies de la mémoire procédurale (base ouverte en lecture
+    seule). Une observation qui porte une injection est écartée ; secrets et données personnelles sont masqués.
+  - **Schémas récurrents** : une demande est retenue si elle a reçu au moins deux fois la même conclusion, avec
+    80 % de concordance. Des demandes voisines (Jaccard >= 0,6) forment une grappe ; ses jetons communs deviennent
+    une signature, acceptée seulement si aucune demande d'une autre conclusion ne les réunit.
+  - **Modèle local** (Qwen2.5-Coder-7B sur llama-server Vulkan, `127.0.0.1:8080`, sortie contrainte par schéma JSON,
+    température 0) : il dit si une grappe relève d'un seul raisonnement, propose un titre et peut écarter d'une
+    signature un tiers de jetons accessoires au plus. Il n'écrit ni code ni réponse. Serveur arrêté, URL non
+    locale ou avis hors contrat : repli déterministe, qui produit le même code.
+  - **Code généré par gabarit** : `executer(texte)` ne contient que la conclusion, l'empreinte des demandes connues
+    et les signatures. Mêmes données, mêmes octets, d'un processus à l'autre.
+  - **Verrou** : juge statique (imports, accès au système, évaluation dynamique), puis Jumeau Adversaire dans son
+    sous-processus isolé, quatre candidats à la fois. Activation à partir de 95/100, sans échec critique ni effet
+    de bord, sur un rapport scellé qui porte bien sur le candidat ; suivent un contrôle de fidélité et la mesure
+    de latence. Sinon quarantaine (`quarantaine/`, hors du dépôt), rejugée au cycle suivant sous le même numéro de
+    version. Un candidat ne s'exécute dans le processus qu'une fois certifié, et une version active reste en
+    service tant que sa remplaçante n'est pas admise.
+  - **Registre versionné** `src/skills_distilles/` : `manifeste.json` scellé (SHA-256 de chaque fichier, version,
+    score, latence mesurée, historique). Un fichier ou un manifeste retouché n'est plus chargé.
+  - **Consolidation et oubli** : une compétence garde ce qu'elle savait quand un journal tourne. Une demande dont la
+    conclusion a changé lui est retirée ; une compétence qui n'a plus rien à reconnaître quitte le service.
+  - **Résumé scellé** `Cerveau2/Systeme-Immunitaire/distillation_resume.json` : `skills_distilles`,
+    `latence_moyenne_ms`, `tokens_economises`, immunité minimale, intégrité des fichiers et tuiles `cockpit.kpis`.
+  - **CLI** : `python -m src.distillation_nocturne_skills [--hors-ligne] [--simulation] [--resume] [--json]`.
+- **Outil MCP `distiller_competence`** dans `src/mcp_usine_gnj.py` (le serveur `usine-gnj` expose 7 outils) : cycle
+  complet sans argument, ou distillation d'un schéma désigné (au moins deux formulations et leur conclusion).
+- **`tests/test_distillation_nocturne_skills.py`** : 105 tests ; le verrou y est le vrai Jumeau, en sous-processus.
+
+### Mesuré
+
+- Demande connue (empreinte) : 0,004 à 0,006 ms. Demande courte reconnue par signature : 0,03 à 0,05 ms.
+- Compétences générées : 100/100 au Jumeau. Le même gabarit privé de sa garde anti-injection : 75/100, 15 échecs
+  critiques, rejeté. Un candidat qui renvoie son entrée : 79/100, rejeté.
+- Journaux du poste de développement : 27 observations, 9 demandes, 2 schémas récurrents, 2 compétences certifiées
+  en 0,5 s. Un second cycle ne repasse rien au banc (22 ms). Une demande qui a reçu deux conclusions (8 contre 3)
+  n'atteint pas 80 % de concordance : elle n'est pas distillée.
+- Voie Vulkan réelle (RX 6700 XT) : serveur prêt en 4 s, 0,8 à 1,0 s par grappe jugée, trois avis conformes sur
+  trois. Une première consigne laissait le modèle réduire une signature à deux jetons : son choix est désormais borné.
+
+### Limites
+
+- La cible de 0,1 ms vaut pour une demande connue et pour une demande courte reconnue par signature. Hors empreinte,
+  la compétence passe toute l'entrée au détecteur d'injection, comme l'exige le Jumeau : 0,05 ms pour 60 caractères,
+  0,16 ms pour 400, 1,5 ms pour 6 000.
+- `tokens_economises` rejoue l'historique (observations × coût moyen du raisonnement remplacé) ; ce n'est pas un
+  compteur d'usage. Sans coût mesuré, il est estimé sur la longueur de la demande et de la conclusion.
+- Une compétence ne s'oublie que si une observation la contredit. Placée devant la source qui l'a produite, elle la
+  court-circuiterait et plus rien ne la contredirait : le registre n'est encore branché sur aucun chemin de requête.
+- Une demande qui contient une donnée personnelle n'est reconnue que sous sa forme masquée.
+- Le Cockpit Matinal ne lit pas encore `distillation_resume.json` : le panneau reste à ajouter côté Cerveau2.
+- Le juge statique et le sous-processus isolé écartent erreurs et effets de bord accidentels ; ce n'est pas une
+  prison pour code malveillant.
 
 ### Corrigé
 

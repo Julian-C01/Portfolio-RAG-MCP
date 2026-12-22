@@ -48,3 +48,6 @@ donnees/
 
 # v1.30 : index local de la sonde AST « Rayons X » (cache reconstructible)
 .usine_index.sqlite*
+
+# Distillation nocturne (v1.37) : les candidats non certifiés ne quittent pas le poste.
+src/skills_distilles/quarantaine/

@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.36) : 6 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.37) : 7 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -14,6 +14,9 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
                     ou cycle complet d'auto-réparation dans un worktree isolé (v1.31).
 - tester_immunite  : jumeau d'une fonction attaqué par 100 scénarios déterministes dans un sous-processus sans
                     écriture ni réseau ; Score d'Immunité, rapport scellé SHA-256 exporté vers Cerveau2 (v1.36).
+- distiller_competence : distillation nocturne (v1.37) ; un raisonnement récurrent devient une fonction Python
+                    déterministe (< 0,1 ms, 0 token), activée seulement si le Jumeau Adversaire lui donne au moins
+                    95/100, mise en quarantaine sinon ; résumé scellé pour le Cockpit Matinal.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -35,16 +38,17 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.36"
+VERSION = "1.37"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
-          "tester_immunite")
+          "tester_immunite", "distiller_competence")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.36 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.37 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
-                    "tester_immunite avant livraison.")
+                    "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
+                    "récurrent en fonction à 0 token.")
 
 
 def racine() -> Path:
@@ -219,6 +223,45 @@ def tester_immunite(cible: str, genre: str | None = None, arguments: dict | None
             "echecs": echecs[:15], "echecs_total": len(echecs), "echecs_critiques": len(rapport["echecs_critiques"]),
             "effets_bloques": rapport["effets_bloques"], "signature": rapport["signature"],
             "rapport": str(chemin) if chemin else None, "duree_ms": rapport["duree_ms"]}
+
+
+@serveur.tool()
+def distiller_competence(declencheurs: list[str] | None = None, conclusion: str | None = None,
+                         tokens_par_appel: int | None = None, hors_ligne: bool | None = None,
+                         exporter: bool = True) -> dict:
+    """Distillation nocturne : convertit un raisonnement récurrent en fonction Python déterministe, servie en moins de
+    0,1 ms et sans token. Avec `declencheurs` (au moins 2 formulations de la même demande) et `conclusion` : distille
+    ce schéma. Sans argument : cycle complet sur les sources locales (journal des raisonnements, requêtes répétées des
+    traces, anticorps, trajectoires de sessions). Chaque candidat passe au crible du Jumeau Adversaire (100 scénarios,
+    sous-processus isolé) : activé à partir de 95/100 sans échec critique, mis en quarantaine sinon. L'analyse se fait
+    sur le modèle Vulkan local (127.0.0.1), avec repli déterministe hors ligne ; `tokens_par_appel` donne le coût
+    mesuré du raisonnement remplacé. `exporter` écrit le résumé du Cockpit Matinal dans Cerveau2
+    (Systeme-Immunitaire/distillation_resume.json)."""
+    from src import distillation_nocturne_skills as dn
+    if (declencheurs is None) != (conclusion is None):
+        raise ToolError("declencheurs et conclusion vont ensemble (aucun des deux : cycle complet)")
+    if tokens_par_appel is not None and not 1 <= tokens_par_appel <= 1_000_000:
+        raise ToolError("tokens_par_appel : entre 1 et 1000000")
+    try:
+        if declencheurs is None:
+            rapport, essai = dn.distiller(hors_ligne=hors_ligne, exporter=exporter), None
+        else:
+            rapport = dn.distiller_schema(declencheurs, conclusion, tokens_par_appel=tokens_par_appel,
+                                          hors_ligne=hors_ligne, exporter=exporter)
+            essai = dn.Registre().executer(declencheurs[0])  # rejeu : la compétence répond-elle, à 0 token ?
+    except dn.ErreurDistillation as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+    resume = rapport["resume"]
+    sortie = {"mode": "cycle" if declencheurs is None else "schema", "analyse": rapport["analyse"]["mode"],
+              "observations": rapport["observations"], "ecartees": rapport["ecartees"], "schemas": rapport["schemas"],
+              "competences": [{**c, "motifs": [_masquer(m) for m in c["motifs"]]} for c in rapport["competences"][:20]],
+              "skills_distilles": resume["skills_distilles"], "skills_en_quarantaine": resume["skills_en_quarantaine"],
+              "latence_moyenne_ms": resume["latence_moyenne_ms"], "tokens_economises": resume["tokens_economises"],
+              "immunite_minimale": resume["immunite_minimale"], "resume": rapport["chemin_resume"],
+              "duree_ms": rapport["duree_ms"]}
+    if essai is not None:
+        sortie["essai"] = {c: essai.get(c) for c in ("reconnu", "competence", "voie", "tokens_llm")}
+    return sortie
 
 
 def main() -> None:
