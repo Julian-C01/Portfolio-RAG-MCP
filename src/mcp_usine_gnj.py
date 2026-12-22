@@ -1,9 +1,13 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.34) : 4 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.35) : 5 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
+- contexte_chirurgical : contexte minimal et vérifié d'un fichier ou d'un symbole (v1.35) : squelette AST
+                    (niveau 1), corps ciblés et sites d'appel (niveau 2) ou lignes mutées (niveau 3) ; intégrité
+                    factuelle contrôlée, cache SHA-256, décision Modèle × Effort, économie mesurée.
 - rayons_x        : sous-graphe d'impact borné (Sonde AST v1.30 + anticorps v1.33), précédé de la décision du
-                    Routeur FinOps v1.34 (palier Local Vulkan / Haiku / Sonnet / Opus et budget de contexte).
+                    Routeur FinOps (palier Local Vulkan / Haiku / Sonnet / Opus, effort, budget de contexte) ;
+                    resservi du cache tant que le dépôt n'a pas changé (v1.35).
 - chercher_cerveau : mémoire unifiée code + notes Cerveau2 (FTS5).
 - verifier_contrat : invariants déclaratifs (types, bornes, champs requis ou non vides) d'un objet, < 1 ms.
 - reparer_local    : diagnostic compressé et proposition de correctif jugée (Juge 1 AST/secrets) sans rien écrire,
@@ -11,7 +15,8 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
-sont refusés. Racine : $USINE_RACINE, sinon le dépôt du projet.
+sont refusés. Racine : $USINE_RACINE, sinon le dépôt du projet. Chaque contexte servi est journalisé (tokens
+économisés, taux de compression, coût évité) dans $USINE_TELEMETRIE_CHEMIN, sinon `telemetrie/` du projet.
 """
 from __future__ import annotations
 
@@ -28,14 +33,15 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.34"
-OUTILS = ("rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local")
+VERSION = "1.35"
+OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.34 : rayons_x avant toute lecture de code, "
-                    "chercher_cerveau pour la mémoire, verifier_contrat et reparer_local avant livraison.")
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.35 : contexte_chirurgical (ou rayons_x) avant toute "
+                    "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat et reparer_local avant "
+                    "livraison.")
 
 
 def racine() -> Path:
@@ -57,25 +63,50 @@ def _cible_sure(cible: str) -> str:
     return cible
 
 
+def _economiseur(sonde):
+    """Moteur v1.35 branché sur l'index ouvert : télémétrie du projet, secrets masqués dans tout texte servi."""
+    from src.economiseur_tokens_avance import Economiseur, Telemetrie
+    return Economiseur(sonde, Telemetrie(), _masquer)
+
+
+@serveur.tool()
+def contexte_chirurgical(cible: str, niveau: int | None = None, lignes: str | None = None,
+                         budget_tokens: int | None = None, profondeur: int | None = None,
+                         local_disponible: bool = True, docs: bool = False) -> dict:
+    """Contexte minimal et vérifié d'un fichier ou d'un symbole (nom, module.nom, chemin::nom), à appeler AVANT
+    toute lecture de code. Niveau 1 (défaut pour un fichier) : squelette AST, signatures complètes, types,
+    constantes et contraintes, avec les ancres `# L12-48` pour lire ensuite la seule tranche utile (`docs`
+    ajoute la première ligne des docstrings et les imports). Niveau 2
+    (défaut pour un symbole) : corps complet et sites d'appel du rayon d'explosion, tests à relancer. Niveau 3 :
+    symboles contenant les lignes mutées (`lignes="10-20,42"`, sinon `git diff HEAD`), marquées `>`.
+    `integrite` atteste qu'aucun symbole, type ni contrainte n'est perdu ; `economie` mesure le gain contre la
+    lecture aveugle ; `decision` recommande le couple Modèle × Effort. Sans `budget_tokens`, rien d'indispensable
+    n'est coupé. Resservi du cache tant que les fichiers n'ont pas changé (SHA-256)."""
+    from src.sonde_ast_rayons_x import Sonde
+    cible = _cible_sure(cible)
+    with Sonde(racine()) as sonde:
+        sonde.rafraichir(inclure_notes=False)
+        try:
+            return _economiseur(sonde).contexte(cible, niveau, lignes, budget_tokens, profondeur,
+                                                local_disponible, docs)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+
+
 @serveur.tool()
 def rayons_x(cible: str, profondeur: int | None = None, budget_tokens: int | None = None,
              local_disponible: bool = True) -> dict:
     """Contexte minimal d'un symbole (nom, module.nom, chemin::nom) ou d'un fichier : signature, rayon
-    d'explosion, appelants, tests, dépendances et anticorps, sous budget de tokens. `decision` donne le modèle
-    et le contexte recommandés par le Routeur FinOps ; profondeur et budget les remplacent s'ils sont fournis.
-    À appeler AVANT de lire un fichier entier."""
-    from src.routeur_finops_juge import classifier
-    from src.sonde_ast_rayons_x import Sonde, estimer_tokens, sous_graphe_immunise
-    cible, debut = _cible_sure(cible), time.perf_counter()
+    d'explosion, appelants, tests, dépendances et anticorps, sous budget de tokens. `decision` donne le modèle,
+    l'effort et le contexte recommandés par le Routeur FinOps ; profondeur et budget les remplacent s'ils sont
+    fournis. `economie` mesure le gain contre la lecture aveugle ; le résultat est resservi du cache tant que le
+    dépôt n'a pas changé. À appeler AVANT de lire un fichier entier ; pour le code lui-même (squelette, corps,
+    lignes mutées), utiliser `contexte_chirurgical`."""
+    from src.sonde_ast_rayons_x import Sonde
+    cible = _cible_sure(cible)
     with Sonde(racine()) as sonde:
         sonde.rafraichir(inclure_notes=False)
-        decision = classifier(sonde, cible, local_disponible)
-        p = max(1, min(int(profondeur or decision.profondeur), 4))
-        b = max(64, min(int(budget_tokens or decision.budget_tokens), 8000))
-        texte = _masquer(sous_graphe_immunise(sonde, cible, p, b))
-    return {"cible": cible, "decision": decision.en_dict(), "profondeur": p, "budget_tokens": b,
-            "tokens": estimer_tokens(texte), "sous_graphe": texte,
-            "duree_ms": round((time.perf_counter() - debut) * 1000, 1)}
+        return _economiseur(sonde).sous_graphe(cible, profondeur, budget_tokens, local_disponible)
 
 
 @serveur.tool()
