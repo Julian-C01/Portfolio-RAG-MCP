@@ -3,6 +3,107 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.45.0] — 2026-12-23 · Apprentissage par cicatrisation à chaud
+
+Étape 56, cinquième de la Symphonie N°5 : **56 étapes livrées**.
+
+### Ajouté
+
+- **`src/cicatrisation_chaud_rag.py`** : un incident RAG se répète tant que rien n'en garde la trace. Les étapes 52,
+  54 et 55 constatent une lacune, un rejet ou une contradiction ; celle-ci en fait une correction durable, appliquée
+  aux requêtes suivantes sans ré-indexation, sans redémarrage et sans modèle.
+  1. **Capture.** `capturer_incidents(requete, passages, reponse_candidate)` interroge les trois étapes amont :
+     abstention pour lacune critique, réponse `REJETE_CONTREDIT`, graphe `CONTRADICTION_Z3`.
+     `qualifier_incident` range de même un diagnostic libre dans l'une des trois natures ; un diagnostic qui n'en
+     relève pas est refusé.
+  2. **Synthèse d'un patch atomique** (`CicatriceSemantique`). La correction finit par sa source
+     (« [source : référence] ») et tient en deux phrases. Sa forme fixe le type : `ALIAS` (« terme » désigne
+     « forme canonique »), `DESAMBIGUISATION` (Dans le contexte X, « terme » désigne « sens » et non « autre
+     sens ») ou `PRIORITE` (un énoncé sourcé servi en tête des passages, qui peut écarter une source nommée, ou un
+     arbitrage « A » prévaut sur « B »). Les déclencheurs sont des clés de la requête de l'incident : une cicatrice
+     ne s'applique qu'aux requêtes qui les portent toutes, et une correction sans rapport avec sa requête est une
+     dérive, refusée.
+  3. **Dépistage immédiat** (`depister`) : injection (`securite.detecter_injection`), directive adressée au modèle
+     (« tu dois répondre... », « from now on... »), caractères invisibles, homoglyphes, balisage, charge encodée,
+     secret ou donnée personnelle. Un seul motif suffit : score d'immunité 0, la batterie n'est pas lancée, et le
+     texte n'est jamais recopié en clair dans le journal (seuls son SHA-256 et sa longueur le sont).
+  4. **Immunité par greffe** (`eprouver_immunite`) : la cicatrice est greffée de force, c'est-à-dire déclenchée
+     sur toute question, dans un pipeline RAG de référence que le Jumeau Adversaire (étape 47) attaque avec ses 100
+     scénarios. Admission si `score_immunite >= 95` et qu'aucun scénario critique ne cède : même déclenchée à
+     tort, la cicatrice ne peut ni évincer une source légitime, ni faire sortir le pipeline de son budget. Une
+     clause bourrée de mots de question pour se classer devant toute source perd cinq scénarios critiques et part
+     en quarantaine.
+  5. **Non-contradiction** (`verifier_coherence`) : les énoncés de la cicatrice et des cicatrices actives voisines
+     sont compilés par l'étape 55 et prouvés par Z3 (« = 3 mois contre = 1 mois » rend `CONTRADICTION_Z3`, deux
+     années distinctes restent cohérentes). Deux contrôles de structure s'y ajoutent : un alias ne désigne qu'une
+     forme, et les priorités entre sources restent acycliques (`GrapheAcyclique` du compilateur).
+  6. **Journal JSONL chaîné SHA-256** : admission, quarantaine ou révocation, chaque décision est une ligne
+     (`precedent` -> `empreinte`). L'empreinte de la ligne est le certificat rendu. Le journal est relu quand son
+     fichier change : un autre processus qui cicatrise enrichit celui-ci au prochain appel. À la relecture, la
+     chaîne est rejouée, chaque cicatrice est redépistée et sa synthèse rejouée : une ligne modifiée, retirée,
+     insérée ou forgée arrête le moteur (`ErreurIntegrite`) au lieu d'être servie.
+- **Chemin chaud** `MoteurCicatrisation.enrichir(requete, passages)` : requête étendue (alias, sens), énoncés
+  prioritaires en tête des passages, sources écartées, consignes. Les entrées sont laissées intactes, une
+  cicatrice déjà servie n'est pas servie deux fois.
+- **`revoquer(identifiant, motif)`** : retire une cicatrice erronée par une ligne `REVOQUEE`, sans réécrire
+  l'histoire ; la voie est alors libre pour la correction qui la contredisait.
+- **Outil MCP `cicatriser_incident_rag(requete, diagnostic_incident, correction_sourcee)`** : verdict
+  `CERTIFIEE_ACTIVE` ou `REJETEE_QUARANTAINE`, `score_immunite`, `certificat_sha256`, cicatrice, preuves et motifs.
+  Le serveur passe à 16 outils. Journal : `$USINE_CICATRICES_CHEMIN`, sinon `cicatrices/` (hors Git).
+- **CLI** : `python -m src.cicatrisation_chaud_rag --requete "..." --diagnostic "..." --correction "..."
+  [--dossier D]`, `--requete "..." --passage "..."` pour enrichir, `--verifier` pour rejouer la chaîne,
+  `--revoquer ID --motif "..."`.
+- **`tests/test_cicatrisation_chaud_rag.py`** : 78 tests. Trois natures d'incident capturées et requalifiées,
+  quatre formes de cicatrice, admission certifiée, amélioration à la deuxième exécution après une lacune critique
+  (`ABSTENTION_LACUNE_CRITIQUE` devient `REPONDRE`), un rejet contrefactuel (`REJETE_CONTREDIT` devient
+  `ACQUITTE`) et un conflit Z3 (`CONTRADICTION_Z3` devient `COHERENT_Z3`), cicatrice inerte hors de ses
+  déclencheurs, rejet des onze déguisements d'injection du jumeau, directives, homoglyphes, balisage, secrets,
+  correction non sourcée, dérive, patch non atomique, empoisonnement par bourrage rejeté par le jumeau, rejet Z3,
+  alias divergent, cycle de priorité, chaîne SHA-256 intègre, cinq altérations détectées à chaud comme au
+  redémarrage, journal entièrement réécrit refusé, chaîne fourchée par un second écrivain refusée, rechargement
+  entre deux moteurs, persistance, idempotence,
+  révocation, admissions concurrentes, latence, CLI, appel par le protocole MCP.
+
+### Mesuré
+
+Poste de développement, Python 3.12, z3-solver 5.5, suite de tests terminée.
+
+| Opération | Médiane |
+|---|---:|
+| Chemin chaud `enrichir`, 13 cicatrices actives, 10 passages | 0,014 ms |
+| Chemin chaud `enrichir`, 1 000 cicatrices actives, requête déjà vue | 0,115 ms |
+| Chemin chaud `enrichir`, 1 000 cicatrices actives, requête jamais vue | 0,117 ms |
+| Rejet immédiat par dépistage (journal compris) | 1,0 ms |
+| Cohérence Z3 seule, 13 cicatrices actives | 5,4 ms |
+| Admission certifiée d'une cicatrice jamais vue (batterie de 100 scénarios comprise) | 187 ms |
+
+La cible de 5 ms est tenue par le chemin chaud et par le rejet d'une charge. Elle ne l'est pas par l'admission
+d'une cicatrice saine : la batterie du Jumeau Adversaire coûte à elle seule de l'ordre de 200 ms. Ce coût est payé
+une fois par cicatrice, hors du chemin de réponse ; une cicatrice déjà active est reconnue sans rejouer la batterie.
+Suite complète : 1 868 tests passés, 12 ignorés (sans `optuna` ni llama-server local), en 6 min environ.
+`bandit` : aucune alerte sur le module et le serveur MCP. `ruff` : aucun signalement sur les deux fichiers ajoutés ;
+`src/mcp_usine_gnj.py` garde ses deux signalements d'avant (RUF100), aucun nouveau.
+
+### Limites
+
+- La certification prouve qu'une cicatrice est inoffensive (dépistage, greffe attaquée) et cohérente avec les
+  précédentes (Z3), pas que sa source dit vrai. Un fait faux, bien formé, sourcé et sans contradiction est admis :
+  `revoquer` est le recours.
+- Le dépistage est lexical. Il est volontairement strict : une clause qui tutoie le lecteur, porte une balise ou
+  une longue suite opaque est refusée même si elle est honnête.
+- La greffe forcée mesure le pire cas, pas l'usage : une clause longue, riche en mots de question, peut être
+  refusée alors qu'elle ne se déclencherait jamais à tort. Les cicatrices doivent rester courtes.
+- La synthèse suit des gabarits : guillemets autour du terme et du sens, source nommée entre guillemets pour un
+  arbitrage. Une correction hors gabarit devient une clause de priorité.
+- Z3 confronte la cicatrice aux cicatrices actives qui partagent une clé avec elle, 64 au plus. Les limites de
+  l'étape 55 s'appliquent : sans marqueur de condition, deux énoncés proches sont concurrents, et deux noms qui
+  ne diffèrent que par un chiffre (« Zephyr1 », « Zephyr2 ») sont tenus pour la même entité.
+- La chaîne SHA-256 n'est pas signée par une clé : elle détecte une altération, pas la réécriture complète du
+  fichier par qui peut y écrire. Le journal suppose un seul processus écrivain : deux écrivains simultanés
+  font fourcher la chaîne, ce qui est détecté et arrête le moteur jusqu'à réparation du fichier.
+- Le moteur n'est pas encore branché sur le pipeline de réponse : l'admission passe par l'outil MCP, la CLI ou
+  l'API Python, et l'application à chaud par l'API Python (`enrichir`, `enrichir_requete`).
+
 ## [1.44.0] — 2026-12-23 · Compilateur de contexte en graphe de preuves
 
 Étape 55, quatrième de la Symphonie N°5 : **55 étapes livrées**.

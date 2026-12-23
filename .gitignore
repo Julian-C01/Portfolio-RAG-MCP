@@ -57,3 +57,6 @@ src/skills_distilles/quarantaine/
 src/hypotheses_certifiees/registre.json
 src/hypotheses_certifiees/hyp_*.py
 src/hypotheses_certifiees/quarantaine/
+
+# v1.45 : journal des cicatrices à chaud (local au poste)
+cicatrices/

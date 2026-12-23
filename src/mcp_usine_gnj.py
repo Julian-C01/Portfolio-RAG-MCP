@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.44) : 15 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.45) : 16 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -41,6 +41,10 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
                     des propositions atomiques sourcées, reliées en graphe acyclique typé (IMPLIQUE,
                     EXCEPTE, CONTREDIT, PRECISE) ; Z3 prouve le graphe cohérent (SAT) ou isole le cœur
                     minimal de chaque contradiction (UNSAT) ; contexte épuré et certificat SHA-256.
+- cicatriser_incident_rag : apprentissage par cicatrisation à chaud (v1.45) ; un incident corrigé devient un
+                    patch sémantique atomique (alias, désambiguïsation, clause de priorité sourcée), admis
+                    après dépistage, greffe attaquée par le Jumeau Adversaire (score >= 95) et preuve Z3 de
+                    non-contradiction ; journal JSONL chaîné SHA-256, effet dès la requête suivante.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -62,16 +66,16 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.44"
+VERSION = "1.45"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
-          "juger_contrefactuel", "compiler_graphe_preuves")
+          "juger_contrefactuel", "compiler_graphe_preuves", "cicatriser_incident_rag")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.44 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.45 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -86,7 +90,10 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.44 : contexte_chirur
                     "qui se contredisent, et verdict scellé ACQUITTE, RESERVE_MINEURE ou REJETE_CONTREDIT, "
                     "compiler_graphe_preuves avant de rédiger à partir de plusieurs sources : propositions "
                     "sourcées, graphe acyclique typé, preuve Z3 COHERENT_Z3 ou CONTRADICTION_Z3 avec le cœur "
-                    "minimal du conflit, contexte épuré et certificat SHA-256.")
+                    "minimal du conflit, contexte épuré et certificat SHA-256, cicatriser_incident_rag après un "
+                    "incident corrigé (lacune critique, rejet contrefactuel, conflit Z3) : la correction "
+                    "sourcée devient une cicatrice, CERTIFIEE_ACTIVE si le Jumeau Adversaire (score >= 95) et "
+                    "Z3 l'admettent, sinon REJETEE_QUARANTAINE, avec certificat SHA-256 du journal chaîné.")
 
 
 def racine() -> Path:
@@ -527,6 +534,36 @@ def compiler_graphe_preuves(requete: str, passages: list[str]) -> dict:
     try:
         return compilateur.compiler_graphe_preuves(requete, passages)
     except compilateur.ErreurCompilation as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def cicatriser_incident_rag(requete: str, diagnostic_incident: str, correction_sourcee: str) -> dict:
+    """Apprentissage par cicatrisation à chaud : à appeler APRÈS un incident RAG corrigé (lacune critique de
+    `analyser_lacunes_prospectives`, REJETE_CONTREDIT de `juger_contrefactuel`, CONTRADICTION_Z3 de
+    `compiler_graphe_preuves`), pour que la même requête ne retombe plus dessus. `diagnostic_incident` décrit
+    l'incident (ou reprend le verdict de l'outil qui l'a constaté) ; `correction_sourcee` est un énoncé d'une ou
+    deux phrases terminé par sa source, « [source : référence] », sous l'une de trois formes : ALIAS (« terme »
+    désigne « forme canonique »), DESAMBIGUISATION (Dans le contexte X, « terme » désigne « sens » et non « autre
+    sens ») ou PRIORITE (un fait sourcé servi en tête des passages, qui peut écarter une source nommée : ...
+    prévaut sur « source » ; ou un arbitrage : « A » prévaut sur « B » pour ...).
+    La correction devient une `cicatrice` (patch sémantique atomique, `declencheurs` tirés de la requête) soumise
+    à une double validation. Immunité : dépistage immédiat (injection, directive adressée au modèle, caractères
+    invisibles, homoglyphes, balisage, charge encodée, secret), puis greffe forcée dans un pipeline RAG de
+    référence attaqué par les 100 scénarios du Jumeau Adversaire ; `score_immunite` doit atteindre 95 sans échec
+    critique. Cohérence : les énoncés des cicatrices actives voisines sont compilés et prouvés par Z3
+    (`coherence_z3`), un alias ne désigne qu'une forme, les priorités entre sources restent acycliques.
+    `verdict` : CERTIFIEE_ACTIVE (la cicatrice enrichit dès la requête suivante, sans ré-indexation ni
+    redémarrage) ou REJETEE_QUARANTAINE (`motifs` dit pourquoi ; un texte dépisté n'est jamais recopié en clair).
+    Chaque décision est une ligne d'un journal JSONL chaîné SHA-256 : `certificat_sha256` est l'empreinte de
+    cette ligne, `journal` donne son rang et l'empreinte précédente. Déterministe, local, 0 token cloud.
+    L'admission coûte la batterie du jumeau (de l'ordre de 200 ms, une fois par cicatrice) ; l'application à
+    chaud est une lecture d'index de moins d'une milliseconde. La certification prouve qu'une cicatrice est
+    inoffensive et cohérente avec les précédentes, pas que sa source dit vrai."""
+    from src import cicatrisation_chaud_rag as cicatrisation
+    try:
+        return cicatrisation.cicatriser_incident_rag(requete, diagnostic_incident, correction_sourcee)
+    except cicatrisation.ErreurCicatrisation as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 
