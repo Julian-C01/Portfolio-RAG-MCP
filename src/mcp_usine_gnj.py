@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.46) : 17 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.47) : 18 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -48,6 +48,9 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
 - auditer_rag_retrocausal : RAG rétro-causal certifié Z3 (v1.46) ; un seul appel enchaîne découpage fractal,
                     cicatrices actives, lacunes, graphe de preuves Z3, verbalisation sourcée et tribunal
                     contrefactuel, et rend un CertificatAuditRAG scellé SHA-256 (quatre verdicts).
+- analyser_tableau_z3 : parseur topologique de tableaux (v1.47) ; grille de cellules à coordonnées (en-têtes
+                    multi-niveaux, cellules fusionnées, unités, notes de bas de page), totaux, produits et soldes
+                    prouvés par Z3, anomalie localisée à la cellule, passages certifiés et certificat SHA-256.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -69,16 +72,17 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.46"
+VERSION = "1.47"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
-          "juger_contrefactuel", "compiler_graphe_preuves", "cicatriser_incident_rag", "auditer_rag_retrocausal")
+          "juger_contrefactuel", "compiler_graphe_preuves", "cicatriser_incident_rag", "auditer_rag_retrocausal",
+          "analyser_tableau_z3")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.46 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.47 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -100,7 +104,10 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.46 : contexte_chirur
                     "auditer_rag_retrocausal pour certifier une réponse en un appel : découpage fractal, "
                     "cicatrices, lacunes, preuve Z3 et tribunal contrefactuel, verdict "
                     "CERTIFIE_Z3_CONTREFACTUEL, ABSTENTION_LACUNE, REJET_CONTRADICTION_Z3 ou "
-                    "REJET_CONTREFACTUEL dans un CertificatAuditRAG scellé SHA-256.")
+                    "REJET_CONTREFACTUEL dans un CertificatAuditRAG scellé SHA-256, analyser_tableau_z3 avant "
+                    "d'indexer ou de citer un document qui porte un tableau chiffré : grille de cellules à "
+                    "coordonnées, totaux prouvés par Z3 (TOTAUX_PROUVES_Z3) ou ANOMALIE_ARITHMETIQUE_Z3 avec "
+                    "l'écart exact et la cellule en cause, passages certifiés et certificat SHA-256.")
 
 
 def racine() -> Path:
@@ -602,6 +609,41 @@ def auditer_rag_retrocausal(requete: str, documents: list[str], reponse_candidat
     try:
         return retrocausal.auditer_rag_retrocausal(requete, documents, reponse_candidate)
     except retrocausal.ErreurAudit as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def analyser_tableau_z3(contenu_document: str, tolerance_arrondi: float = 0.01) -> dict:
+    """Parseur topologique de tableaux et vérification arithmétique Z3 : à appeler avant d'indexer ou de citer un
+    document qui porte un tableau chiffré (bilan, compte de résultat, facture, relevé de compte), pour ne pas le
+    découper comme de la prose et pour savoir si ses totaux tiennent. `contenu_document` : le texte brut, avec ses
+    tableaux Markdown ou ses grilles alignées par des espaces ou des tabulations ; `tolerance_arrondi` : écart
+    admis entre un total déclaré et le total recalculé (0.01 par défaut, 0 pour l'égalité stricte).
+    Le moteur, déterministe, reconstruit chaque tableau en grille de cellules à coordonnées (ligne, col) :
+    en-têtes multi-niveaux, cellules fusionnées ou vides, unités, notes de bas de page rattachées à la cellule qui
+    porte la marque. Il relève les égalités que le tableau déclare : TOTAL_LIGNE (une ligne Total, Sous-total ou
+    Solde vaut la somme des postes qui la précèdent), TOTAL_COLONNE (une colonne Total vaut la somme des colonnes
+    à sa gauche), PRODUIT_LIGNE (quantité × prix unitaire = montant) et SOLDE_PROGRESSIF (solde précédent, plus
+    les crédits, moins les débits). Chaque cellule engagée est une variable réelle Z3 fixée à sa valeur exacte ;
+    Z3 prouve les totaux ou isole les contraintes violées, puis cherche la cellule dont la seule correction
+    rétablit tout.
+    Rend `verdict_arithmetique_z3` (TOTAUX_PROUVES_Z3, ANOMALIE_ARITHMETIQUE_Z3, INDETERMINE_Z3,
+    AUCUN_TOTAL_DETECTE ou AUCUN_TABLEAU), `tableaux` (la structure 2D : `colonnes`, `lignes`, `notes` et
+    `cellules`, chacune avec `ligne`, `col`, `valeur_brute`, `valeur_numerique`, `unite`, `note_liee`, `role`,
+    `fusion`), `controles` (chaque égalité avec son statut, `total_declare`, `total_recalcule` et `ecart` exacts),
+    `anomalies` (code ANOMALIE_ARITHMETIQUE_Z3, `ecart`, `cellules_incriminees`, `localisation` : CELLULE_UNIQUE
+    avec sa `correction`, TOTAL_PAR_DEFAUT, POSTES_AMBIGUS ou ERREURS_MULTIPLES), `passages` (une phrase autonome
+    par cellule, « [Tableau T | Ligne: L | Colonne: C] = valeur (Total vérifié Z3) », à remettre à
+    `auditer_rag_retrocausal` après sélection des cellules utiles à la requête) et `certificat`, dont
+    `empreinte_sha256` scelle le résultat en SHA-256. `latence_ms` est une mesure du poste, hors scellé ;
+    l'analyse vise moins de 10 ms. Local, 0 token cloud.
+    La preuve établit que le total affiché est la somme des postes affichés, pas que les postes sont vrais. Un
+    total n'est reconnu qu'à son libellé ; les montants sont sommés avec leur signe (une charge à déduire s'écrit
+    négative ou entre parenthèses) et un résultat obtenu par différence n'est pas vérifié."""
+    from src import parseur_tableaux_z3 as parseur
+    try:
+        return parseur.analyser_tableau_z3(contenu_document, tolerance_arrondi)
+    except parseur.ErreurTableau as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 

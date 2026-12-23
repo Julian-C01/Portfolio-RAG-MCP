@@ -553,7 +553,7 @@ def test_cli(tmp_path, capsys, monkeypatch):
 
 def test_mcp_outil_declare(usine):
     outils = {t.name: t for t in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 17 and usine.OUTILS[-1] == "auditer_rag_retrocausal"
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 18 and usine.OUTILS[-2] == "auditer_rag_retrocausal"
     outil = outils["auditer_rag_retrocausal"]
     schema = getattr(outil, "input_schema", None) or getattr(outil, "inputSchema", None)
     assert set(schema["properties"]) == {"requete", "documents", "reponse_candidate"}
@@ -563,8 +563,8 @@ def test_mcp_outil_declare(usine):
         *rrc.VERDICTS, "ABSTENTION_LACUNE_CRITIQUE", "ALERTE_CONTRADICTION_SOURCES", "CertificatAuditRAG",
         "taux_couverture", "statut_z3", "indice_resistance_contrefactuelle", "nombre_cicatrices_appliquees",
         "economie_tokens_pct", "empreinte_sha256", "SHA-256", "trois contre-hypothèses", "25 ms", "0 token"))
-    assert usine.VERSION == rrc.VERSION == "1.46" and "auditer_rag_retrocausal" in usine.serveur.instructions
-    assert "v1.46" in usine.serveur.instructions and "17 outils" in usine.__doc__
+    assert rrc.VERSION == "1.46" and usine.VERSION == "1.47" and "auditer_rag_retrocausal" in usine.serveur.instructions
+    assert "v1.47" in usine.serveur.instructions and "18 outils" in usine.__doc__
 
 
 @pytest.mark.parametrize("verdict", rrc.VERDICTS)

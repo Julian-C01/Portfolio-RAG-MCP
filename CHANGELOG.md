@@ -3,6 +3,129 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.47.0] — 2026-12-23 · Parseur topologique de tableaux et vérification arithmétique Z3
+
+Étape 58, première de la Symphonie N°6 : **58 étapes accomplies**.
+
+### Ajouté
+
+- **`src/parseur_tableaux_z3.py`** : un tableau découpé comme de la prose perd sa géométrie, et personne ne
+  vérifie que le total affiché est la somme des postes. `ParseurTableauxZ3(tolerance_arrondi=0.01).analyser(texte)`
+  lit le document tel qu'il est posé sur la page et rend une `AnalyseTableaux` scellée SHA-256. Déterministe, sans
+  modèle, 0 token cloud ; dépendances : `z3-solver` et la bibliothèque standard.
+  1. **Reconstruction topologique 2D** (`TableauStructure2D`). Deux écritures sont lues : les tableaux Markdown
+     (cadres `+---+` compris) et les grilles alignées par des espaces ou des tabulations, dont les colonnes sont
+     retrouvées par leurs positions de caractères (deux blancs communs à toutes les lignes séparent deux
+     colonnes ; une grille mal alignée retombe sur les doubles blancs de chaque ligne). Chaque cellule est une
+     `CelluleSpatiale(ligne, col, valeur_brute, valeur_numerique, unite, note_liee)`, avec son rôle (en-tête,
+     libellé, valeur, texte, vide, fusionnée) et, pour une cellule fusionnée, les coordonnées de son origine.
+     En-têtes multi-niveaux (« 2025 > Brut »), cellules de groupe fusionnées vers le bas (« Actif > Stocks »),
+     lignes typées (poste, détail « dont », section, sous-total, total, solde), colonnes typées (libellé, code,
+     valeur, total, solde, texte), unités lues sur la cellule, sur l'en-tête « (k€) » ou sur le titre « (en
+     millions d'euros) ».
+  2. **Nombres exacts.** « 145 000 », « 1.234,56 », « 1,234.56 », « (300) », « −12,5 », « 1,5 M€ », espaces
+     insécables : chaque valeur est une fraction exacte, jamais un flottant. L'usage du tableau (point ou
+     virgule pour les milliers) est lu sur les nombres qui portent les deux séparateurs.
+  3. **Notes de bas de page par cellule** : `(1)`, `[1]`, `¹`, `*`, `†`, `[^1]`, « Note 2 : ». Une marque n'est
+     retirée d'une cellule que si sa définition suit le tableau : « Stocks (net) » reste un libellé, « (300) »
+     reste un négatif comptable. La note d'un libellé de ligne ou d'un en-tête suit toutes les cellules de la
+     ligne ou de la colonne.
+  4. **Contraintes arithmétiques**, quatre types : `TOTAL_LIGNE` (une ligne Sous-total, Total, Total général,
+     Solde ou Net à payer vaut la somme des postes qui la précèdent ; un total qui suit des sous-totaux en est la
+     somme, un total posé juste après un autre total est leur total général, « Total TTC » reprend « Total HT »
+     et la TVA), `TOTAL_COLONNE` (une colonne Total vaut la somme des colonnes à sa gauche), `PRODUIT_LIGNE`
+     (quantité × prix unitaire = montant) et `SOLDE_PROGRESSIF` (solde précédent, plus les crédits, moins les
+     débits). Une cellule vide compte pour zéro ; un pourcentage n'entre pas dans un total en valeur ; une
+     colonne de variation ou de taux n'est jamais sommée.
+  5. **Preuve Z3.** Chaque cellule engagée est une variable `z3.Real` fixée à sa valeur rationnelle. Z3 prouve
+     UNSAT la négation de « tous les écarts tiennent dans la tolérance » : verdict `TOTAUX_PROUVES_Z3`, en deux
+     requêtes quel que soit le nombre de totaux. Sinon chaque contrainte est rejugée seule ; une contrainte
+     violée devient une `ANOMALIE_ARITHMETIQUE_Z3` avec le total déclaré, le total recalculé et l'écart exact
+     lu dans le modèle. Autres verdicts : `AUCUN_TOTAL_DETECTE`, `AUCUN_TABLEAU`, `INDETERMINE_Z3` (délai du
+     solveur dépassé : rien n'est prouvé, rien n'est accusé).
+  6. **Localisation.** Pour chaque groupe de contraintes violées qui partagent une cellule, Z3 cherche, une
+     requête par cellule commune, celle dont la seule correction rétablit tout le groupe sans rompre aucune
+     autre contrainte. `CELLULE_UNIQUE` : la cellule falsifiée, avec sa `correction` (valeur déclarée, valeur
+     attendue) ; `TOTAL_PAR_DEFAUT` : le total et un poste pourraient chacun expliquer l'écart, le total déclaré
+     est incriminé ; `POSTES_AMBIGUS` : une autre contrainte confirme le total, l'un des postes listés est en
+     cause ; `ERREURS_MULTIPLES` : aucune correction d'une seule cellule ne suffit.
+- **`generer_passages_certifies`** : une phrase autonome par cellule renseignée,
+  « [Tableau Bilan | Ligne: Total actif | Colonne: 2026] = 222 500 k€ (Total vérifié Z3) », avec l'unité héritée,
+  les notes de la cellule, de sa ligne et de sa colonne, et la mention de la preuve ou de l'anomalie. Chaque
+  passage est un objet `texte` / `source` (« tableau:Bilan#L7C2 ») que `MoteurRAGRetrocausalCertifie.auditer`
+  reçoit tel quel. `selectionner_passages(passages, requete)` retient les cellules que la requête désigne par
+  leur ligne et leur colonne ; `documents_certifies` réunit les passages en un document par tableau.
+- **Outil MCP `analyser_tableau_z3(contenu_document, tolerance_arrondi=0.01)`**, le dix-huitième du serveur :
+  structure 2D, contrôles, anomalies, passages et `certificat` (`empreinte_sha256`, empreinte du document,
+  verdict, nombre de contrôles et d'anomalies). `verifier_certificat` rejoue le scellé ; la latence est hors
+  scellé, un même document rend la même empreinte.
+- **CLI** : `python -m src.parseur_tableaux_z3 --fichier bilan.md [--tolerance 0.01] [--passages]`, code de
+  sortie 0, 1 (anomalie) ou 2 (refus).
+- **`tests/test_parseur_tableaux_z3.py`** : 110 tests. Bilan à deux exercices, en-têtes à deux
+  niveaux, cellules fusionnées et vides, huit écritures de note, vingt et une écritures de nombre, unités
+  héritées, deux tableaux dans un document, tableau encadré, grilles à espaces et à tabulations, sections et
+  filets, facture, relevé, total général, lignes « dont », preuve du bilan équilibré, total falsifié, poste
+  erroné, sous-total falsifié, cellule falsifiée à l'intersection d'une ligne et d'une colonne, erreurs
+  multiples, tolérance, délai du solveur simulé (le solveur réel n'a jamais dépassé son délai), passages sans perte, sélection, branchement sur l'étape 57
+  (certification, réponse altérée rejetée, anomalie visible, cellule porteuse d'injection écartée), scellé et
+  sept falsifications détectées, second fil, entrées hors bornes et pathologiques, latence, CLI, protocole MCP.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.47, 18 outils. Les tests qui fixent la version du serveur, le nombre
+  d'outils ou le rang d'un outil compté depuis la fin de la liste suivent.
+
+### Mesuré
+
+Poste de développement, Python 3.12.16, Z3 5.5.0, suite de tests terminée, contexte Z3 du fil déjà créé.
+Analyse complète, sérialisation JSON et scellé compris ; médiane et maximum sur 200 répétitions (20 pour le
+grand tableau).
+
+| Document | Verdict | Contrôles | Anomalies | Requêtes Z3 | Médiane | Maximum |
+|---|---|---:|---:|---:|---:|---:|
+| Bilan Markdown équilibré, deux exercices | `TOTAUX_PROUVES_Z3` | 6 | 0 | 2 | 2,95 ms | 5,35 ms |
+| Bilan, total falsifié | `ANOMALIE_ARITHMETIQUE_Z3` | 6 | 1 | 11 | 4,88 ms | 17,08 ms |
+| Bilan, poste erroné | `ANOMALIE_ARITHMETIQUE_Z3` | 6 | 1 | 11 | 5,00 ms | 8,96 ms |
+| Grille alignée par espaces | `TOTAUX_PROUVES_Z3` | 2 | 0 | 2 | 1,89 ms | 2,86 ms |
+| Facture (produits, HT, TTC) | `TOTAUX_PROUVES_Z3` | 4 | 0 | 2 | 2,34 ms | 4,17 ms |
+| Relevé à solde progressif | `TOTAUX_PROUVES_Z3` | 3 | 0 | 2 | 2,28 ms | 2,91 ms |
+| Tableau croisé, cellule falsifiée | `ANOMALIE_ARITHMETIQUE_Z3` | 6 | 2 | 9 | 4,05 ms | 6,52 ms |
+| Tableau de 201 lignes × 6 colonnes | `TOTAUX_PROUVES_Z3` | 206 | 0 | 2 | 94,85 ms | 122,90 ms |
+
+- Sur les sept documents courts : médiane d'ensemble 3,13 ms ; chaque médiane tient sous le budget de
+  10 ms, la plus haute à 5,00 ms (anomalie localisée, onze requêtes). Des pics isolés le dépassent :
+  17,08 ms au maximum sur 1 400 mesures, et ils ne tombent pas sur le même document d'un banc à l'autre.
+  Le tout premier appel d'un processus paie la création du contexte Z3 : 8,05 ms.
+- Le grand tableau sort du budget : la preuve reste à deux requêtes, le temps part dans la construction, en
+  Python, d'une variable Z3 par cellule (1 212 cellules).
+
+Suite complète : 2 067 tests passés, 12 ignorés (sans `optuna` ni llama-server local), en
+6 min 30 environ. `bandit` : aucune alerte sur le module et le serveur MCP. `ruff` : aucun signalement sur les
+deux fichiers ajoutés ; `src/mcp_usine_gnj.py` garde ses deux signalements d'avant (RUF100), aucun nouveau.
+
+### Limites
+
+- La preuve porte sur la cohérence interne du tableau : elle établit que le total affiché est la somme des postes
+  affichés, pas que les postes sont vrais.
+- Un total n'est reconnu qu'à son libellé (Total, Sous-total, Somme, Cumul, Solde, Net à payer). Un « Résultat »
+  obtenu par différence n'est pas vérifié. Les montants sont sommés avec leur signe : une charge à déduire doit
+  être écrite négative ou entre parenthèses, sinon « Total produits, Total charges, Solde » rend une anomalie.
+- La lecture est géométrique : deux colonnes séparées par un seul blanc ne sont pas distinguées, et une ligne de
+  titre écrite avec des doubles blancs juste au-dessus d'une grille est prise pour sa première rangée. Les
+  tableaux HTML, les images et les PDF ne sont pas lus : il faut d'abord les convertir en texte.
+- Un tableau sans en-tête ni séparateur dont la première rangée ne porte que du texte ou des années la prend
+  pour en-tête.
+- La localisation ne cherche que la correction d'une seule cellule. Elle coûte une requête Z3 par cellule
+  commune aux contraintes violées : sur une colonne de plusieurs centaines de postes, elle dépasse le budget.
+- Le budget de 10 ms vaut pour un tableau de quelques dizaines de cellules. Il n'est pas garanti au-delà, ni
+  sur chaque appel : voir les pics relevés ci-dessus.
+- Le compilateur de l'étape 55, lexical, tient deux lignes voisines d'un même tableau pour une même grandeur :
+  lui remettre toutes les cellules d'un bilan rend `REJET_CONTRADICTION_Z3`. Il faut lui remettre les passages
+  sélectionnés pour la requête (`selectionner_passages`), dont le classement est lui aussi lexical.
+- L'étape 57 certifie que la réponse suit la source : une cellule en anomalie y est certifiée avec sa mention
+  `ANOMALIE_ARITHMETIQUE_Z3` dans la phrase, elle n'est pas rejetée. C'est à l'appelant de lire le verdict
+  arithmétique avant de servir la réponse.
+
 ## [1.46.0] — 2026-12-23 · RAG rétro-causal certifié Z3
 
 Étape 57, sixième et dernière de la Symphonie N°5 : **57/57 étapes accomplies, Symphonies N°1 à N°5 complètes**.
