@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.43) : 14 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.44) : 15 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -37,6 +37,10 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
                     cachée, chiffre ou date altéré, passages qui se contredisent) sont confrontées aux passages
                     sources ; verdict scellé SHA-256 ACQUITTE, RESERVE_MINEURE ou REJETE_CONTREDIT, sans modèle,
                     ou sous l'arbitrage du modèle local Vulkan.
+- compiler_graphe_preuves : compilateur de contexte en graphe de preuves (v1.44) ; les passages deviennent
+                    des propositions atomiques sourcées, reliées en graphe acyclique typé (IMPLIQUE,
+                    EXCEPTE, CONTREDIT, PRECISE) ; Z3 prouve le graphe cohérent (SAT) ou isole le cœur
+                    minimal de chaque contradiction (UNSAT) ; contexte épuré et certificat SHA-256.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -58,16 +62,16 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.43"
+VERSION = "1.44"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
-          "juger_contrefactuel")
+          "juger_contrefactuel", "compiler_graphe_preuves")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.43 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.44 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -79,7 +83,10 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.43 : contexte_chirur
                     "decouper_fractal pour indexer un document brut : blocs fins sur les zones denses, blocs "
                     "larges sur le récit, ruptures de sujet et arbre scellé SHA-256, juger_contrefactuel "
                     "avant de servir une réponse : exception cachée, chiffre ou date altéré, passages "
-                    "qui se contredisent, et verdict scellé ACQUITTE, RESERVE_MINEURE ou REJETE_CONTREDIT.")
+                    "qui se contredisent, et verdict scellé ACQUITTE, RESERVE_MINEURE ou REJETE_CONTREDIT, "
+                    "compiler_graphe_preuves avant de rédiger à partir de plusieurs sources : propositions "
+                    "sourcées, graphe acyclique typé, preuve Z3 COHERENT_Z3 ou CONTRADICTION_Z3 avec le cœur "
+                    "minimal du conflit, contexte épuré et certificat SHA-256.")
 
 
 def racine() -> Path:
@@ -491,6 +498,35 @@ def juger_contrefactuel(requete: str, reponse_candidate: str, passages: list[str
     try:
         return tribunal.juger_contrefactuel(requete, reponse_candidate, passages, mode_local_llm)
     except tribunal.ErreurTribunal as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def compiler_graphe_preuves(requete: str, passages: list[str]) -> dict:
+    """Compilateur de contexte en graphe de preuves : à appeler APRÈS la récupération des passages, AVANT de
+    rédiger, quand plusieurs sources portent sur les mêmes règles, seuils ou chiffres. Chaque phrase rend ses
+    propositions atomiques sourcées, les `noeuds` : `entite`, `predicat`, `operateur` (`=`, `<=` plafond, `>=`
+    plancher, `<`, `>`), `valeur`, `unite`, `periode`, `polarite` (AFFIRMATIVE ou NEGATIVE), `condition` (cas
+    particulier : « pour... », « par dérogation... »), `source`, `extrait` et `hash_sha256` du passage d'origine.
+    Les nœuds d'une même grandeur sont reliés par des `aretes` typées, décidées par Z3 : CONTREDIT (incompatibles),
+    EXCEPTE (un cas particulier marqué déroge à la règle générale : le conflit n'est qu'apparent), IMPLIQUE
+    (conséquence logique) et PRECISE (compatibles). Le graphe est orienté et acyclique : `ordre_topologique` en
+    est la preuve. Les propositions, seuils et exceptions sont traduits en contraintes Z3 et vérifiés dans le monde
+    général puis dans celui de chaque condition : `verdict` COHERENT_Z3 (SAT) ou CONTRADICTION_Z3 (UNSAT), avec dans
+    `conflits` le `coeur_minimal` de chaque contradiction (unsat core réduit), ses `corroborants`, son `constat`
+    (« <= 15 % contre <= 25 % ») et ses `sources` ; `exceptions_resolues` liste les dérogations valides. Deux
+    périodes distinctes ne se contredisent pas, une proposition sans date vaut pour toutes. `contexte_epure` rend
+    le contexte prêt pour la génération : `texte` aligne les phrases hors de tout conflit, précédées de leur
+    source, puis les contradictions à signaler sans les trancher. Le tout est scellé SHA-256 (`signature`).
+    Déterministe, local, 0 token cloud, quelques millisecondes ; `latence_ms` et `appels_z3` (appels au solveur)
+    sont des mesures du poste, hors scellé.
+    L'extraction est lexicale : une exception doit être marquée dans le texte, deux valeurs de même unité dans une
+    phrase sont tenues pour ambiguës et écartées, et COHERENT_Z3 prouve l'absence de contradiction entre les
+    propositions extraites, pas leur vérité."""
+    from src import compilateur_graphe_preuves as compilateur
+    try:
+        return compilateur.compiler_graphe_preuves(requete, passages)
+    except compilateur.ErreurCompilation as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 

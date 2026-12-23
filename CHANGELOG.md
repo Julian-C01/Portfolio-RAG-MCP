@@ -3,6 +3,112 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.44.0] — 2026-12-23 · Compilateur de contexte en graphe de preuves
+
+Étape 55, quatrième de la Symphonie N°5 : **55 étapes livrées**.
+
+### Ajouté
+
+- **`src/compilateur_graphe_preuves.py`** : des passages récupérés ne sont pas encore un contexte. L'étape 54 juge
+  une réponse déjà rédigée ; celle-ci intervient avant la rédaction et compile les passages en un graphe de
+  preuves vérifié par Z3, sans modèle.
+  1. **Propositions atomiques sourcées** (`NoeudPreuve`) : entité, prédicat, opérateur (`=`, `<=` plafond, `>=`
+     plancher, `<`, `>`), valeur et unité, période, polarité affirmative ou négative, condition, source, phrase
+     d'origine et SHA-256 du passage. L'opérateur est lu dans le texte, en français et en anglais : « ne peut
+     dépasser 15 % » pose un plafond, « n'est pas inférieur à 5 % » un plancher, « n'est plus de 20 % » nie une
+     valeur. Une phrase sans valeur chiffrée rend une proposition logique.
+  2. **Grandeurs, périodes, conditions.** Deux propositions mesurent la même grandeur quand elles ont la même
+     unité, des entités compatibles et des clés qui se recouvrent. Une période est un créneau : « 15 % en 2023 »
+     et « 25 % en 2024 » ne se rencontrent pas, une proposition sans date vaut pour tous les créneaux. Une clause
+     de portée (« pour les JEI », « si... », « à condition... ») ou un marqueur de dérogation (« par
+     dérogation », « toutefois ») fait de la proposition un cas particulier ; une règle peut aussi déclarer son
+     exception (« sauf pour les administrations »).
+  3. **Preuve Z3 réelle** (`z3.Solver`) : chaque grandeur devient des variables réelles par créneau (`x` la
+     valeur, `sup` le plafond, `inf` le plancher, liés par `inf <= x <= sup`), chaque proposition logique un
+     booléen, chaque condition une garde. Une règle générale s'efface sous la garde des cas particuliers de sa
+     grandeur. Le solveur vérifie le monde général puis un monde par condition : SAT rend `COHERENT_Z3`, UNSAT
+     rend `CONTRADICTION_Z3`.
+  4. **Cœur minimal de conflit** : l'`unsat_core` de Z3 est réduit par retrait jusqu'à ce que chaque proposition
+     restante soit nécessaire à la contradiction. La réduction est canonique : le cœur rendu ne dépend pas de celui
+     que Z3 a choisi, le certificat se rejoue à l'identique. Les nœuds équivalents à un nœud du cœur sont rendus
+     comme `corroborants`.
+  5. **Graphe orienté acyclique typé** : entre propositions d'une même grandeur, Z3 décide `CONTREDIT`
+     (conjonction insatisfiable), `EXCEPTE` (insatisfiable sans la condition du cas particulier, satisfiable avec),
+     `IMPLIQUE` (A et non B insatisfiable) et `PRECISE` (compatibles). Les arêtes dont la logique impose le sens
+     fixent un ordre topologique, les arêtes symétriques le suivent : aucun cycle n'est possible, y compris quand
+     trois relations tourneraient en rond au fil des identifiants. `GrapheAcyclique.ajouter` refuse en outre
+     toute arête qui fermerait un cycle (`ErreurCycle`), et l'ordre topologique rendu en est la preuve.
+- **`GraphePreuvesCertifie`** scellé SHA-256 : nœuds, arêtes, `ordre_topologique`, `verdict`, `verification_z3`
+  (mondes, variables, contraintes, paires incompatibles), `conflits` (cœur minimal, corroborants, constat
+  « <= 15 % contre <= 25 % », sources, pertinence face à la requête), `exceptions_resolues` et `contexte_epure` :
+  les phrases hors de tout conflit, précédées de leur source, puis les contradictions à signaler sans les
+  trancher. La latence et le nombre d'appels au solveur sont des mesures du poste, hors scellé.
+- **Étape 53** : les passages peuvent être des `BlocFractal`, un `DecoupageFractal` ou la sortie JSON de
+  `decouper_fractal`. Seules les feuilles sont lues ; la source d'un nœud est l'identifiant du bloc et son
+  empreinte le `hash_sha256` du bloc.
+- **`controler_graphe(graphe, passages)`** : scellé, nœuds uniques, acyclicité reprouvée, ordre topologique,
+  cohérence du verdict et du contexte épuré ; avec les passages, chaque extrait est relu et la compilation est
+  rejouée, le certificat doit se reproduire.
+- **Outil MCP `compiler_graphe_preuves(requete, passages)`** : le graphe certifié en JSON. Le serveur passe à 15
+  outils.
+- **CLI** : `python -m src.compilateur_graphe_preuves --requete "..." --passage "..." [--document doc.md]
+  [--resume] [--strict]` ; `--strict` rend le code 1 si Z3 prouve une contradiction.
+- **`tests/test_compilateur_graphe_preuves.py`** : 59 tests. Graphe cohérent prouvé SAT, contradiction 15 % contre
+  25 % prouvée UNSAT avec son cœur minimal, contradiction logique, valeur au-dessus d'un plafond, plancher
+  au-dessus d'un plafond, négation d'une valeur, approximation, intervalle « entre A et B », seize lectures
+  d'opérateur, exception qui résout un conflit apparent, clause de portée, dérogation sans condition, deux
+  exceptions de même condition, règle « sauf », dérogation anaphorique, valeurs ambiguës ou conditionnelles
+  écartées, phrase à deux unités, périodes, entités, refus de cycle, orientation quand la logique tourne en rond,
+  quarante graphes aléatoires acycliques et rejouables, session Z3, solveur sans conclusion, fils concurrents,
+  blocs fractals sous toutes leurs formes, scellé stable d'un processus à l'autre (`PYTHONHASHSEED`), altérations
+  détectées, entrées refusées, latence, CLI, appel par le protocole MCP.
+
+### Mesuré
+
+Poste de développement, Python 3.12, z3-solver 5.5, médiane sur 300 appels (60 à partir de 30 passages).
+
+| Charge | Propositions | Appels au solveur | Passages jamais vus | Passages en cache |
+|---|---:|---:|---:|---:|
+| 2 passages, contradiction 15 % contre 25 % | 2 | 6 | 2,10 ms | 1,92 ms |
+| 2 passages, exception résolue | 2 | 3 | 2,11 ms | 1,84 ms |
+| 2 passages cohérents | 4 | 4 | 2,82 ms | 2,59 ms |
+| 12 passages mêlés (règles, exception, périodes, contradictions) | 14 | 32 | 8,10 ms | 7,46 ms |
+| 30 passages, 8 conflits | 30 | 57 | 13,66 ms | 12,12 ms |
+| 60 passages, 44 conflits | 60 | 294 | 59,43 ms | 57,63 ms |
+| 120 passages, 133 conflits | 120 | 709 | 146,10 ms | 142,57 ms |
+
+La cible de 15 ms est tenue jusqu'à une trentaine de propositions, soit un contexte de génération courant. Elle ne
+l'est pas au-delà : le coût suit le nombre de relations à prouver, de l'ordre de 0,07 ms par appel au solveur,
+plus la construction des contraintes par l'interface Python de Z3. Le premier appel d'un fil crée son contexte Z3
+(environ 5 ms de plus) et l'import de `z3` coûte 0,1 s, une fois. Minimalité : 1 812 cœurs de conflit tirés de
+corpus aléatoires ont été repris par une session Z3 indépendante, aucun n'était réductible. Reproductibilité :
+306 corpus compilés avant et après l'optimisation de la recherche des cœurs rendent les mêmes certificats.
+Suite complète : 1 790 tests passés, 12 ignorés (sans `optuna` ni llama-server local), en 7 min environ.
+`bandit` : aucune alerte sur le module et le serveur MCP. `ruff` : aucun signalement sur les deux fichiers ajoutés ;
+`src/mcp_usine_gnj.py` garde ses deux signalements d'avant (RUF100), aucun nouveau.
+
+### Limites
+
+- L'extraction est lexicale (racines et concepts de l'étape 52). Le verdict porte sur les propositions extraites :
+  `COHERENT_Z3` prouve qu'elles ne se contredisent pas, pas que les passages disent vrai, ni qu'aucune
+  contradiction n'a échappé à l'extraction.
+- Une exception doit être marquée dans le texte. Sans marqueur, deux énoncés proches sont concurrents : « le
+  plafond des petites entreprises est de 15 % » et « le plafond des grandes entreprises est de 25 % » sont rendus
+  contradictoires, là où « pour les petites entreprises » les séparerait. À l'inverse, un « toutefois » suivi de
+  quelques mots propres suffit à faire d'un énoncé un cas particulier.
+- Une phrase qui porte deux valeurs de même unité hors « entre A et B » (« passe de 15 % à 25 % ») est tenue pour
+  ambiguë et ne rend aucune contrainte chiffrée ; une valeur placée dans une clause de condition qualifie la
+  condition. Une subordonnée sans virgule (« si le revenu dépasse 10 000 € le plafond est de 25 % ») emporte donc
+  la valeur qui la suit.
+- Deux énoncés d'un même passage se contredisent comme ceux de deux passages : « était de 15 % » puis « est
+  désormais de 25 % », sans année, sont rendus contradictoires.
+- Les paires incompatibles sont toutes trouvées. Les cœurs de trois propositions ou plus sont trouvés par retraits
+  successifs : chaque conflit rendu est minimal, leur liste n'est pas garantie exhaustive.
+- Bornes : 256 propositions et 2 000 paires à confronter par graphe ; au-delà le corpus est refusé, jamais
+  tronqué. Si Z3 ne conclut pas en 2 s, la compilation échoue plutôt que de certifier.
+- Le compilateur n'est pas encore branché sur le pipeline de réponse : il se lance par l'outil MCP, la CLI ou
+  l'API Python.
+
 ## [1.43.0] — 2026-12-23 · Tribunal de vérité contrefactuelle
 
 Étape 54, troisième de la Symphonie N°5 : **54 étapes livrées**.
