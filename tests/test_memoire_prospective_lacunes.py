@@ -453,8 +453,8 @@ def test_cli(tmp_path, capsys):
 
 def test_mcp_outil_declare(usine):
     outils = {t.name: t for t in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 16
-    assert usine.OUTILS[-5] == "analyser_lacunes_prospectives"
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 17
+    assert usine.OUTILS[-6] == "analyser_lacunes_prospectives"
     outil = outils["analyser_lacunes_prospectives"]
     schema = getattr(outil, "input_schema", None) or getattr(outil, "inputSchema", None)
     assert set(schema["properties"]) == {"requete", "passages"} and schema["required"] == ["requete", "passages"]
@@ -462,9 +462,9 @@ def test_mcp_outil_declare(usine):
     assert all(m in outil.description for m in ("AVANT", "COUVERTE", "PARTIELLE", "ABSENTE", "SHA-256", "REPONDRE",
                                                 "REPONDRE_AVEC_RESERVE", "ABSTENTION_LACUNE_CRITIQUE",
                                                 "taux_couverture", "anti-hallucination", "0 token"))
-    assert mpl.VERSION == "1.41" and usine.VERSION == "1.45"
+    assert mpl.VERSION == "1.41" and usine.VERSION == "1.46"
     assert "analyser_lacunes_prospectives" in usine.serveur.instructions
-    assert "v1.45" in usine.serveur.instructions and "16 outils" in usine.__doc__
+    assert "v1.46" in usine.serveur.instructions and "17 outils" in usine.__doc__
 
 
 def test_mcp_bilan_complet_par_le_protocole(usine):

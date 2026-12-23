@@ -781,7 +781,7 @@ def test_mcp_outil_declare(usine):
     schema = getattr(outil, "input_schema", None) or getattr(outil, "inputSchema", None)
     assert set(schema["properties"]) == {"declencheurs", "conclusion", "tokens_par_appel", "hors_ligne", "exporter"}
     assert not schema.get("required") and "95/100" in outil.description and "quarantaine" in outil.description
-    assert dn.VERSION == "1.37" and usine.VERSION == "1.45" and "distiller_competence" in usine.serveur.instructions
+    assert dn.VERSION == "1.37" and usine.VERSION == "1.46" and "distiller_competence" in usine.serveur.instructions
 
 
 def test_mcp_distille_un_schema_par_le_protocole(usine, sources):

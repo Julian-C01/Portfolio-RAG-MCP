@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.45) : 16 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.46) : 17 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -45,6 +45,9 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
                     patch sémantique atomique (alias, désambiguïsation, clause de priorité sourcée), admis
                     après dépistage, greffe attaquée par le Jumeau Adversaire (score >= 95) et preuve Z3 de
                     non-contradiction ; journal JSONL chaîné SHA-256, effet dès la requête suivante.
+- auditer_rag_retrocausal : RAG rétro-causal certifié Z3 (v1.46) ; un seul appel enchaîne découpage fractal,
+                    cicatrices actives, lacunes, graphe de preuves Z3, verbalisation sourcée et tribunal
+                    contrefactuel, et rend un CertificatAuditRAG scellé SHA-256 (quatre verdicts).
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -66,16 +69,16 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.45"
+VERSION = "1.46"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
-          "juger_contrefactuel", "compiler_graphe_preuves", "cicatriser_incident_rag")
+          "juger_contrefactuel", "compiler_graphe_preuves", "cicatriser_incident_rag", "auditer_rag_retrocausal")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.45 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.46 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -93,7 +96,11 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.45 : contexte_chirur
                     "minimal du conflit, contexte épuré et certificat SHA-256, cicatriser_incident_rag après un "
                     "incident corrigé (lacune critique, rejet contrefactuel, conflit Z3) : la correction "
                     "sourcée devient une cicatrice, CERTIFIEE_ACTIVE si le Jumeau Adversaire (score >= 95) et "
-                    "Z3 l'admettent, sinon REJETEE_QUARANTAINE, avec certificat SHA-256 du journal chaîné.")
+                    "Z3 l'admettent, sinon REJETEE_QUARANTAINE, avec certificat SHA-256 du journal chaîné, "
+                    "auditer_rag_retrocausal pour certifier une réponse en un appel : découpage fractal, "
+                    "cicatrices, lacunes, preuve Z3 et tribunal contrefactuel, verdict "
+                    "CERTIFIE_Z3_CONTREFACTUEL, ABSTENTION_LACUNE, REJET_CONTRADICTION_Z3 ou "
+                    "REJET_CONTREFACTUEL dans un CertificatAuditRAG scellé SHA-256.")
 
 
 def racine() -> Path:
@@ -564,6 +571,37 @@ def cicatriser_incident_rag(requete: str, diagnostic_incident: str, correction_s
     try:
         return cicatrisation.cicatriser_incident_rag(requete, diagnostic_incident, correction_sourcee)
     except cicatrisation.ErreurCicatrisation as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def auditer_rag_retrocausal(requete: str, documents: list[str], reponse_candidate: str = "") -> dict:
+    """RAG rétro-causal certifié Z3 : l'audit critique complet en UN appel, à préférer aux cinq outils de la
+    Symphonie N°5 pris séparément quand une réponse doit être certifiée avant d'être servie. `documents` : les
+    textes sources bruts ; `reponse_candidate` : la réponse à auditer, ou vide pour que le moteur verbalise
+    lui-même la réponse à partir des preuves. Le pipeline enchaîne, en mode déterministe : découpage fractal par
+    entropie de chaque document (une feuille portant une injection de consigne est écartée et signalée) et
+    application des cicatrices actives ; détection prospective des lacunes, avec arrêt immédiat
+    ABSTENTION_LACUNE_CRITIQUE si une preuve critique manque ; compilation en graphe de preuves Z3, avec arrêt
+    immédiat ALERTE_CONTRADICTION_SOURCES si Z3 prouve UNSAT ; verbalisation sourcée, puis jugement par le
+    tribunal contrefactuel, qui attaque la réponse par trois contre-hypothèses adverses (exception omise, chiffre
+    ou date altéré, contradiction entre blocs).
+    Rend le `CertificatAuditRAG` : `verdict_global` (CERTIFIE_Z3_CONTREFACTUEL, ABSTENTION_LACUNE,
+    REJET_CONTRADICTION_Z3 ou REJET_CONTREFACTUEL), `arret`, `motifs`, `taux_couverture`, `statut_z3`,
+    `indice_resistance_contrefactuelle` (null si l'audit s'arrête avant le tribunal), `contre_hypotheses`,
+    `nombre_cicatrices_appliquees`, `reponse`, `reponse_sourcee`, `preuves` (texte, source, bloc fractal,
+    empreinte), `correction_proposee` (pour une candidate rejetée, la verbalisation acquittée du moteur),
+    `economie_tokens_pct` (contexte certifié contre corpus brut), `chaine_preuves` (signature de chaque étape) et
+    `empreinte_sha256`, le scellé SHA-256 du certificat. `latence_totale_ms` et `latences_ms` sont des mesures du
+    poste, hors scellé ; l'audit vise moins de 25 ms. Local, 0 token cloud.
+    Après un verdict non certifié, corriger puis appeler `cicatriser_incident_rag` : l'audit suivant de la même
+    requête applique la cicatrice. Le certificat prouve que la réponse est couverte, que les propositions
+    extraites ne se contredisent pas et qu'aucune des trois attaques n'aboutit, pas que les sources disent vrai ;
+    l'extraction est lexicale."""
+    from src import rag_retrocausal_certifie as retrocausal
+    try:
+        return retrocausal.auditer_rag_retrocausal(requete, documents, reponse_candidate)
+    except retrocausal.ErreurAudit as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 

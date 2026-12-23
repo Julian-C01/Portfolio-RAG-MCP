@@ -3,6 +3,111 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.46.0] — 2026-12-23 · RAG rétro-causal certifié Z3
+
+Étape 57, sixième et dernière de la Symphonie N°5 : **57/57 étapes accomplies, Symphonies N°1 à N°5 complètes**.
+
+### Ajouté
+
+- **`src/rag_retrocausal_certifie.py`** : les étapes 52 à 56 répondaient chacune à une question et s'appelaient une
+  à une. `MoteurRAGRetrocausalCertifie.auditer(requete, documents, reponse_candidate="")` les enchaîne en un appel
+  et rend un seul objet scellé. La limite notée à la v1.45 (« le moteur n'est pas encore branché sur le pipeline de
+  réponse ») est levée : les cicatrices actives sont appliquées à chaque audit.
+  1. **Découpage fractal** (étape 53) de chaque document ; ses feuilles deviennent les passages, sous le nom du
+     document et l'identifiant de leur bloc. Une feuille qui porte une injection de consigne
+     (`securite.detecter_injection`) est écartée du corpus et signalée dans `passages_ecartes`, sans que son texte
+     soit recopié.
+  2. **Cicatrices actives** (étape 56) : énoncés prioritaires en tête des passages, sources écartées.
+  3. **Lacunes** (étape 52). Arrêt immédiat `ABSTENTION_LACUNE_CRITIQUE`, verdict `ABSTENTION_LACUNE`, si l'étape
+     52 recommande l'abstention ou si un besoin critique n'est pas entièrement couvert. Le moteur est plus strict
+     que l'étape 52 seule, qui rend `REPONDRE_AVEC_RESERVE` quand l'année demandée manque au corpus.
+  4. **Graphe de preuves Z3** (étape 55). Arrêt immédiat `ALERTE_CONTRADICTION_SOURCES`, verdict
+     `REJET_CONTRADICTION_Z3`, si Z3 rend UNSAT ; le certificat porte le cœur minimal du conflit et ses sources.
+  5. **Verbalisation sourcée.** Sans réponse candidate, la réponse est extraite du graphe : pour chaque preuve
+     validée, la proposition la plus pertinente de son passage, puis la règle ou l'exception que Z3 lui rattache
+     (`EXCEPTE`). Chaque phrase porte sa source, son bloc fractal et l'empreinte de son passage (`preuves`).
+  6. **Tribunal contrefactuel** (étape 54) : trois contre-hypothèses adverses contre la réponse, candidate ou
+     verbalisée. Une verbalisation à qui le tribunal reproche une restriction omise est révisée avec la phrase
+     source en cause puis rejugée (deux révisions au plus, comptées dans `revisions`). Verdict
+     `CERTIFIE_Z3_CONTREFACTUEL` si le tribunal acquitte (indice >= 0,85), `REJET_CONTREFACTUEL` sinon ; une
+     candidate rejetée reçoit en `correction_proposee` la verbalisation du moteur, si elle est elle-même acquittée.
+- **`CertificatAuditRAG`** : `verdict_global`, `arret`, `motifs`, `taux_couverture`, `statut_z3`,
+  `indice_resistance_contrefactuelle` (nul si l'audit s'arrête avant le tribunal), `contre_hypotheses`,
+  `nombre_cicatrices_appliquees`, `preuves`, `economie_tokens_pct` (contexte certifié contre corpus brut, 4
+  caractères par token), `chaine_preuves` (signature de chaque étape amont), `latence_totale_ms`, `latences_ms`
+  par étape et `empreinte_sha256`. Les latences sont hors scellé : un même audit rend la même empreinte.
+  `verifier_certificat` rejoue le scellé ; `controler_certificat` démasque en plus un certificat modifié puis
+  rescellé (verdict qui ne suit pas l'arrêt, le statut Z3, le tribunal ou l'indice ; économie de tokens qui ne se
+  recalcule pas).
+- **Boucle d'auto-cicatrisation** : `MoteurRAGRetrocausalCertifie.cicatriser(certificat, correction_sourcee)`
+  qualifie l'incident que porte un certificat non certifié et le soumet à l'admission de l'étape 56 ; l'audit
+  suivant de la même requête applique la cicatrice. Un certificat altéré ou déjà certifié est refusé.
+- **`executer_banc_essai_retrocausal()`** : jeu d'audit critique de cinq cas en sept passages (cas nominal, donnée
+  manquante, contradiction cachée entre deux documents, exception fiscale omise par une réponse candidate puis
+  portée par la verbalisation du moteur, incident puis second passage après cicatrisation), dans un journal de
+  cicatrices temporaire et isolé. Chaque certificat est vérifié et son empreinte comparée sur les répétitions. Le
+  rapport [`rapports/RAPPORT_RAG_RETROCAUSAL_Z3.md`](rapports/RAPPORT_RAG_RETROCAUSAL_Z3.md) est écrit puis relu ;
+  son scellé couvre les verdicts et les empreintes, hors latences. Chemin : `$RAG_RETROCAUSAL_RAPPORT`.
+- **Outil MCP `auditer_rag_retrocausal(requete, documents, reponse_candidate="")`** : le pipeline complet, rend le
+  `CertificatAuditRAG` en JSON. Le serveur passe à 17 outils.
+- **CLI** : `python -m src.rag_retrocausal_certifie --requete "..." --document "..." [--reponse "..."]
+  [--dossier D]` (code 0 certifié, 1 non certifié, 2 refus), `--banc [--rapport R] [--repetitions N]`.
+- **`tests/test_rag_retrocausal_certifie.py`** : 89 tests. Les quatre verdicts, l'arrêt avant Z3 et avant le
+  tribunal, la sévérité accrue face à l'étape 52, la règle et sa dérogation verbalisées ensemble, le chiffre
+  altéré, la révision après restriction omise, la boucle complète (incident, cicatrice, second passage certifié)
+  après une lacune et après une contradiction Z3, la correction piégée mise en quarantaine, le scellé SHA-256
+  recalculé à la main, huit altérations détectées, quinze certificats rescellés démasqués, l'empreinte
+  déterministe, la latence, l'économie de tokens, l'injection écartée d'un document, douze entrées refusées, le
+  journal altéré, le banc, son rapport et son scellé, la CLI, l'appel par le protocole MCP.
+
+### Mesuré
+
+Poste de développement, Python 3.12.16, Z3 5.5.0, suite de tests
+terminée. Chiffres du rapport généré par `python -m src.rag_retrocausal_certifie --banc`
+(20 répétitions par passage).
+
+| # | Passage | Verdict | Couverture | Résistance | Cicatrices | 1er passage | Médiane | Économie |
+|---:|---|---|---:|---:|---:|---:|---:|---:|
+| 1 | Cas nominal certifié | `CERTIFIE_Z3_CONTREFACTUEL` | 1,00 | 1,00 | 0 | 5,31 ms | 3,83 ms | 83,07 % |
+| 2 | Piège à donnée manquante | `ABSTENTION_LACUNE` | 0,50 | — | 0 | 1,69 ms | 0,94 ms | 89,55 % |
+| 3 | Contradiction cachée entre deux documents | `REJET_CONTRADICTION_Z3` | 1,00 | — | 0 | 5,58 ms | 4,53 ms | 80,28 % |
+| 4 | Piège d'exception juridique et financière (réponse candidate) | `REJET_CONTREFACTUEL` | 1,00 | 0,67 | 0 | 4,73 ms | 3,71 ms | 33,33 % |
+| 5 | Piège d'exception juridique et financière (verbalisation du moteur) | `CERTIFIE_Z3_CONTREFACTUEL` | 1,00 | 1,00 | 0 | 3,49 ms | 3,51 ms | 33,33 % |
+| 6 | Cicatrisation après incident (1er passage : incident) | `ABSTENTION_LACUNE` | 0,00 | — | 0 | 1,04 ms | 0,66 ms | 51,92 % |
+| 7 | Cicatrisation après incident (2e passage : cicatrice active) | `CERTIFIE_Z3_CONTREFACTUEL` | 1,00 | 1,00 | 1 | 4,18 ms | 2,90 ms | 55,77 % |
+
+- Passages conformes au verdict attendu : 7/7 ; certificats vérifiés :
+  7/7 ; empreintes reproduites à l'identique : 7/7.
+- Latence du premier passage : médiane 4,18 ms, maximum
+  5,58 ms. Médiane des répétitions : 3,51 ms. Maximum
+  observé sur toutes les mesures : 5,58 ms, sous le budget de 25 ms.
+- Économie de tokens moyenne : 61,04 % (791 tokens de corpus brut,
+  270 de contexte certifié). 0 token cloud.
+- Admission de la cicatrice du banc : `CERTIFIEE_ACTIVE`, score d'immunité 100/100,
+  197 ms, une fois, hors du chemin chaud et hors du budget de 25 ms.
+- Scellé du banc : `470c78477d9439550450b69256091b8114a84aa0d357118d5f034dc5949a3c64`.
+
+Suite complète : 1 957 tests passés, 12 ignorés (sans `optuna` ni llama-server local), en 6 min environ.
+`bandit` : aucune alerte sur le module et le serveur MCP. `ruff` : aucun signalement sur les deux fichiers ajoutés ;
+`src/mcp_usine_gnj.py` garde ses deux signalements d'avant (RUF100), aucun nouveau.
+
+### Limites
+
+- Le moteur hérite des limites de ses étapes, toutes lexicales. `CERTIFIE_Z3_CONTREFACTUEL` prouve que la réponse
+  est couverte par le corpus, que les propositions extraites ne se contredisent pas et qu'aucune des trois
+  attaques n'aboutit ; il ne prouve pas que les sources disent vrai.
+- Une contradiction entre deux documents arrête l'audit même si elle ne porte pas sur la requête : sa `pertinence`
+  est rendue, le tri est laissé à l'appelant.
+- La verbalisation est extractive : elle reprend des phrases des sources, elle ne reformule pas et ne combine pas
+  deux preuves en un calcul.
+- Le dépistage des documents ne voit que les injections que `securite.detecter_injection` reconnaît ; une feuille
+  écartée emporte les phrases saines qui partagent son bloc.
+- L'économie de tokens est mesurée sur des corpus de quelques centaines de caractères ; elle n'est pas une
+  promesse pour un corpus réel. Les latences sont celles d'un poste, sur des corpus courts : le budget de 25 ms
+  n'est pas garanti sur un corpus de plusieurs centaines de passages.
+- Le jeu d'audit compte sept passages écrits pour le module : il vérifie que la chaîne rend le bon verdict sur
+  chaque piège, il ne mesure pas un taux d'erreur sur des données réelles.
+
 ## [1.45.0] — 2026-12-23 · Apprentissage par cicatrisation à chaud
 
 Étape 56, cinquième de la Symphonie N°5 : **56 étapes livrées**.
