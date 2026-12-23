@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.48) : 19 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.49) : 20 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -54,6 +54,10 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
 - planifier_raisonnement_multisaut : moteur de raisonnement multi-sauts causal (v1.48) ; plan de dépendance,
                     recherche maillon par maillon sur des passages et des cellules de tableau, détection des
                     cycles, preuve Z3 de la chaîne et de ses exceptions, certificat SHA-256 chaîné.
+- simuler_impact_whatif : simulateur d'impact et jumeau décisionnel (v1.49) ; règles chiffrées lues dans la
+                    prose et les tableaux, perturbations absolues ou en pourcentage propagées en chaîne,
+                    preuve Z3 SCENARIO_CONFORME_Z3 ou VIOLATION_SEUIL_Z3 avec l'écart exact, marges de
+                    sécurité, amplitude de rupture et certificat SHA-256.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -75,17 +79,17 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.48"
+VERSION = "1.49"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
           "juger_contrefactuel", "compiler_graphe_preuves", "cicatriser_incident_rag", "auditer_rag_retrocausal",
-          "analyser_tableau_z3", "planifier_raisonnement_multisaut")
+          "analyser_tableau_z3", "planifier_raisonnement_multisaut", "simuler_impact_whatif")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.48 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.49 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -114,6 +118,10 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.48 : contexte_chirur
                     "planifier_raisonnement_multisaut quand la réponse demande de relier plusieurs passages "
                     "ou tableaux : plan de dépendance, sauts sourcés un à un, preuve Z3 de la chaîne, statut "
                     "CHAINE_COMPLETE_CERTIFIEE, CHAINE_INCOMPLETE_MAILLON_MANQUANT ou CHAINE_CONTREDITE_Z3 et "
+                    "certificat SHA-256, simuler_impact_whatif avant une décision chiffrée (« et si le montant "
+                    "augmentait de 20 % ? ») : règles, plafonds et planchers lus dans les passages et les "
+                    "tableaux, perturbations propagées en chaîne, verdict SCENARIO_CONFORME_Z3 ou "
+                    "VIOLATION_SEUIL_Z3 avec l'écart exact, la marge de sécurité et l'amplitude de rupture, et "
                     "certificat SHA-256.")
 
 
@@ -685,6 +693,44 @@ def planifier_raisonnement_multisaut(requete: str, passages: list[str], max_saut
     try:
         return planificateur.planifier_raisonnement_multisaut(requete, passages, max_sauts)
     except planificateur.ErreurPlanification as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def simuler_impact_whatif(passages: list[str], perturbations: dict[str, float],
+                          mode_relatif_pct: bool = False) -> dict:
+    """Simulateur d'impact et jumeau décisionnel : à appeler avant une décision chiffrée, quand la question est
+    « que se passe-t-il si... » (« et si le montant du prêt augmentait de 20 % ? »). `passages` : les textes qui
+    portent les valeurs et les règles, en prose ou en tableaux Markdown ou alignés (lus par `analyser_tableau_z3`) ;
+    `perturbations` : {grandeur: amplitude}, la grandeur désignée par ses mots (« montant » désigne « montant du
+    prêt » si elle est seule à porter ce mot) ; `mode_relatif_pct` : faux, l'amplitude s'ajoute à la valeur, dans
+    l'unité de la grandeur (les montants sont ramenés à l'euro) ; vrai, elle est un pourcentage (20 pour +20 %,
+    -15 pour -15 %). Un dictionnaire vide audite l'état initial.
+    Le moteur, déterministe, lit les valeurs d'état, les bornes (PLAFOND, PLANCHER, OBLIGATION, intervalle), les
+    seuils conditionnels (« si le montant dépasse 50 000 €, le taux ne peut pas dépasser 5 % »), les formules
+    (« les intérêts sont égaux au montant multiplié par le taux ») et les bornes paramétriques (« le plafond
+    d'exposition est égal à 25 % des fonds propres »). Dans un tableau, une ligne est une grandeur, une colonne
+    « Plafond » ou « Plancher » la borne, et un total déclaré devient une formule : modifier un poste modifie son
+    total. Les perturbations sont propagées en chaîne en arithmétique exacte, puis Z3 rejoue la propagation sur
+    des variables réelles et juge chaque règle, sur l'état initial comme sur l'état projeté.
+    Rend `verdict_z3` (SCENARIO_CONFORME_Z3, VIOLATION_SEUIL_Z3, INDETERMINE_Z3 ou AUCUNE_REGLE_EVALUABLE) et
+    `verdict_initial_z3`, `regles` (chaque RegleParametrique : `nature`, `variable`, `operateur`, `limite`, `unite`,
+    `condition`, `source`, `enonce`), `etat_initial` et `etat_projete`, `variables` (origine DECLAREE ou DERIVEE,
+    `formule`, `variation`), `controles` (une ligne par règle : `statut` RESPECTEE_Z3, VIOLATION_SEUIL_Z3 ou
+    NON_EVALUEE avec son `motif`, `marge`, `marge_pct`, et `rupture` : pour chaque grandeur perturbée,
+    l'`amplitude_rupture` qui amène la grandeur bornée exactement sur sa limite, résolue par Z3), `violations`
+    (code VIOLATION_SEUIL_Z3, `valeur_projetee`, `limite`, `ecart_exact`, `depassement`, `marge_avant_rupture`,
+    `deja_en_violation`, `constat`), `marges_securite` (`minimale` : la règle respectée la plus proche de sa
+    limite), `couverture`, `reserves` (ce que la lecture a écarté : condition illisible, formule incomplète,
+    total déclaré incohérent) et `certificat`, dont `empreinte_sha256` scelle le rapport en SHA-256.
+    `latence_ms` est une mesure du poste, hors scellé ; la simulation vise moins de 15 ms. Local, 0 token cloud.
+    La lecture est lexicale : une règle formulée autrement n'est pas extraite, et une règle dont la grandeur n'a
+    pas de valeur est rendue NON_EVALUEE. Le verdict porte sur les règles évaluées (`couverture`) ; il prouve que
+    le scénario respecte les bornes écrites, pas que ces bornes sont les bonnes."""
+    from src import simulateur_impact_whatif as simulateur
+    try:
+        return simulateur.simuler_impact_whatif(passages, perturbations, mode_relatif_pct)
+    except simulateur.ErreurSimulation as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 

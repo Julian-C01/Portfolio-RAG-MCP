@@ -3,6 +3,135 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.49.0] — 2026-12-23 · Simulateur d'impact et jumeau décisionnel
+
+Étape 60, troisième de la Symphonie N°6 : **60 étapes accomplies**.
+
+### Ajouté
+
+- **`src/simulateur_impact_whatif.py`** : une politique écrite fixe des plafonds, un tableau porte les montants
+  du moment, et « que se passe-t-il si le montant augmente de 20 % ? » ne se lit dans aucun passage.
+  `SimulateurImpactWhatIf(passages).simuler(scenario)` lit les règles, applique la variation, la propage et rend
+  un `RapportSimulationWhatIf` scellé SHA-256. Déterministe, sans modèle, 0 token cloud ; dépendances :
+  `z3-solver` et la bibliothèque standard.
+  1. **Règles chiffrées** (`RegleParametrique`). Chaque proposition rend au plus un énoncé : une valeur d'état
+     (« Le montant du prêt est de 80 000 € »), un PLAFOND (« ne peut pas dépasser », « est plafonné à », « au
+     plus », « le plafond de... est de »), un PLANCHER (« ne peut pas être inférieur à », « au moins »), une
+     OBLIGATION (« doit être égal à »), un intervalle (« compris entre 30 et 60 jours »), un seuil conditionnel
+     (« Si le montant dépasse 90 000 €, le taux ne peut pas dépasser 3,5 % ») ou une borne paramétrique (« Le
+     plafond d'exposition est égal à 25 % des fonds propres »). Les montants sont ramenés à l'euro (« 400 k€ »,
+     « 1,2 M€ »), les valeurs sont des rationnels exacts.
+  2. **Tableaux de l'étape 58.** Un tableau Markdown ou une grille alignée est lu en `TableauStructure2D` ; le
+     moteur reçoit aussi cet objet ou une `AnalyseTableaux`. Une ligne est une grandeur, une colonne
+     « Plafond », « Maximum » ou « Limite » la borne par le haut, « Plancher » ou « Minimum » par le bas, les
+     autres colonnes chiffrées portent l'état. Les égalités que l'étape 58 relève (total = somme des postes,
+     quantité × prix unitaire, solde progressif) deviennent des formules.
+  3. **Jumeau paramétrique** (`JumeauDecisionnel`). Les formules lues dans la prose (« Les intérêts sont égaux
+     au montant multiplié par le taux », « Le coût total est la somme du montant, des intérêts et des frais »,
+     « commission = 2 % du montant + 50 € ») et dans les tableaux relient les grandeurs. Elles sont ordonnées
+     par dépendance ; un cycle est refusé. Une grandeur en % entre dans une formule pour sa fraction, et un
+     résultat dont l'unité est le % est rendu en points de pourcentage.
+  4. **Scénario** (`ScenarioWhatIf`). Chaque `PerturbationParametrique` désigne une grandeur par ses mots
+     (« montant » désigne « montant du prêt » si elle est seule à porter ce mot) et la déplace : ABSOLU ajoute
+     l'amplitude, RELATIF_PCT applique un pourcentage. Les effets sont propagés en chaîne ; une perturbation
+     portée sur une grandeur dérivée s'applique à sa valeur recalculée.
+  5. **Preuve Z3.** Chaque grandeur dont dépend une règle est une variable `z3.Real` : fixée à sa valeur, à sa
+     formule, ou fonction de l'amplitude, elle-même variable. Deux requêtes jugent un état : SAT, les
+     définitions admettent un état ; UNSAT, aucun état ne s'écarte des valeurs du calcul exact ni du statut
+     attendu d'une seule règle. Le verdict est `SCENARIO_CONFORME_Z3`, ou `VIOLATION_SEUIL_Z3` avec, pour chaque
+     borne franchie, la valeur projetée, la limite, l'écart exact, le dépassement et la marge dont la grandeur
+     disposait avant le scénario. L'état initial est jugé de la même façon (`verdict_initial_z3`,
+     `deja_en_violation`).
+  6. **Marges et amplitude de rupture.** Chaque règle porte sa marge, en valeur et en part de la limite ;
+     `marges_securite.minimale` désigne la règle respectée la plus proche de sa limite. Pour chaque grandeur
+     perturbée dont une règle dépend, le calcul exact résout l'amplitude qui amène la grandeur bornée sur sa
+     limite, les autres perturbations tenues, et Z3 prouve, l'amplitude laissée libre, que la grandeur est sur
+     sa limite si et seulement si l'amplitude vaut cette valeur (« +20 % franchit le plafond du total ; la
+     rupture est à +50/3 % »).
+  7. **Couverture et réserves.** Une règle dont la grandeur n'a pas de valeur est rendue `NON_EVALUEE` avec son
+     motif ; `couverture` compte les règles évaluées. Une condition illisible (« si le client est une PME »),
+     une restriction (« sauf pour les filiales »), un seuil sans sens, une formule incomplète ou un total
+     déclaré qui ne vaut pas la somme de ses postes laissent une réserve au lieu d'une règle fausse.
+  8. **Certificat.** Le rapport entier est scellé (`certificat.empreinte_sha256`), latence exclue, avec
+     l'empreinte du corpus et celle du scénario. L'ordre des perturbations ne change pas l'empreinte ;
+     `verifier_certificat` rejoue le scellé.
+- **Outil MCP `simuler_impact_whatif(passages, perturbations, mode_relatif_pct=False)`**, le vingtième du
+  serveur : règles extraites, état initial et projeté, verdict Z3, violations, marges et certificat SHA-256 en
+  JSON structuré.
+- **CLI** : `python -m src.simulateur_impact_whatif --fichier politique.md --perturbation "montant=20"
+  --relatif` (code de sortie 1 si une borne est franchie, 2 si l'entrée est refusée).
+- **`tests/test_simulateur_impact_whatif.py`** : 102 tests. Scénario conforme `SCENARIO_CONFORME_Z3`,
+  plafond franchi avec écart exact, écart rationnel non entier, variations relatives de +20 % et de -15 %,
+  marge avant seuil, amplitude de rupture vérifiée en rejouant le scénario à la limite et juste au-delà,
+  propagation en chaîne, grandeur dérivée perturbée, seuil conditionnel dormant puis déclenché, borne
+  paramétrique, intervalle, obligation, borne stricte, état initial déjà en violation, quinze formulations de
+  règles, six formes de formules, tableau financier de l'étape 58 sous trois formes d'entrée, tableau à
+  plusieurs colonnes, facture, total incohérent, lignes homonymes, règle non évaluée, condition et portée non
+  généralisées, unités incompatibles, déterminisme du SHA-256, neuf altérations détectées, second fil, Z3 qui
+  refuse un calcul faux, verdict indéterminé, dépendance non affine, latence avec et sans cache, vingt-deux
+  entrées refusées, CLI, protocole MCP.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.49, 20 outils. Les tests qui fixent la version du serveur, le nombre
+  d'outils ou le rang d'un outil compté depuis la fin de la liste suivent.
+
+### Mesuré
+
+Poste de développement, Python 3.12.16, Z3 5.5.0, suite de tests terminée, contexte et solveur Z3 du fil déjà
+créés. Lecture, propagation, preuve Z3, sérialisation et scellé compris ; médiane et maximum sur 200
+répétitions. Les passages déjà lus sont en cache, sauf mention contraire.
+
+| Cas | Verdict | Règles | Grandeurs | Requêtes Z3 | Ruptures | Médiane | Maximum |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Politique de crédit, +20 % sur le montant | `VIOLATION_SEUIL_Z3` | 7 | 9 | 7 | 3 | 3,18 ms | 5,26 ms |
+| Le même, passages relus à chaque appel | `VIOLATION_SEUIL_Z3` | 7 | 9 | 7 | 3 | 4,03 ms | 6,20 ms |
+| Politique, +10 % (scénario conforme) | `SCENARIO_CONFORME_Z3` | 7 | 9 | 7 | 3 | 3,12 ms | 4,89 ms |
+| Politique, deux perturbations absolues | `VIOLATION_SEUIL_Z3` | 7 | 9 | 9 | 5 | 6,74 ms | 10,55 ms |
+| Politique, état initial (aucune perturbation) | `SCENARIO_CONFORME_Z3` | 7 | 9 | 2 | 0 | 1,12 ms | 1,78 ms |
+| Tableau de budget (étape 58), +20 % sur un poste, relu à chaque appel | `VIOLATION_SEUIL_Z3` | 4 | 3 | 7 | 3 | 2,90 ms | 4,96 ms |
+| Facture quantité × prix, relue à chaque appel | `VIOLATION_SEUIL_Z3` | 1 | 7 | 5 | 1 | 2,58 ms | 3,11 ms |
+| Tableau de 10 postes, 10 perturbations | `SCENARIO_CONFORME_Z3` | 11 | 11 | 12 | 8 | 7,23 ms | 11,89 ms |
+| Règles noyées dans 60 passages, relus à chaque appel | `VIOLATION_SEUIL_Z3` | 7 | 9 | 7 | 3 | 6,19 ms | 10,21 ms |
+
+- Médiane d'ensemble des neuf cas : 3,18 ms pour un budget de 15 ms ; la médiane la plus haute est à
+  7,23 ms. Aucune des 1 800 mesures ne dépasse le budget : la plus haute est à 11,89 ms.
+- Un état se juge en deux requêtes Z3, un point de rupture en une. Le coût croît avec le nombre de
+  perturbations simultanées, parce que chacune ajoute ses points de rupture.
+- Le premier appel d'un processus paie la création du contexte et du solveur Z3 et n'est pas compté ici.
+
+Suite complète : 2 251 tests passés, 12 ignorés (sans `optuna` ni llama-server local), en 6 min 35
+environ. `bandit` : aucune alerte sur le module et le serveur MCP. `ruff` : aucun signalement sur les deux
+fichiers ajoutés ; `src/mcp_usine_gnj.py` garde ses deux signalements d'avant (RUF100), aucun nouveau.
+
+### Limites
+
+- La lecture est lexicale. Une règle formulée autrement que par les tournures reconnues n'est pas extraite, et
+  rien ne le signale : le rapport liste les règles lues (`regles`), c'est à l'appelant de vérifier qu'il n'en
+  manque pas.
+- Le verdict porte sur les règles évaluées. `SCENARIO_CONFORME_Z3` peut cohabiter avec des règles
+  `NON_EVALUEE` : `couverture.toutes_regles_evaluees` le dit.
+- Une grandeur est identifiée par ses mots pleins. Deux formulations du même objet (« engagement », « montant
+  engagé ») font deux grandeurs, et la règle écrite sur l'une n'est pas évaluée sur l'autre. Les noms d'une
+  seule lettre ne sont pas lus.
+- Une règle restreinte par une portée (« pour les PME ») n'est évaluée que si une valeur porte la même portée.
+  Une dérogation écrite sans portée (« Toutefois, le plafond est de 150 000 € ») s'ajoute à la règle générale
+  au lieu de la remplacer : la plus stricte des deux décide.
+- Les formules sont lues sans parenthèses, la multiplication et la division avant l'addition. Les conventions
+  sur le % (fraction en entrée, points en sortie) sont celles du module, pas celles du document.
+- L'amplitude de rupture n'est rendue que si la grandeur bornée dépend de l'amplitude de façon affine, pour
+  les règles sans condition, et pour les huit premiers couples (règle, grandeur perturbée) d'un rapport. Elle
+  tient les autres perturbations du scénario pour fixes.
+- Dans un tableau, les grandeurs sont les lignes. Un tableau dont les grandeurs sont en colonnes n'est pas lu
+  comme tel, et deux colonnes d'état donnent deux grandeurs par ligne (« Total 2025 », « Total 2026 ») que les
+  colonnes de borne ne savent pas départager.
+- Un total déclaré qui ne vaut pas la somme de ses postes est signalé, et c'est la somme qui fait foi dans la
+  simulation.
+- Le budget de 15 ms vaut pour quelques dizaines de règles et quelques perturbations. Il n'est pas garanti
+  au-delà, ni sur chaque appel : voir les mesures ci-dessus.
+- La preuve établit que le scénario respecte les bornes écrites. Elle ne prouve pas que ces bornes sont les
+  bonnes, ni que les valeurs des passages sont vraies.
+
 ## [1.48.0] — 2026-12-23 · Moteur de raisonnement multi-sauts causal
 
 Étape 59, deuxième de la Symphonie N°6 : **59 étapes accomplies**.

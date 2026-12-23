@@ -517,7 +517,7 @@ def test_latence_sous_10_ms_a_froid_et_a_chaud():
 
 def test_mcp_outil_declare(usine):
     outils = {t.name: t for t in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 19 and usine.OUTILS[-7] == "decouper_fractal"
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 20 and usine.OUTILS[-8] == "decouper_fractal"
     outil = outils["decouper_fractal"]
     schema = getattr(outil, "input_schema", None) or getattr(outil, "inputSchema", None)
     assert set(schema["properties"]) == {"texte", "sensibilite_entropie"} and schema["required"] == ["texte"]
@@ -525,8 +525,8 @@ def test_mcp_outil_declare(usine):
     assert all(nom.isascii() for nom in schema["properties"])  # clés admises par tous les clients MCP
     assert all(m in outil.description for m in ("AVANT", "entropie", "derive", "parent_id", "niveau_fractal",
                                                 "hash_sha256", "SHA-256", "zone_dense", "0 token", "signature"))
-    assert dfe.VERSION == "1.42" and usine.VERSION == "1.48" and "decouper_fractal" in usine.serveur.instructions
-    assert "v1.48" in usine.serveur.instructions and "19 outils" in usine.__doc__
+    assert dfe.VERSION == "1.42" and usine.VERSION == "1.49" and "decouper_fractal" in usine.serveur.instructions
+    assert "v1.49" in usine.serveur.instructions and "20 outils" in usine.__doc__
 
 
 def test_mcp_decoupage_par_le_protocole(usine):

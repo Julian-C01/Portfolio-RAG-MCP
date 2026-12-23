@@ -537,10 +537,10 @@ def _appeler(usine, outil: str, arguments: dict) -> dict:
 
 def test_mcp_outils_declares(usine):
     outils = {t.name: t for t in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 19
-    assert usine.OUTILS[-11:-9] == ("publier_evenement_federe", "lire_bus_federe")
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 20
+    assert usine.OUTILS[-12:-10] == ("publier_evenement_federe", "lire_bus_federe")
     schemas = {nom: getattr(outils[nom], "input_schema", None) or getattr(outils[nom], "inputSchema", None)
-               for nom in usine.OUTILS[-11:-9]}
+               for nom in usine.OUTILS[-12:-10]}
     assert set(schemas["publier_evenement_federe"]["properties"]) == {"type_evenement", "charge", "source",
                                                                       "destinataires", "exporter"}
     assert schemas["publier_evenement_federe"]["required"] == ["type_evenement"]
@@ -548,8 +548,8 @@ def test_mcp_outils_declares(usine):
     assert not schemas["lire_bus_federe"].get("required")
     assert all(t in outils["publier_evenement_federe"].description for t in (*bn.TYPES, "HMAC-SHA256", "DSR >= 0,95"))
     assert all(m in outils["lire_bus_federe"].description for m in ("rejetées", "signature HMAC", "curseur"))
-    assert bn.VERSION == "1.39" and usine.VERSION == "1.48"
-    assert all(nom in usine.serveur.instructions for nom in usine.OUTILS[-11:-9])
+    assert bn.VERSION == "1.39" and usine.VERSION == "1.49"
+    assert all(nom in usine.serveur.instructions for nom in usine.OUTILS[-12:-10])
 
 
 def test_mcp_publie_lit_et_consomme_par_le_protocole(usine, bus, tmp_path):
