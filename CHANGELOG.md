@@ -3,6 +3,159 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.50.0] — 2026-12-23 · Noyau d'actions réversibles
+
+Étape 61, quatrième et dernière de la Symphonie N°6 : **61/61 étapes accomplies, Symphonies N°1 à N°6
+complètes**.
+
+### Ajouté
+
+- **`src/noyau_actions_reversibles.py`** : les étapes 52 à 60 décident, aucune n'agit. Ce module est le seul
+  endroit du dépôt où un verdict devient une écriture, et il n'écrit qu'à trois conditions : un certificat
+  scellé l'autorise, l'état d'avant est gardé, et l'écriture se défait. `NoyauActionsReversibles(dossier)
+  .executer(type_action, cible, payload, certificat)` rend un `RecuTransaction` ; `annuler_transaction(id)`
+  le défait. Déterministe, sans modèle, 0 token cloud ; dépendances : la bibliothèque standard, `securite`
+  et les deux modules émetteurs de certificats.
+  1. **Porte** (`PorteCertificatZ3`). Une action n'entre qu'avec un `CertificatAuditRAG` de l'étape 57 au
+     verdict `CERTIFIE_Z3_CONTREFACTUEL`, ou un rapport de l'étape 60 au verdict `SCENARIO_CONFORME_Z3`,
+     chacun dans sa propre forme. Le scellé SHA-256 est rejoué avec la fonction de l'émetteur
+     (`verifier_certificat`), puis la cohérence interne est contrôlée (`controler_certificat` pour l'étape
+     57 ; schéma, `tokens_cloud` et absence de violation pour l'étape 60) : un verdict réécrit puis rescellé
+     ne suit plus l'arrêt, le statut Z3 ni le tribunal. `REJET_CONTRADICTION_Z3`, `ABSTENTION_LACUNE`,
+     `REJET_CONTREFACTUEL` et `VIOLATION_SEUIL_Z3` laissent la porte fermée.
+  2. **Crible des paramètres.** Type d'action, cible, clés et textes de la charge sont lus d'un bloc :
+     injection (`securite.detecter_injection`), caractères de contrôle, et douze familles de commandes
+     (suppression récursive, formatage, interpréteur, exécution de code, téléchargement exécuté, substitution
+     et enchaînement shell, SQL destructif, élévation de privilèges, arrêt système, traversée de chemin,
+     balise active). Le texte est ramené à sa forme de compatibilité et débarrassé des caractères invisibles
+     avant la recherche. Chaque règle a un déclencheur littéral, cherché d'abord comme sous-chaîne.
+  3. **Blocage.** Tout écart rend `ACTION_BLOQUEE_NON_CERTIFIEE` avec ses `motifs` (`CERTIFICAT_ABSENT`,
+     `CERTIFICAT_FORME_INCONNUE`, `VERDICT_NON_AUTORISE`, `EMPREINTE_ALTEREE`, `CERTIFICAT_INCOHERENT`,
+     `INJECTION_DETECTEE`, `COMMANDE_INTERDITE`, `ACTION_HORS_LISTE`, `CIBLE_INVALIDE`). Aucun registre n'est
+     touché. Le refus est inscrit au journal sans aucun texte de l'appelant : type d'action et cible n'y
+     figurent que s'ils sont valides, la charge n'y laisse que son empreinte.
+  4. **Bac à sable** (`TransactionReversible`). Quatre actions, en liste blanche : `PUBLIER_RAPPORT_AUDIT`,
+     `METTRE_A_JOUR_REGISTRE`, `EMETTRE_ALERTE_CONFORMITE`, `APPLIQUER_PARAMETRE_VALIDE`, chacune avec son
+     contrat de charge (champs requis, aucun champ en trop, types, bornes). Une action modifie un seul
+     fichier, le registre JSON de sa cible, dans `registres/` du dossier du noyau ; la cible est un nom simple,
+     jamais un chemin, ni un nom de périphérique Windows. Les octets exacts du registre sont capturés
+     (`etat_avant`) et déposés dans `instantanes/<sha256>.bin`, puis le nouveau registre est écrit à côté et
+     mis en place par un renommage atomique. Un fichier qui n'est pas un registre du noyau n'est jamais écrasé.
+  5. **Journal chaîné.** Chaque exécution, annulation ou refus est une ligne de `journal_transactions.jsonl` :
+     séquence, identifiant de transaction, certificat qui a autorisé (origine, verdict, empreinte), empreinte
+     de la charge, résumés de l'état avant et après (`existe`, `sha256`, `octets`), empreinte de la ligne
+     précédente, empreinte SHA-256 de la ligne. Le journal ne se réécrit jamais ; le reçu rendu à l'appelant
+     est cette ligne, plus la latence. Si l'inscription échoue, la mutation est défaite.
+  6. **Annulation** (`annuler_transaction`). Le registre est restauré depuis l'instantané, dont l'empreinte
+     est recalculée avant usage ; un registre qui n'existait pas est supprimé. Une ligne `ANNULEE_ROLLBACK`
+     est ajoutée à la chaîne. `ROLLBACK_REFUSE` porte son motif : `ROLLBACK_DEJA_EFFECTUE`,
+     `TRANSACTION_INCONNUE`, `TRANSACTION_INVALIDE`, `TRANSACTION_NON_EXECUTEE`, `INSTANTANE_CORROMPU`,
+     `JOURNAL_CORROMPU`, ou `ETAT_DIVERGENT` quand le registre n'est plus dans l'état laissé par la
+     transaction : les transactions d'une cible se défont dans l'ordre inverse.
+  7. **Vérification.** `verifier_chaine` relit tout le journal : séquence, chaînage, empreinte de chaque
+     ligne, sens des annulations. `verifier_integrite` compare en plus chaque registre à l'état que le journal
+     lui attend et signale un registre sans ligne au journal. `contient(recu)` dit si un reçu gardé ailleurs
+     est toujours la ligne de même rang. Un journal dont une ligne ne se vérifie plus suspend le noyau :
+     plus d'exécution ni d'annulation tant qu'il n'est pas réparé.
+  8. **Écrivains multiples.** Un verrou de fichier sérialise les processus d'un même dossier, un verrou par
+     dossier les fils d'un même processus.
+- **Outils MCP `executer_action_certifiee(type_action, cible, payload, certificat)`** et
+  **`annuler_action_certifiee(transaction_id)`**, les vingt et unième et vingt-deuxième du serveur. Ils
+  rendent le reçu transactionnel en JSON : `statut`, `transaction_id`, `motifs`, `etat_avant`, `etat_apres`,
+  `empreinte_precedente`, `empreinte_sha256`, `journal`. Un refus de la porte ou une annulation refusée est
+  un résultat ; seul un appel mal formé lève une erreur d'outil. Dossier : `$USINE_NOYAU_ACTIONS_CHEMIN`,
+  sinon `noyau_actions/` (hors Git).
+- **CLI** : `python -m src.noyau_actions_reversibles --banc` mesure la latence dans un dossier temporaire,
+  `--verifier [--dossier D]` contrôle la chaîne et les registres d'un dossier.
+- **`tests/test_noyau_actions_reversibles.py`** : 123 tests. Exécution sous certificat de l'étape 57 et de
+  l'étape 60, les quatre actions, capture de l'état antérieur, certificat passé par JSON ; blocage sans
+  certificat, sous `REJET_CONTRADICTION_Z3`, `ABSTENTION_LACUNE`, `REJET_CONTREFACTUEL` et
+  `VIOLATION_SEUIL_Z3`, empreinte altérée, contenu modifié, certificat rescellé incohérent, forme inconnue,
+  verdict croisé ; seize injections et commandes dans la charge, dans une clé, dans la cible et dans le type
+  d'action, caractères invisibles et pleine chasse compris ; texte métier ordinaire admis ; refus inscrit
+  sans le texte en cause ; dix-huit charges hors contrat ; registre étranger jamais écrasé ; annulation au
+  bit près, y compris d'un registre tenu à la main en CRLF ; double annulation, ordre inverse, modification
+  externe, instantané corrompu ou absent ; ligne modifiée, ligne rescellée, chaîne réécrite en entier trahie
+  par un reçu, journal tronqué, annulation forgée ; deux noyaux sur un dossier, six fils concurrents,
+  déterminisme à horloge fixe ; inscription impossible et mutation défaite ; latence, banc, CLI, protocole
+  MCP.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.50, 22 outils. Les tests qui fixent la version du serveur, le nombre
+  d'outils ou le rang d'un outil compté depuis la fin de la liste suivent.
+- `.gitignore` : `noyau_actions/`, journal et registres locaux au poste.
+
+### Mesuré
+
+Poste de développement (Windows 11, antivirus à l'accès actif), Python 3.12.16, suite de tests terminée.
+Porte, crible, capture, écriture atomique, inscription au journal et scellé compris ; 200 répétitions après
+échauffement, charges de quelques centaines de caractères sauf mention contraire.
+
+| Opération | Médiane | P95 | Maximum |
+|---|---:|---:|---:|
+| Exécution, les quatre actions à tour de rôle, certificat de l'étape 60 | 2,03 ms | 2,97 ms | 3,60 ms |
+| Exécution sous CertificatAuditRAG (étape 57) | 2,13 ms | 2,74 ms | 3,19 ms |
+| Exécution, registre relu à chaque opération (`relire_registres=True`) | 6,54 ms | 7,96 ms | 10,05 ms |
+| Exécution d'un rapport de 8 000 caractères | 4,96 ms | 5,37 ms | 5,58 ms |
+| Refus à la porte (sans certificat), inscrit au journal | 0,64 ms | 0,72 ms | 0,82 ms |
+| Annulation par le noyau qui a exécuté | 1,22 ms | 1,48 ms | 5,84 ms |
+| Annulation à froid : noyau neuf, journal revérifié en entier, instantané relu sur disque | 21,20 ms | 27,28 ms | 27,28 ms |
+| Exécution, `durable=True` (un `fsync` par fichier) | 3,92 ms | 5,25 ms | 74,17 ms |
+| Refus, `durable=True` | 1,09 ms | 1,39 ms | 1,77 ms |
+| Annulation, `durable=True` | 2,46 ms | 3,23 ms | 7,49 ms |
+| Porte seule, CertificatAuditRAG | 0,17 ms | 0,22 ms | 0,30 ms |
+| Porte seule, rapport de simulation | 0,17 ms | 0,20 ms | 0,22 ms |
+| Crible des paramètres seul, 8 000 caractères | 3,00 ms | 5,09 ms | 5,38 ms |
+
+- Régime établi : 2,03 ms par exécution, 0,64 ms par refus, 1,22 ms par annulation, pour un budget de 5 ms.
+- Sur ce poste, rouvrir en lecture un fichier que l'on vient d'écrire coûte 3 à 4 ms (analyse à
+  l'ouverture). Le noyau garde donc en mémoire la chaîne vérifiée, les octets des registres qu'il a lus ou
+  écrits et les états antérieurs récents, et ne relit un fichier que si sa signature (taille, date,
+  identifiant) a changé. Les états antérieurs tenus en mémoire sont rangés par empreinte, et cette empreinte
+  est recalculée avant usage.
+- Le premier appel d'un processus vérifie le journal entier et lit l'instantané sur disque : 21,20 ms de
+  médiane pour une annulation à froid sur un journal de quelques centaines de lignes, hors budget.
+  `verifier_chaine` relit un journal de 1 000 lignes (938 ko) en 27,8 ms.
+- Le crible coûte en proportion du texte, et un registre se réécrit en entier à chaque action : voir la ligne
+  du rapport de 8 000 caractères, le maximum admis.
+
+Suite complète : 2 374 tests passés, 12 ignorés (sans `optuna` ni llama-server local), en 7 min
+environ. `bandit` : aucune alerte sur le module et le serveur MCP. `ruff` : aucun signalement sur les deux
+fichiers ajoutés ; `src/mcp_usine_gnj.py` garde ses deux signalements d'avant (RUF100), aucun nouveau.
+
+### Limites
+
+- Le scellé SHA-256 d'un certificat prouve qu'il n'a pas changé, pas qui l'a émis. L'algorithme est public
+  et sans clé : un certificat fabriqué de toutes pièces, cohérent et scellé, passerait la porte. Le contrôle
+  de cohérence arrête la retouche d'un certificat réel, pas la contrefaçon complète ; il faudrait une
+  signature à clé chez les émetteurs pour l'exclure.
+- Le certificat n'est pas lié au contenu de l'action. Le journal dit quel certificat a autorisé quelle
+  écriture ; il ne prouve pas que l'audit portait sur elle, et un même certificat autorise plusieurs actions.
+- Le nom « PorteCertificatZ3 » désigne ce que la porte exige, un verdict issu d'une preuve Z3 des étapes 57
+  ou 60. La porte elle-même n'appelle pas Z3 : elle rejoue un scellé et contrôle des champs.
+- La chaîne détecte une ligne modifiée, rescellée ou retirée du milieu. Un journal réécrit en entier, ou
+  tronqué par la fin, ne se détecte qu'avec un reçu gardé ailleurs (`contient`) ou par l'écart avec les
+  registres (`verifier_integrite`).
+- Entre deux opérations d'un même processus, le journal et les registres ne sont relus que si leur signature
+  a changé. Une réécriture de même taille dont la date serait remise à l'identique n'est pas vue : le noyau
+  repart alors du dernier état qu'il connaît, et la retouche n'entre pas dans le nouvel état.
+  `relire_registres=True` relit le registre à chaque opération ; `verifier_integrite` relit toujours tout.
+- Le crible des commandes est une liste noire prudente, lexicale. Un rapport qui cite « rm -rf » ou « DROP
+  TABLE » est refusé, et une commande écrite autrement que par les tournures reconnues ne l'est pas. Il ne
+  protège que parce que le noyau n'exécute rien : il écrit du JSON dans un fichier.
+- Les actions écrivent dans des registres JSON locaux. Publier un rapport veut dire l'ajouter au registre
+  de la cible ; rien n'est envoyé hors du poste, et brancher un système tiers reste à faire.
+- L'annulation rend l'état du registre, pas celui du monde : ce qu'un lecteur a tiré du registre entre
+  l'action et son annulation n'est pas rattrapé.
+- Sans `durable=True`, une coupure de courant peut perdre les dernières écritures, registre et journal. Avec,
+  le registre est écrit avant le journal : une coupure entre les deux laisse un registre en avance d'une
+  ligne, que `verifier_integrite` signale et qu'il faut réparer à la main.
+- Les instantanés ne sont jamais purgés, et un registre est plafonné à 1 Mo.
+- Le budget de 5 ms vaut en régime établi, pour des charges courtes. Sur ce poste, le mode strict
+  (`relire_registres=True`) et l'annulation à froid le dépassent, et un rapport de 8 000 caractères l'atteint :
+  voir les mesures.
+
 ## [1.49.0] — 2026-12-23 · Simulateur d'impact et jumeau décisionnel
 
 Étape 60, troisième de la Symphonie N°6 : **60 étapes accomplies**.

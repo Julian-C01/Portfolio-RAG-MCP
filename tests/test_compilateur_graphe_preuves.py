@@ -706,7 +706,7 @@ def test_cli(tmp_path, capsys):
 
 def test_mcp_outil_declare(usine):
     outils = {t.name: t for t in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 20 and usine.OUTILS[-6] == "compiler_graphe_preuves"
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 22 and usine.OUTILS[-8] == "compiler_graphe_preuves"
     outil = outils["compiler_graphe_preuves"]
     schema = getattr(outil, "input_schema", None) or getattr(outil, "inputSchema", None)
     assert set(schema["properties"]) == {"requete", "passages"} and schema["required"] == ["requete", "passages"]
@@ -715,8 +715,8 @@ def test_mcp_outil_declare(usine):
     assert all(m in outil.description for m in (
         "AVANT", "noeuds", "aretes", "IMPLIQUE", "EXCEPTE", "CONTREDIT", "PRECISE", "COHERENT_Z3",
         "CONTRADICTION_Z3", "coeur_minimal", "contexte_epure", "SHA-256", "0 token", "ordre_topologique"))
-    assert cgp.VERSION == "1.44" and usine.VERSION == "1.49" and "compiler_graphe_preuves" in usine.serveur.instructions
-    assert "v1.49" in usine.serveur.instructions and "20 outils" in usine.__doc__
+    assert cgp.VERSION == "1.44" and usine.VERSION == "1.50" and "compiler_graphe_preuves" in usine.serveur.instructions
+    assert "v1.50" in usine.serveur.instructions and "22 outils" in usine.__doc__
 
 
 def test_mcp_compile_et_certifie(usine):

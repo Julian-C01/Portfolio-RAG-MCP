@@ -977,7 +977,7 @@ def test_mcp_expose_contexte_chirurgical(usine):
     assert set(schema["properties"]) == {"cible", "niveau", "lignes", "budget_tokens", "profondeur",
                                          "local_disponible", "docs"}
     assert schema["required"] == ["cible"] and "AVANT" in outil.description
-    assert eco.VERSION == routeur.VERSION == "1.35" and usine.VERSION == "1.49"
+    assert eco.VERSION == routeur.VERSION == "1.35" and usine.VERSION == "1.50"
 
 
 def test_mcp_contexte_chirurgical_trois_niveaux_et_cache(usine):

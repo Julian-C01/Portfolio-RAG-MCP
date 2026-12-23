@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.49) : 20 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.50) : 22 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -58,6 +58,12 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
                     prose et les tableaux, perturbations absolues ou en pourcentage propagées en chaîne,
                     preuve Z3 SCENARIO_CONFORME_Z3 ou VIOLATION_SEUIL_Z3 avec l'écart exact, marges de
                     sécurité, amplitude de rupture et certificat SHA-256.
+- executer_action_certifiee : noyau d'actions réversibles (v1.50) ; une action métier en liste blanche n'est
+                    exécutée que sous un certificat scellé CERTIFIE_Z3_CONTREFACTUEL ou SCENARIO_CONFORME_Z3 ;
+                    état d'avant capturé, registre remplacé atomiquement, reçu inscrit dans un journal JSONL
+                    chaîné SHA-256.
+- annuler_action_certifiee : annulation d'une transaction du noyau (v1.50) ; registre restauré au bit près,
+                    ligne ANNULEE_ROLLBACK dans la chaîne, double annulation refusée.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -79,17 +85,18 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.49"
+VERSION = "1.50"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
           "juger_contrefactuel", "compiler_graphe_preuves", "cicatriser_incident_rag", "auditer_rag_retrocausal",
-          "analyser_tableau_z3", "planifier_raisonnement_multisaut", "simuler_impact_whatif")
+          "analyser_tableau_z3", "planifier_raisonnement_multisaut", "simuler_impact_whatif",
+          "executer_action_certifiee", "annuler_action_certifiee")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.49 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.50 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -122,7 +129,12 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.49 : contexte_chirur
                     "augmentait de 20 % ? ») : règles, plafonds et planchers lus dans les passages et les "
                     "tableaux, perturbations propagées en chaîne, verdict SCENARIO_CONFORME_Z3 ou "
                     "VIOLATION_SEUIL_Z3 avec l'écart exact, la marge de sécurité et l'amplitude de rupture, et "
-                    "certificat SHA-256.")
+                    "certificat SHA-256, executer_action_certifiee pour agir une fois la décision certifiée "
+                    "(publier un rapport d'audit, mettre à jour un registre, émettre une alerte de conformité, "
+                    "appliquer un paramètre validé) : l'action n'est exécutée que sous un certificat scellé "
+                    "CERTIFIE_Z3_CONTREFACTUEL ou SCENARIO_CONFORME_Z3, sinon ACTION_BLOQUEE_NON_CERTIFIEE, et "
+                    "le reçu est une ligne d'un journal chaîné SHA-256, annuler_action_certifiee pour défaire "
+                    "une transaction : registre restauré au bit près, ANNULEE_ROLLBACK dans la chaîne.")
 
 
 def racine() -> Path:
@@ -731,6 +743,55 @@ def simuler_impact_whatif(passages: list[str], perturbations: dict[str, float],
     try:
         return simulateur.simuler_impact_whatif(passages, perturbations, mode_relatif_pct)
     except simulateur.ErreurSimulation as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def executer_action_certifiee(type_action: str, cible: str, payload: dict, certificat: dict) -> dict:
+    """Noyau d'actions réversibles : à appeler pour AGIR une fois la décision certifiée, jamais avant.
+    `type_action`, en liste blanche : PUBLIER_RAPPORT_AUDIT (`payload` : `titre`, `contenu`, `reference`
+    facultative), METTRE_A_JOUR_REGISTRE (`cle`, `valeur`), EMETTRE_ALERTE_CONFORMITE (`niveau` INFO,
+    AVERTISSEMENT ou CRITIQUE, `message`, `reference` facultative), APPLIQUER_PARAMETRE_VALIDE (`parametre`,
+    `valeur` : nombre, booléen ou texte court). `cible` : nom simple du registre visé (minuscules, chiffres,
+    « - », « _ »), jamais un chemin. `certificat` : la sortie entière de `auditer_rag_retrocausal` ou de
+    `simuler_impact_whatif`, sans retouche.
+    La porte n'ouvre qu'à un verdict CERTIFIE_Z3_CONTREFACTUEL ou SCENARIO_CONFORME_Z3 dont le scellé SHA-256 se
+    rejoue et dont les champs se tiennent ; elle passe aussi les paramètres au crible (injection, commande
+    interdite, traversée de chemin). Sinon `statut` vaut ACTION_BLOQUEE_NON_CERTIFIEE et `motifs` dit pourquoi
+    (CERTIFICAT_ABSENT, VERDICT_NON_AUTORISE, EMPREINTE_ALTEREE, CERTIFICAT_INCOHERENT, INJECTION_DETECTEE,
+    COMMANDE_INTERDITE, ACTION_HORS_LISTE, CIBLE_INVALIDE), sans recopier le texte en cause ; aucun registre n'est
+    touché. Une action admise capture les octets exacts du registre (`etat_avant`), le remplace atomiquement
+    (`etat_apres`) et rend ACTION_EXECUTEE_CERTIFIEE.
+    Le reçu est la ligne inscrite au journal JSONL chaîné SHA-256 : `transaction_id` (à garder pour
+    `annuler_action_certifiee`), `certificat` (origine, verdict, empreinte), `payload_sha256`, `etat_avant` et
+    `etat_apres` (`existe`, `sha256`, `octets`), `empreinte_precedente`, `empreinte_sha256` (scellé de la ligne)
+    et `journal` (`inscrit`, `sequence`, `tete_sha256`). `latence_ms` est une mesure du poste, hors scellé ;
+    l'opération vise moins de 5 ms. Déterministe, local, 0 token cloud.
+    Le scellé d'un certificat prouve qu'il n'a pas changé, pas qui l'a émis, et le certificat n'est pas lié au
+    contenu de l'action : le journal dit quel certificat a autorisé quelle écriture."""
+    from src import noyau_actions_reversibles as noyau
+    try:
+        return noyau.executer_action_certifiee(type_action, cible, payload, certificat)
+    except noyau.ErreurNoyau as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def annuler_action_certifiee(transaction_id: str) -> dict:
+    """Annulation d'une transaction du noyau d'actions réversibles : à appeler avec le `transaction_id` rendu
+    par `executer_action_certifiee`. Le registre est restauré au bit près depuis l'instantané pris avant
+    l'action (son empreinte est recalculée avant usage ; un registre qui n'existait pas est supprimé), et une
+    ligne ANNULEE_ROLLBACK est ajoutée au journal chaîné SHA-256, qui ne se réécrit jamais.
+    Rend `statut` ANNULEE_ROLLBACK, ou ROLLBACK_REFUSE avec son motif : ROLLBACK_DEJA_EFFECTUE (une annulation
+    ne se rejoue pas), TRANSACTION_INCONNUE, TRANSACTION_INVALIDE, TRANSACTION_NON_EXECUTEE (action bloquée à
+    la porte), ETAT_DIVERGENT (le registre n'est plus dans l'état laissé par la transaction : annuler d'abord
+    les transactions plus récentes de la même cible), INSTANTANE_CORROMPU ou JOURNAL_CORROMPU. Un refus ne
+    touche ni au registre ni au journal. Le reçu porte `etat_avant`, `etat_apres`, `empreinte_precedente`,
+    `empreinte_sha256` et `journal`. Vise moins de 5 ms ; local, 0 token cloud."""
+    from src import noyau_actions_reversibles as noyau
+    try:
+        return noyau.annuler_action_certifiee(transaction_id)
+    except noyau.ErreurNoyau as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 

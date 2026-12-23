@@ -60,3 +60,6 @@ src/hypotheses_certifiees/quarantaine/
 
 # v1.45 : journal des cicatrices à chaud (local au poste)
 cicatrices/
+
+# v1.50 : journal et registres du noyau d'actions réversibles (locaux au poste)
+noyau_actions/
