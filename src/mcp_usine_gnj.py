@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.47) : 18 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.48) : 19 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -51,6 +51,9 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
 - analyser_tableau_z3 : parseur topologique de tableaux (v1.47) ; grille de cellules à coordonnées (en-têtes
                     multi-niveaux, cellules fusionnées, unités, notes de bas de page), totaux, produits et soldes
                     prouvés par Z3, anomalie localisée à la cellule, passages certifiés et certificat SHA-256.
+- planifier_raisonnement_multisaut : moteur de raisonnement multi-sauts causal (v1.48) ; plan de dépendance,
+                    recherche maillon par maillon sur des passages et des cellules de tableau, détection des
+                    cycles, preuve Z3 de la chaîne et de ses exceptions, certificat SHA-256 chaîné.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -72,17 +75,17 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.47"
+VERSION = "1.48"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
           "juger_contrefactuel", "compiler_graphe_preuves", "cicatriser_incident_rag", "auditer_rag_retrocausal",
-          "analyser_tableau_z3")
+          "analyser_tableau_z3", "planifier_raisonnement_multisaut")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.47 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.48 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -107,7 +110,11 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.47 : contexte_chirur
                     "REJET_CONTREFACTUEL dans un CertificatAuditRAG scellé SHA-256, analyser_tableau_z3 avant "
                     "d'indexer ou de citer un document qui porte un tableau chiffré : grille de cellules à "
                     "coordonnées, totaux prouvés par Z3 (TOTAUX_PROUVES_Z3) ou ANOMALIE_ARITHMETIQUE_Z3 avec "
-                    "l'écart exact et la cellule en cause, passages certifiés et certificat SHA-256.")
+                    "l'écart exact et la cellule en cause, passages certifiés et certificat SHA-256, "
+                    "planifier_raisonnement_multisaut quand la réponse demande de relier plusieurs passages "
+                    "ou tableaux : plan de dépendance, sauts sourcés un à un, preuve Z3 de la chaîne, statut "
+                    "CHAINE_COMPLETE_CERTIFIEE, CHAINE_INCOMPLETE_MAILLON_MANQUANT ou CHAINE_CONTREDITE_Z3 et "
+                    "certificat SHA-256.")
 
 
 def racine() -> Path:
@@ -644,6 +651,40 @@ def analyser_tableau_z3(contenu_document: str, tolerance_arrondi: float = 0.01) 
     try:
         return parseur.analyser_tableau_z3(contenu_document, tolerance_arrondi)
     except parseur.ErreurTableau as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def planifier_raisonnement_multisaut(requete: str, passages: list[str], max_sauts: int = 5) -> dict:
+    """Moteur de raisonnement multi-sauts causal : à appeler quand la réponse n'est dans aucun passage pris seul
+    et qu'il faut en relier plusieurs (« le taux de TVA du siège du fournisseur du projet Orion »). `requete` : la
+    question, lue comme une suite de compléments emboîtés ; `passages` : les textes récupérés, prose, tableaux
+    Markdown ou grilles alignées (lus par `analyser_tableau_z3`) et passages certifiés « [Tableau T | Ligne: L |
+    Colonne: C] = valeur » ; `max_sauts` : plafond de sauts, de 1 à 8 (5 par défaut).
+    Le moteur, déterministe, dresse le `plan` : l'`ancre` (l'entité nommée la plus profonde de la requête), les
+    `jalons` à résoudre de l'ancre vers la question et les `contraintes` chiffrées. Il cherche ensuite la chaîne
+    maillon par maillon : chaque saut part d'une entité-pont, retient une prémisse qui la nomme et porte le jalon
+    attendu, et en tire le pont suivant (une entité de la phrase ou la valeur d'une cellule). Un pont qui ramène
+    à une entité déjà visitée est écarté (`cycles_evites`). La chaîne complète est remise à Z3 avec les passages
+    riverains et la phrase dérogatoire qui suit chaque prémisse.
+    Rend `statut` : CHAINE_COMPLETE_CERTIFIEE, CHAINE_INCOMPLETE_MAILLON_MANQUANT (avec `arret` : `code`
+    PREMISSE_INTROUVABLE, PONT_ABSENT, CYCLE_DETECTE, MAX_SAUTS_ATTEINT ou EXPLORATION_BORNEE, `rang` du maillon
+    manquant, `pont`, `jalon`, `motif`) ou CHAINE_CONTREDITE_Z3 (avec `verification_z3.invalidations` : `saut`,
+    `nature` CONTRADICTION, EXCEPTION ou ANOMALIE_TABLEAU, `constat`, `preuves`). Rend aussi `sauts` (chaque
+    maillon avec `pont_entree`, `relation`, `premisse`, `pont_suivant`, `source`, `hash_sha256`, `provenance` :
+    passage et phrase, ou tableau, ligne et col, et `empreinte_maillon`, chaînée sur le saut précédent),
+    `conclusion` (`enonce`, `reponse`, `valeur`, `entite`, `chemin`, `deduction`, `unique` ; null hors chaîne
+    certifiée), `chaines_concurrentes` (autres chaînes complètes menant à une autre prémisse),
+    `verification_z3` (`verdict` COHERENT_Z3, CONTRADICTION_Z3 ou NON_EVALUE) et `certificat`, dont
+    `empreinte_sha256` scelle le résultat en SHA-256. `latence_ms` est une mesure du poste, hors scellé ; le
+    raisonnement vise moins de 12 ms. Local, 0 token cloud.
+    La lecture est lexicale : un jalon est reconnu à ses mots, une entité à sa majuscule. Une relation que le
+    corpus formule avec d'autres mots rend un maillon manquant plutôt qu'une réponse ; le certificat prouve que
+    la chaîne est continue, sourcée et sans contradiction extraite, pas que les passages disent vrai."""
+    from src import planificateur_multisaut_causal as planificateur
+    try:
+        return planificateur.planifier_raisonnement_multisaut(requete, passages, max_sauts)
+    except planificateur.ErreurPlanification as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 

@@ -151,7 +151,7 @@ def usine(depot, tmp_path, monkeypatch):
     return mcp_usine
 
 
-def test_mcp_expose_exactement_les_18_outils(usine):
+def test_mcp_expose_exactement_les_19_outils(usine):
     noms = {t.name for t in asyncio.run(usine.serveur.list_tools())}
     assert noms == set(usine.OUTILS) == {"contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat",
                                          "reparer_local", "tester_immunite", "distiller_competence",
@@ -160,7 +160,7 @@ def test_mcp_expose_exactement_les_18_outils(usine):
                                          "analyser_lacunes_prospectives", "decouper_fractal",
                                          "juger_contrefactuel", "compiler_graphe_preuves",
                                          "cicatriser_incident_rag", "auditer_rag_retrocausal",
-                                         "analyser_tableau_z3"}
+                                         "analyser_tableau_z3", "planifier_raisonnement_multisaut"}
 
 
 def test_mcp_rayons_x_route_et_borne(usine):

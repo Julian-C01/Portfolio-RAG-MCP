@@ -3,6 +3,127 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.48.0] — 2026-12-23 · Moteur de raisonnement multi-sauts causal
+
+Étape 59, deuxième de la Symphonie N°6 : **59 étapes accomplies**.
+
+### Ajouté
+
+- **`src/planificateur_multisaut_causal.py`** : la réponse à « Quel est le taux de TVA applicable au siège du
+  fournisseur du projet Orion ? » n'est dans aucun passage. Un document nomme le fournisseur, un autre son siège,
+  un troisième le taux. `PlanificateurMultiSautCausal(max_sauts=5).raisonner(requete, passages)` relie ces
+  documents maillon par maillon et rend un `ResultatMultiSautCertifie` scellé SHA-256. Déterministe, sans modèle,
+  0 token cloud ; dépendances : `z3-solver` et la bibliothèque standard.
+  1. **Plan de dépendance** (`PlanMultiSaut`). La requête est lue comme une suite de compléments emboîtés. Son
+     entité nommée la plus profonde est l'ancre (« Orion ») ; les groupes de mots pleins qui la précèdent sont
+     les jalons, résolus de l'ancre vers la question : « fournisseur », « siège », « TVA applicable », « taux ».
+     Le mot qui qualifie l'ancre (« projet ») est un jalon facultatif, les nombres de la requête (« 2026 ») sont
+     des contraintes que la prémisse finale doit porter. Une requête qui nomme plusieurs entités est essayée sur
+     chacune, la plus profonde d'abord (« Pour le projet Orion, quel est le taux de TVA... ») ; une requête sans
+     entité nommée cherche son premier jalon dans tout le corpus.
+  2. **Faits sourcés.** Chaque passage rend ses phrases. Chaque tableau, Markdown ou grille alignée, est lu par
+     l'étape 58 et rend ses cellules une à une, à leurs coordonnées dans le `TableauStructure2D` ; le moteur
+     reçoit aussi une `AnalyseTableaux`, un `TableauStructure2D` ou les passages certifiés « [Tableau T |
+     Ligne: L | Colonne: C] = valeur », en objets ou en texte.
+  3. **Recherche maillon par maillon** (`SautCausal`). Un saut part d'une entité-pont, retient une prémisse qui
+     la nomme et porte le jalon attendu (même racine, même concept de l'étape 52 ou préfixe commun : « fourni »
+     pour « fournisseur »), et en tire le pont suivant : une autre entité de la phrase, ou la valeur de la
+     cellule. Une prémisse peut résoudre plusieurs jalons, chacun par un mot différent. La recherche est en
+     profondeur, dans un ordre fixe, bornée par `max_sauts` (1 à 8) et par 4 000 explorations.
+  4. **Cycles et maillon manquant.** Un pont qui ramène à une entité déjà visitée (A → B → A) est écarté et
+     consigné dans `cycles_evites`. Si un maillon manque, la recherche s'arrête sur
+     `CHAINE_INCOMPLETE_MAILLON_MANQUANT`, sans appel à Z3 et sans conclusion, avec `arret` : le code
+     (`PREMISSE_INTROUVABLE`, `PONT_ABSENT`, `CYCLE_DETECTE`, `MAX_SAUTS_ATTEINT`, `EXPLORATION_BORNEE`), le
+     rang du maillon manquant, le pont d'où il était cherché et le jalon resté sans prémisse.
+  5. **Preuve Z3 de la chaîne.** La chaîne complète est remise au compilateur de l'étape 55 avec ses riverains :
+     les autres phrases du corpus qui nomment le pont d'un saut et portent son jalon, et la phrase dérogatoire
+     qui suit une prémisse (« Toutefois, ce taux est ramené à 5,5 % pour les livres »). Un conflit prouvé UNSAT
+     qui touche un saut (`CONTRADICTION`), une exception qui déroge à un saut (`EXCEPTION`) ou une cellule
+     engagée dans un total que l'étape 58 a prouvé faux (`ANOMALIE_TABLEAU`) rend `CHAINE_CONTREDITE_Z3`, avec
+     le saut en cause, le constat et les deux pièces sourcées. La conclusion n'est rendue que pour
+     `CHAINE_COMPLETE_CERTIFIEE`.
+  6. **Certificat.** Chaque saut porte le SHA-256 de son passage (ou de sa cellule certifiée), sa provenance
+     exacte (passage et phrase, ou tableau, ligne et colonne) et une `empreinte_maillon` chaînée sur le saut
+     précédent à partir de l'empreinte de la requête : un maillon retiré, déplacé ou modifié casse toutes les
+     empreintes qui le suivent. Le résultat entier est scellé (`certificat.empreinte_sha256`), latence exclue.
+     `verifier_certificat` rejoue le scellé ; `controler_resultat` vérifie la continuité causale (rangs, ponts,
+     empreintes) et, avec les passages, rejoue le résultat sur le corpus.
+  7. **Conclusion.** L'énoncé de la dernière prémisse, sa valeur chiffrée ou l'entité qu'elle désigne, le chemin
+     et la déduction (« Orion → Helios → Lyon ⊢ 20 % »). Si une autre chaîne complète mène à une autre prémisse,
+     elle est listée dans `chaines_concurrentes` et la conclusion porte `unique: false`.
+- **Outil MCP `planifier_raisonnement_multisaut(requete, passages, max_sauts=5)`**, le dix-neuvième du serveur :
+  plan causal, sauts sourcés, verdict Z3 et certificat SHA-256 en JSON structuré.
+- **CLI** : `python -m src.planificateur_multisaut_causal --requete "..." --passage "..." [--fichier doc.md]
+  [--max-sauts 5]`, code de sortie 0 (chaîne certifiée), 1 (maillon manquant ou chaîne contredite) ou 2 (refus).
+- **`tests/test_planificateur_multisaut_causal.py`** : 82 tests. Plans (ancre, jalons, contraintes, requête
+  sans entité, ancre en tête, anglais), chaînes de 3 et 4 documents dans tous les ordres, chaîne dans un seul
+  document avec distracteurs, maillon manquant à chaque rang, pont absent, cycle A → B → A, cycle mutuel, cycle
+  contourné, plafond de sauts, exploration bornée, négation d'un maillon intermédiaire, exception dérogatoire
+  dans le même passage et dans un autre document, contradiction chiffrée, chaînes concurrentes, chaînage texte +
+  tableau sous les cinq formes de l'étape 58, grille alignée, total faux, poste d'un total faux, cellule
+  contredite par la prose, déterminisme du SHA-256, neuf altérations détectées, continuité causale, second fil,
+  latence avec et sans cache, quinze entrées refusées, CLI, protocole MCP.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.48, 19 outils. Les tests qui fixent la version du serveur, le nombre
+  d'outils ou le rang d'un outil compté depuis la fin de la liste suivent.
+
+### Mesuré
+
+Poste de développement, Python 3.12.16, Z3 5.5.0, suite de tests terminée, contexte Z3 du fil déjà créé.
+Raisonnement complet, preuve Z3, sérialisation et scellé compris ; médiane et maximum sur 200 répétitions.
+Les phrases déjà lues sont en cache, sauf mention contraire.
+
+| Cas | Statut | Sauts | Faits lus | Médiane | Maximum |
+|---|---|---:|---:|---:|---:|
+| Chaîne de 3 documents | `CHAINE_COMPLETE_CERTIFIEE` | 3 | 3 | 2,10 ms | 3,49 ms |
+| Chaîne de 4 documents | `CHAINE_COMPLETE_CERTIFIEE` | 4 | 4 | 1,88 ms | 3,01 ms |
+| Texte + tableau brut + texte, tableau relu à chaque appel | `CHAINE_COMPLETE_CERTIFIEE` | 3 | 10 | 4,00 ms | 5,09 ms |
+| Texte + tableau déjà analysé (étape 58) + texte | `CHAINE_COMPLETE_CERTIFIEE` | 3 | 10 | 2,06 ms | 3,70 ms |
+| 2e maillon manquant | `CHAINE_INCOMPLETE_MAILLON_MANQUANT` | 1 | 2 | 0,22 ms | 0,42 ms |
+| Négation d'un maillon intermédiaire | `CHAINE_CONTREDITE_Z3` | 3 | 4 | 2,64 ms | 3,00 ms |
+| Exception dérogatoire sur la conclusion | `CHAINE_CONTREDITE_Z3` | 3 | 4 | 2,49 ms | 4,12 ms |
+| Cycle A → B → A | `CHAINE_INCOMPLETE_MAILLON_MANQUANT` | 2 | 2 | 0,23 ms | 0,41 ms |
+| Chaîne noyée dans 60 passages (107 phrases) | `CHAINE_COMPLETE_CERTIFIEE` | 3 | 107 | 3,68 ms | 6,70 ms |
+
+- Médiane d'ensemble des neuf cas : 2,10 ms pour un budget de 12 ms ; la médiane la plus haute est à 4,00 ms
+  (tableau brut relu et prouvé à chaque appel). Aucune des 1 800 mesures ne dépasse le budget : la plus haute
+  est à 6,70 ms, sur la chaîne noyée dans 60 passages.
+- Un maillon manquant ou un cycle se décide sans Z3, en une fraction de milliseconde. Le reste du temps est
+  celui du compilateur de l'étape 55 (environ 2 ms) et, pour un tableau brut, de l'étape 58.
+- Le premier appel d'un processus paie la création du contexte Z3 et n'est pas compté ici.
+
+Suite complète : 2 149 tests passés, 12 ignorés (sans `optuna` ni llama-server local), en 6 min 30
+environ. `bandit` : aucune alerte sur le module et le serveur MCP. `ruff` : aucun signalement sur les deux
+fichiers ajoutés ; `src/mcp_usine_gnj.py` garde ses deux signalements d'avant (RUF100), aucun nouveau.
+
+### Limites
+
+- La lecture est lexicale. Un jalon est reconnu à ses mots : une relation que le corpus formule autrement (« est
+  basée à » pour « siège ») rend un maillon manquant, pas une réponse. Le préfixe commun rapproche aussi des
+  mots qui n'ont pas le même sens.
+- Une entité est reconnue à sa majuscule. « son fournisseur » sans nom, un pronom ou une entité écrite en
+  minuscules ne font pas un pont. Un sigle en capitales qui n'est pas un mot de la question est pris pour une
+  entité.
+- Le plan suit l'ordre des compléments du français et de l'anglais en « of ». Un génitif anglais (« Orion's
+  supplier ») ou un complément placé après l'ancre (« ... du projet Orion en France ») ne sont pas résolus.
+- L'unicité n'est pas prouvée : deux fournisseurs pour un même projet donnent deux chaînes. La première dans
+  l'ordre du corpus est retenue, l'autre est signalée (`chaines_concurrentes`, `unique: false`), le statut
+  reste `CHAINE_COMPLETE_CERTIFIEE`. C'est à l'appelant de lire ce champ.
+- Une exception n'est vue que si elle nomme le pont et reprend un mot du jalon, ou si elle est la phrase qui
+  suit la prémisse et s'ouvre sur un marqueur de dérogation. « Ce siège a été transféré à Marseille », dans un
+  autre document et sans nommer la société, n'est pas vue.
+- Un poste engagé dans un total faux n'est reconnu que si le moteur reçoit le tableau ou son analyse. Un
+  passage certifié de poste, remis seul, ne porte pas la trace de l'anomalie de son total.
+- Le statut `CHAINE_CONTREDITE_Z3` couvre trois cas : conflit UNSAT, exception (règle et cas particulier
+  insatisfiables sans la condition, verdict du graphe `COHERENT_Z3`) et anomalie arithmétique de l'étape 58.
+  Le champ `nature` les distingue.
+- Le budget de 12 ms vaut pour quelques dizaines de passages. Il n'est pas garanti au-delà, ni sur chaque
+  appel : voir les mesures ci-dessus.
+- Le certificat prouve que la chaîne est continue, sourcée et sans contradiction entre les propositions
+  extraites. Il ne prouve pas que les passages disent vrai.
+
 ## [1.47.0] — 2026-12-23 · Parseur topologique de tableaux et vérification arithmétique Z3
 
 Étape 58, première de la Symphonie N°6 : **58 étapes accomplies**.
