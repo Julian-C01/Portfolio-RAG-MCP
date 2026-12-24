@@ -154,7 +154,13 @@ jobs:
         run: python3 test_fumee_prod.py
       - name: Journaux en cas d'échec
         if: failure()
-        run: docker compose -f docker-compose.prod.yml logs --no-color --tail 200
+        # L'état des conteneurs sort en annotation, lisible sans ouvrir les journaux. Sortie 137 et OOMKilled=true :
+        # le conteneur a dépassé son mem_limit.
+        run: |
+          docker compose -f docker-compose.prod.yml ps -aq | xargs -r docker inspect --format \
+            '{{if or .State.OOMKilled (ne .State.ExitCode 0)}}::error{{else}}::notice{{end}} title=Conteneur {{.Name}}::état={{.State.Status}} sortie={{.State.ExitCode}} OOMKilled={{.State.OOMKilled}}'
+          free -m
+          docker compose -f docker-compose.prod.yml logs --no-color --tail 200
       - name: Arrêt
         if: always()
         run: docker compose -f docker-compose.prod.yml down -v

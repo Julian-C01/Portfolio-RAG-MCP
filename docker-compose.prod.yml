@@ -56,7 +56,9 @@ services:
     volumes:
       - ${DATA_DIR:-./data_demo}:/app/data:ro
       - index:/app/chroma_db
-    mem_limit: 1500m
+    # Pic mesuré : 1 637 à 1 725 Mo pour les documents de démonstration. À 1500m, l'indexeur ne passait que grâce
+    # au swap de l'hôte ; sans swap, il était tué (sortie 137, OOMKilled) et « up --wait » échouait.
+    mem_limit: 2500m
     cpus: ${API_CPUS:-1.5}
     pids_limit: 256
 
