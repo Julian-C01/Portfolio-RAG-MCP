@@ -3,6 +3,85 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.57.0] — 2026-12-24 · Le Taureau crétois
+
+Étape 68, Travail VII des 12 Travaux d'Hercule (étapes 62 à 73) : **68/73 étapes accomplies — Travail VII :
+Le Taureau crétois**.
+
+### Ajouté
+
+- **`src/taureau_checkpoints_durables.py`** : points de reprise d'une exécution longue, avec preuve qu'une reprise ne
+  saute aucune étape et ne rejoue aucun effet. Déterministe, sans modèle, 0 token cloud ; dépendances : la bibliothèque
+  standard et `z3-solver`.
+  1. **Jalons.** Chaque étape finie est inscrite en deux exemplaires : un fichier avec l'état complet, mis en place par
+     `os.replace`, et une ligne de journal synchronisée. Chaque pièce porte `hash_precedent`, `hash_courant` (SHA-256) et
+     une signature HMAC-SHA-256 dont la clé est hors du dossier.
+  2. **Effets.** Chaque étape déclare le sien : `AUCUN`, `IDEMPOTENT` (une clé stable lui est fournie) ou `UNIQUE`. Le
+     départ d'une étape `UNIQUE` est inscrit dans deux journaux avant l'effet ; coupée avant son jalon, elle n'est pas
+     relancée : la reprise s'arrête sur `EFFET_INCERTAIN`, et `constater`, `jalon` ou `abandon` tranchent.
+  3. **Reprise.** Une pièce abîmée, falsifiée, déplacée, périmée ou venue d'une homonyme part en quarantaine. L'état est
+     refait depuis le dernier jalon sain et le journal ; une étape acquise n'est pas refaite tant qu'un exemplaire est
+     sain. Si les deux sont perdus, un calcul est refait et un effet unique bloque.
+  4. **Preuves.** Le protocole d'écriture est prouvé une fois par processus, par récurrence, pour un arrêt ou un dégât à
+     n'importe quel moment ; cinq gardes, et un contre-exemple dès qu'on en retire une. Puis chaque reprise est prouvée sur
+     les faits relus : `MONOTONIE`, `CHAINAGE`, `SANS_SAUT`, `SANS_REJEU`, `ETAT_EXACT`, `ANCRAGE`.
+- **Outil MCP `gerer_checkpoint_taureau(mode, execution, etape, contenu_json, options_json)`**, le vingt-neuvième du
+  serveur : `creation`, `depart`, `jalon`, `abandon`, `reprise`, `verification`, `etat`, `simulation`. Un contenu où un
+  secret est reconnu est refusé, car l'état est écrit en clair.
+- **`docs/architecture/ETAPE_68_TAUREAU_CRETOIS.md`** : architecture, théorèmes, choix et limites.
+- **`tests/test_taureau_checkpoints_durables.py`** : 219 tests. Arrêt à chacune de 21 étapes et à chacun des 7 moments
+  d'écriture ; vingt processus tués par `os._exit` à la suite, dix autres tués de l'extérieur ; chaîne et signatures
+  recalculées sans passer par le module. Quarante-six garde-fous retirés un à un : chacun fait échouer un test.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.57, 29 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou le
+  rang d'un outil suivent. `tests/conftest.py` : jalons et clé de signature dans un dossier temporaire.
+- `README.md` : feuille de route, compteur 68/73. `.gitignore` : `checkpoints_taureau/`.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5, machine au repos. Exécution de
+200 étapes, une sur deux à effet unique ; trois passes du banc, médianes.
+
+| Opération | État de 1 Ko | État de 100 Ko |
+|---|---:|---:|
+| Jalon, avec `fsync` | 1,7 ms | 2,1 à 2,8 ms |
+| Jalon, sans `fsync` | 1,2 à 1,4 ms | 1,6 à 1,8 ms |
+| Départ d'un effet unique, deux `fsync` | 1,0 ms | 1,0 à 1,2 ms |
+
+| Reprise | 20 étapes | 200 étapes |
+|---|---:|---:|
+| Contrôle complet, preuve comprise | 7,6 à 9,0 ms | 31 à 40 ms |
+| dont preuve Z3 | 1,4 à 1,6 ms | 8 à 11 ms |
+
+- **Budget de 2 ms** : tenu en médiane par jalon jusqu'à quelques Ko d'état, pas à 100 Ko. Une étape à effet unique paie
+  un départ et un jalon, soit environ 2,7 ms. La première reprise d'un processus prend 80 ms de plus pour la
+  preuve du protocole.
+- **Pannes et dégâts** : 1 500 suites tirées au hasard, de 12 étapes chacune, jusqu'à trois fichiers abîmés à la fois :
+  aucun effet unique doublé, aucun état faux. 1 489 finissent, les effets douteux étant constatés au dehors ;
+  11 s'arrêtent en disant pourquoi, toutes parmi les tirages qui abîment plusieurs fichiers.
+- **Défauts trouvés et corrigés** : le jalon ne comptait que sur la synchronisation de son fichier, or Windows ne sait pas
+  synchroniser un renommage ; la ligne de journal, synchronisée, fait maintenant foi. Deux journaux illisibles et un calcul
+  perdu menaient à une impasse, trouvée en retirant une condition du module.
+- **Longues exécutions** : rouvrir 1 000 étapes prend 85 ms, 5 000 étapes 410 ms (deuxième ouverture).
+
+Suite complète : 4 022 tests, 4 010 passés et 12 ignorés (sans `optuna` ni llama-server local), en 4 min, répartis sur
+quatre processus. Sous cette charge, deux tests de latence d'autres étapes (Augias, Hydre) dépassent leur budget ; rejoués
+seuls, ils passent. `ruff` et `bandit` : aucun signalement sur les fichiers ajoutés, aucun nouveau sur
+`src/mcp_usine_gnj.py`.
+
+### Limites
+
+- Après un arrêt pendant un effet unique, une vérification au dehors est nécessaire ; aucun programme ne peut s'en passer.
+- Effacer ensemble les derniers jalons et la fin des deux journaux laisse un passé cohérent : seul `tete_attendue`, gardé
+  ailleurs par l'appelant, le révèle.
+- L'état est signé, pas chiffré ; l'API Python ne cherche pas les secrets, seul l'outil MCP le fait.
+- La coupure de courant est simulée (fichiers non synchronisés perdus), pas provoquée.
+- La reprise relit tout le journal : son coût croît avec le nombre d'étapes.
+- Aucun module du dépôt n'utilise encore ces points de reprise. `src/memoire_episodique.py`, cité par la consigne,
+  n'existe pas.
+
 ## [1.56.0] — 2026-12-24 · Oiseaux du lac Stymphale
 
 Étape 67, Travail VI des 12 Travaux d'Hercule (étapes 62 à 73) : **67/73 étapes accomplies — Travail VI :

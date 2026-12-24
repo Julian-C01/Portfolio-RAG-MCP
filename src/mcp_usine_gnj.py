@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.56) : 28 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.57) : 29 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -90,6 +90,10 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
                     fusionnées en vol, disjoncteur ; Z3 prouve la politique (plafonds tenus, pas de famine du
                     critique) et chaque tour ; état de charge, simulation, vérification et exécution d'un lot
                     d'outils de lecture.
+- gerer_checkpoint_taureau : Taureau crétois (v1.57) ; points de reprise d'une tâche longue : plan déclaré, jalons
+                    signés HMAC et chaînés SHA-256 en deux exemplaires, départ inscrit avant tout effet unique ;
+                    après une panne, repli sur le dernier jalon sain et reprise à l'étape suivante, seulement si
+                    Z3 prouve qu'aucune étape n'est sautée et qu'aucun effet n'est rejoué.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -111,7 +115,7 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.56"
+VERSION = "1.57"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
@@ -119,7 +123,7 @@ OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_cont
           "analyser_tableau_z3", "planifier_raisonnement_multisaut", "simuler_impact_whatif",
           "executer_action_certifiee", "annuler_action_certifiee", "verifier_bouclier_nemea",
           "arbitrer_conflits_hydre", "rechercher_index_biche", "dompter_flux_chaotique",
-          "purger_ecuries_augias", "ordonnancer_essaim_stymphale")
+          "purger_ecuries_augias", "ordonnancer_essaim_stymphale", "gerer_checkpoint_taureau")
 # Outils qu'un lot ordonnancé peut lancer dans des fils : lecture et calcul seulement, rien qui publie, écrive un
 # registre, exécute une action ou purge.
 OPERATIONS_STYMPHALE = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "analyser_lacunes_prospectives",
@@ -130,7 +134,7 @@ TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": l
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.56 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.57 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -194,7 +198,11 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.56 : contexte_chirur
                     "ordonnancer_essaim_stymphale quand plusieurs appels de lecture partent ensemble (les remettre "
                     "en un lot, avec leur priorité : les demandes identiques ne sont exécutées qu'une fois), pour "
                     "lire la charge, ou pour simuler une rafale et vérifier sous Z3 qu'elle tient dans la VRAM, les "
-                    "créneaux et le budget de tokens (RAFALE_CERTIFIEE_Z3, ALLOCATION_BLOQUEE_Z3 avec l'écart exact).")
+                    "créneaux et le budget de tokens (RAFALE_CERTIFIEE_Z3, ALLOCATION_BLOQUEE_Z3 avec l'écart exact), "
+                    "gerer_checkpoint_taureau pour une tâche en plusieurs étapes qui peut être interrompue : `creation` du "
+                    "plan, `jalon` après chaque étape, `depart` avant un effet à ne jamais répéter ; au début d'une "
+                    "session, `etat` puis `reprise` rendent l'état et l'étape à faire (REPRISE_CERTIFIEE_Z3), ou disent "
+                    "quel effet vérifier avant de continuer (REPRISE_BLOQUEE_Z3).")
 
 
 def racine() -> Path:
@@ -1073,6 +1081,43 @@ def ordonnancer_essaim_stymphale(mode: str = "etat", demandes_json: str | list |
         if "erreur" in ligne:
             ligne["erreur"] = _masquer(ligne["erreur"])
     return rendu
+
+
+@serveur.tool()
+def gerer_checkpoint_taureau(mode: str = "etat", execution: str = "", etape: str = "",
+                             contenu_json: str | dict = "", options_json: str | dict = "") -> dict:
+    """Taureau crétois (points de reprise d'une tâche longue) : à appeler quand un travail en plusieurs étapes peut
+    être coupé (ingestion, audit, recherche, publication), pour ne refaire après une panne que ce qui n'est pas acquis.
+    `execution` : nom de la tâche (a-z, 0-9, « . », « _ », « - »). `etape` : nom d'une étape du plan. `mode` :
+    - `creation` : `contenu_json` = {"etapes": [...], "etat": {...}}. Une étape porte `nom` et `effet` ; facultatifs :
+      `parametres`, `version`. `effet` vaut AUCUN (calcul ou lecture, à refaire sans dommage), IDEMPOTENT (le système
+      visé accepte `cle_idempotence`) ou UNIQUE (à ne jamais faire deux fois : envoi, paiement, publication). Option :
+      `conserver` (32 jalons complets gardés).
+    - `depart` : obligatoire juste avant d'agir pour une étape UNIQUE, sans objet pour les autres.
+    - `jalon` : juste après une étape réussie. `contenu_json` = ce qu'elle ajoute à l'état (clés de premier niveau) ;
+      y mettre des références de fichiers plutôt que leur contenu. Répété à l'identique, il ne fait rien.
+    - `abandon` : l'étape est partie et on a vérifié que son effet n'a PAS eu lieu ; elle redevient à faire. Option :
+      `raison`.
+    - `reprise` : après une interruption. Contrôle tout, met en quarantaine les pièces abîmées ou falsifiées, refait
+      l'état depuis le dernier jalon sain et rend `etat`, `prochaine` (étape à faire et sa clé), `anomalies`,
+      `reparations` et `certificat`. Option : `inclure_etat` (par défaut, seulement jusqu'à 20 000 caractères).
+    - `verification` : contrôle toutes les pièces sans rien écrire : JALONS_INTEGRES ou ALTERATION_DETECTEE.
+    - `etat` (défaut) : toutes les exécutions, ou le détail d'une seule. Option : `max_details` (50 étapes).
+    - `simulation` : coupe et abîme une tâche de synthèse dans un dossier temporaire. Option : `etapes` (12).
+    Option de `depart`, `jalon`, `abandon`, `verification` et `reprise` : `tete_attendue`, le dernier `tete` reçu ; sans
+    elle, un dossier ramené en arrière ne se voit pas.
+    `statut` d'une reprise : REPRISE_CERTIFIEE_Z3 (Z3 prouve que l'indice progresse, que les jalons s'enchaînent,
+    qu'aucune étape n'est sautée, qu'aucun effet UNIQUE n'est rejoué et que l'état est celui annoncé),
+    REPRISE_SOUS_RESERVE_Z3 (même garantie, mais un jalon ancien est perdu : `lacunes`) ou REPRISE_BLOQUEE_Z3 avec
+    `motif` et `que_faire`. EFFET_INCERTAIN : l'étape UNIQUE est partie sans jalon ; vérifier au dehors avant `jalon`
+    ou `abandon`, ne jamais la relancer d'abord.
+    Tout est sur le disque local ($USINE_TAUREAU_CHEMIN, sinon checkpoints_taureau/), signé mais en clair : un contenu
+    qui porte un secret est refusé. Le module n'exécute pas les étapes à la place de l'appelant. 0 token cloud."""
+    from src import taureau_checkpoints_durables as taureau
+    try:
+        return taureau.gerer_checkpoint_taureau(mode, execution, etape, contenu_json, options_json)
+    except (taureau.ErreurTaureau, OSError) as exc:
+        raise ToolError(_masquer(str(exc))) from exc
 
 
 def main() -> None:

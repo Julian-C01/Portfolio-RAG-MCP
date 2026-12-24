@@ -25,5 +25,9 @@ def _journal_ai_act_temporaire(tmp_path_factory):
     # v1.40 : l'arène de benchmark écrit son rapport Markdown hors du dépôt, jamais dans rapports/
     mp.setenv("ARENE_BENCHMARK_RAPPORT",
               str(tmp_path_factory.mktemp("arene_benchmark") / "RAPPORT_BENCHMARK_SCIENTIFIQUE.md"))
+    # v1.57 : les points de reprise et leur clé de signature ne vont ni dans le dépôt ni dans le dossier personnel
+    mp.setenv("USINE_TAUREAU_CHEMIN", str(tmp_path_factory.mktemp("checkpoints_taureau")))
+    mp.setenv("USINE_TAUREAU_CLE_CHEMIN", str(tmp_path_factory.mktemp("cle_taureau") / "taureau.cle"))
+    mp.delenv("USINE_TAUREAU_CLE", raising=False)
     yield
     mp.undo()

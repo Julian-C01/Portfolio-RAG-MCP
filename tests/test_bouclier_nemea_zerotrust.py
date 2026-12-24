@@ -963,7 +963,7 @@ def test_bouclier_du_processus(tmp_path, monkeypatch):
 # --------------------------------------------------------------------------------------------- outil MCP
 def test_mcp_outil_declare(usine):
     outils = {t.name: t for t in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 28 and usine.OUTILS[-6] == "verifier_bouclier_nemea"
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 29 and usine.OUTILS[-7] == "verifier_bouclier_nemea"
     outil = outils["verifier_bouclier_nemea"]
     schema = getattr(outil, "input_schema", None) or getattr(outil, "inputSchema", None)
     assert set(schema["properties"]) == {"action", "ressources", "secret_test", "charge_sortante", "operations",
@@ -976,8 +976,8 @@ def test_mcp_outil_declare(usine):
         bn.DIVERGENCE_PREUVE, bn.PREUVE_UNSAT, bn.PREUVE_SAT, bn.PREUVE_NON_SOLLICITEE, bn.VARIABLE_DOSSIER,
         bn.VARIABLE_PHRASE, "HMAC-SHA256", "SHA-256", "Base64", "hexadécimal", "inversé", "fragmenté", "2 ms",
         "0 token", "empreinte_precedente", "signature_hmac", "secret d'essai"))
-    assert bn.VERSION == "1.51" and usine.VERSION == "1.56" and "v1.56" in usine.serveur.instructions
-    assert "28 outils" in usine.__doc__ and "verifier_bouclier_nemea" in usine.serveur.instructions
+    assert bn.VERSION == "1.51" and usine.VERSION == "1.57" and "v1.57" in usine.serveur.instructions
+    assert "29 outils" in usine.__doc__ and "verifier_bouclier_nemea" in usine.serveur.instructions
     assert "verifier_bouclier_nemea" in usine.__doc__
 
 

@@ -66,3 +66,6 @@ noyau_actions/
 
 # v1.55 : base, quarantaine et journal des Écuries d’Augias (locaux au poste)
 memoire_augias/
+
+# v1.57 : points de reprise du Taureau crétois (locaux au poste)
+checkpoints_taureau/
