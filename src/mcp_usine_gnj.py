@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.50) : 22 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.51) : 23 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -64,6 +64,11 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
                     chaîné SHA-256.
 - annuler_action_certifiee : annulation d'une transaction du noyau (v1.50) ; registre restauré au bit près,
                     ligne ANNULEE_ROLLBACK dans la chaîne, double annulation refusée.
+- verifier_bouclier_nemea : bouclier de Némée (v1.51) ; jeton de capacité signé HMAC-SHA256 dont le périmètre,
+                    la fenêtre et le nonce sont prouvés par Z3 (VERDICT_AUTORISE_Z3 ou
+                    REFUS_VIOLATION_CAPACITE_Z3), sortie scannée contre la fuite d'un secret brut, Base64,
+                    hexadécimal, inversé ou fragmenté (SORTIE_SAINE ou FUITE_BLOQUEE), certificat signé
+                    inscrit dans un journal chaîné SHA-256.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -85,18 +90,18 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.50"
+VERSION = "1.51"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
           "juger_contrefactuel", "compiler_graphe_preuves", "cicatriser_incident_rag", "auditer_rag_retrocausal",
           "analyser_tableau_z3", "planifier_raisonnement_multisaut", "simuler_impact_whatif",
-          "executer_action_certifiee", "annuler_action_certifiee")
+          "executer_action_certifiee", "annuler_action_certifiee", "verifier_bouclier_nemea")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.50 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.51 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -134,7 +139,12 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.50 : contexte_chirur
                     "appliquer un paramètre validé) : l'action n'est exécutée que sous un certificat scellé "
                     "CERTIFIE_Z3_CONTREFACTUEL ou SCENARIO_CONFORME_Z3, sinon ACTION_BLOQUEE_NON_CERTIFIEE, et "
                     "le reçu est une ligne d'un journal chaîné SHA-256, annuler_action_certifiee pour défaire "
-                    "une transaction : registre restauré au bit près, ANNULEE_ROLLBACK dans la chaîne.")
+                    "une transaction : registre restauré au bit près, ANNULEE_ROLLBACK dans la chaîne, "
+                    "verifier_bouclier_nemea avant de confier un droit ou de laisser sortir un texte : jeton de "
+                    "capacité signé HMAC-SHA256 dont le périmètre, la fenêtre et le nonce sont prouvés par Z3 "
+                    "(VERDICT_AUTORISE_Z3 ou REFUS_VIOLATION_CAPACITE_Z3), et sortie scannée contre la fuite "
+                    "d'un secret brut, Base64, hexadécimal, inversé ou fragmenté (SORTIE_SAINE ou "
+                    "FUITE_BLOQUEE), avec certificat signé dans un journal chaîné SHA-256.")
 
 
 def racine() -> Path:
@@ -792,6 +802,43 @@ def annuler_action_certifiee(transaction_id: str) -> dict:
     try:
         return noyau.annuler_action_certifiee(transaction_id)
     except noyau.ErreurNoyau as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def verifier_bouclier_nemea(action: str, ressources: list[str] | None = None, secret_test: str = "",
+                            charge_sortante: str = "", operations: list[str] | None = None,
+                            jeton: dict | None = None, certificat: dict | None = None, sujet: str = "agent",
+                            duree_s: float = 300.0) -> dict:
+    """Bouclier de Némée (zéro confiance) : à appeler avant de confier un droit à un agent ou de laisser
+    sortir un texte. `action` choisit l'usage :
+    - EMETTRE_CAPACITE : rend un `jeton` signé HMAC-SHA256 pour `sujet`, limité à `ressources` et
+      `operations` (noms en minuscules ASCII, chiffres et « _ . : / - », 32 au plus), valable `duree_s`
+      secondes (86 400 au plus), à usage unique (nonce).
+    - AUDITER_CAPACITE : présente ce `jeton` pour les `ressources` et `operations` demandées. Z3 prouve par
+      réfutation que la signature est valide, le nonce frais, le jeton dans sa fenêtre et chaque droit
+      demandé dans le périmètre accordé : VERDICT_AUTORISE_Z3 (le nonce est consommé), sinon
+      REFUS_VIOLATION_CAPACITE_Z3 avec ses `motifs` (JETON_MALFORME, DEMANDE_INVALIDE, SIGNATURE_INVALIDE,
+      REJEU_NONCE, JETON_EXPIRE, JETON_PAS_ENCORE_VALIDE, RESSOURCE_HORS_PERIMETRE, OPERATION_HORS_PERIMETRE,
+      DIVERGENCE_PREUVE). `preuve_z3` dit comment : UNSAT_REFUTATION, SAT_CONTRE_EXEMPLE ou NON_SOLLICITEE.
+    - SCANNER_SORTIE : cherche `secret_test` (8 à 512 octets) dans `charge_sortante`, brut, à casse changée,
+      inversé, en Base64 ou Base32 à tout alignement, en hexadécimal, en décimal, fragmenté (six caractères
+      consécutifs suffisent) ou enrobé (pourcent, entités HTML, encodages imbriqués). Rend SORTIE_SAINE ou
+      FUITE_BLOQUEE, avec `fuites` (forme trouvée) ; le secret et la charge ne sont jamais recopiés.
+    - VERIFIER_CERTIFICAT : dit si un `certificat` rendu par le bouclier est authentique (scellé SHA-256 et
+      signature HMAC-SHA256 rejoués).
+    Chaque décision rend son `certificat`, entrée d'un journal chaîné SHA-256 (`sequence`,
+    `empreinte_precedente`, `empreinte_sha256`, `signature_hmac`), et `latence_ms` ; une décision vise moins
+    de 2 ms. Déterministe, local, 0 token cloud.
+    `secret_test` est un secret d'essai : les arguments d'un appel d'outil sont visibles du client, n'y mettre
+    aucun secret de production. Sans $USINE_BOUCLIER_NEMEA_CHEMIN et $BOUCLIER_NEMEA_PHRASE, la clé du
+    bouclier meurt avec le processus : jetons et certificats ne se vérifient que tant qu'il vit. La
+    sentinelle connaît une liste fermée de transformations ; un chiffrement ou une compression passent."""
+    from src import bouclier_nemea_zerotrust as nemea
+    try:
+        return nemea.verifier_bouclier_nemea(action, ressources, secret_test, charge_sortante, operations, jeton,
+                                             certificat, sujet, duree_s)
+    except nemea.ErreurBouclier as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 

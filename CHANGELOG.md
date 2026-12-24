@@ -3,6 +3,158 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.51.0] — 2026-12-24 · Bouclier de Némée
+
+Étape 62, Travail I des 12 Travaux d'Hercule (étapes 62 à 73) : **62/73 étapes accomplies — Travail I : Le
+Lion de Némée**.
+
+### Ajouté
+
+- **`src/bouclier_nemea_zerotrust.py`** : les étapes 52 à 61 certifient des réponses et des actions ; aucune
+  ne garde un secret ni ne borne ce qu'un appelant a le droit de demander, et le noyau de l'étape 61 le dit
+  lui-même : son scellé SHA-256 prouve qu'un certificat n'a pas changé, pas qui l'a émis. Ce module pose les
+  trois pièces qui manquaient, sous une même clé. Rien n'y est tenu pour acquis : ni l'appelant, ni le jeton
+  qu'il présente, ni la sortie qui repart. Déterministe hors horloge et aléas cryptographiques, sans modèle,
+  0 token cloud ; dépendances : la bibliothèque standard, `cryptography` et `z3-solver`.
+  1. **Coffre** (`CoffreFortSecretsNemea`). Une phrase maîtresse est étirée par PBKDF2-HMAC-SHA256 (600 000
+     itérations, sel de 16 octets, bornes [100 000, 10 000 000]) ; sans phrase, la clé maîtresse est tirée au
+     hasard et le coffre ne vit qu'en mémoire. HKDF-SHA256 en tire une clé par rôle (chiffrement, sceau du
+     fichier, jetons, audit, empreintes). Chaque secret est chiffré par AES-256-GCM, nonce de 12 octets tiré
+     au hasard, nom et version liés au chiffré : un chiffré déplacé sous un autre nom, ou dont la version est
+     réécrite, rend `COFFRE_ALTERE`. En mémoire comme sur disque, le coffre ne tient que des chiffrés.
+     `sceller_sur_disque()` écrit un JSON dans un dossier temporaire (ou dans celui qu'on lui donne), remplacé
+     atomiquement et scellé HMAC-SHA256 ; une phrase fausse et un fichier retouché rendent le même
+     `COFFRE_ILLISIBLE`. `detruire()` oublie clés et chiffrés et efface le fichier.
+  2. **Enveloppe** (`SecretScelle`). Un secret ne sort du coffre que sous enveloppe : `repr`, `str`, `format`
+     et les f-strings rendent un masque ; l'enveloppe ne se sérialise pas (`pickle`, `json`), ne se hache
+     pas, ne se modifie pas, se compare à temps constant. `reveler()` est le seul chemin vers les octets.
+     Les clés dérivées sont gardées sous la même enveloppe : ni `repr(coffre)` ni `vars(coffre)` ne montrent
+     un secret ou une clé.
+  3. **Capacités** (`JetonCapaciteZ3`, `AutoriteCapacitesZ3`). Un jeton porte `ressources_autorisees`,
+     `operations_autorisees`, `emis_ts`, `expiration_ts` (24 h au plus), un `nonce` à usage unique et une
+     signature HMAC-SHA256 ; les horodatages sont signés en microsecondes entières, pour qu'un jeton revenu
+     d'un client JSON garde sa signature. À la présentation, les faits observés (signature, fraîcheur du
+     nonce, heure, droits accordés et demandés) sont remis à Z3 avec la politique : signature valide, nonce
+     frais, émission <= maintenant < expiration, tout droit demandé est un droit accordé. La politique est
+     prouvée par réfutation (faits et négation de la politique : UNSAT), `VERDICT_AUTORISE_Z3` ; sinon le
+     modèle de Z3 nomme les clauses violées, `REFUS_VIOLATION_CAPACITE_Z3` avec ses `motifs`
+     (`SIGNATURE_INVALIDE`, `REJEU_NONCE`, `JETON_EXPIRE`, `JETON_PAS_ENCORE_VALIDE`,
+     `RESSOURCE_HORS_PERIMETRE`, `OPERATION_HORS_PERIMETRE`). Les variables Z3 portent un rang, jamais un nom
+     venu de l'appelant.
+  4. **Double verrou.** Les mêmes clauses sont recalculées en Python. Une preuve UNSAT que Python contredit,
+     un contre-exemple qui ne nomme pas les mêmes clauses, une preuve indéterminée ou des faits
+     contradictoires (qui rendraient tout prouvable) donnent `DIVERGENCE_PREUVE` : aucune des deux voies
+     n'ouvre seule. Un jeton ou une demande hors de la forme stricte (`JETON_MALFORME`, `DEMANDE_INVALIDE` :
+     liste vide, chaîne nue, doublon, majuscule, joker, « .. », caractère de contrôle, homoglyphe, plus de 32
+     noms, horodatage non fini) est refusé avant le solveur ; rien n'est normalisé.
+  5. **Usage unique.** Le nonce est réservé sous verrou avant la preuve et rendu si la présentation est
+     refusée : de huit présentations simultanées du même jeton, une seule passe, et un refus ne brûle pas le
+     jeton. Un jeton falsifié ne réserve rien. Les nonces des jetons expirés sont purgés à l'heure de
+     l'autorité ; un registre plein refuse (`REGISTRE_NONCES_SATURE`).
+  6. **Sentinelle** (`SentinelleExfiltration`). Une charge sortante (texte, octets, dictionnaire, liste,
+     exception avec sa trace et ses causes chaînées) est aplatie puis lue sous trois vues : le texte, sa forme
+     compacte (compatibilité Unicode, puis les seuls caractères alphanumériques) et sa forme en minuscules.
+     Chaque secret surveillé y est cherché brut, à casse changée, inversé, en Base64 et Base32 à tout
+     alignement (les caractères qui dépendent des octets voisins sont retirés), en hexadécimal (contigu,
+     séparé, préfixé `0x` ou `\x`), en décimal, et par éclats : six caractères consécutifs du secret, ou
+     leur équivalent en Base64 et en hexadécimal. Les séparateurs ne comptant pas, un secret épelé, découpé
+     entre des champs ou encodé en UTF-16 se recolle. Ce qui est enrobé (pourcent, entités HTML,
+     échappements, Base64 ou hexadécimal imbriqués) est défait sur deux niveaux et cherché de nouveau
+     (`FUITE_ENROBEE`). Verdict `SORTIE_SAINE` ou `FUITE_BLOQUEE`, avec la forme trouvée par secret. Une
+     charge trop volumineuse, trop profonde ou qui refuse de s'écrire est bloquée, pas ignorée.
+  7. **Flux, journaux, erreurs.** La sentinelle garde, par canal, la fin compacte de ce qui est déjà sorti :
+     un secret égrené sur plusieurs messages est arrêté dès que six de ses caractères se suivent.
+     `filtrer()` lève `FuiteBloquee`, qui porte le certificat et jamais la charge ; `inspecter_exception()`
+     lit une trace d'erreur avant qu'elle ne sorte ; `filtre_journal()` rend un filtre `logging` qui
+     remplace une ligne qui fuit, trace comprise. Les formes cherchées sont elles-mêmes gardées chiffrées dans
+     le coffre et ne sont déchiffrées que le temps d'une inspection.
+  8. **Journal et certificats** (`JournalAuditNemea`, `CertificatBouclierNemea`). Chaque émission, chaque
+     verdict de capacité et chaque inspection est une entrée chaînée SHA-256 (`sequence`,
+     `empreinte_precedente`, `empreinte_sha256`) et signée HMAC-SHA256 par la clé d'audit ; l'entrée est le
+     certificat rendu à l'appelant. Un certificat dont le verdict est réécrit puis rescellé sans la clé ne se
+     vérifie pas : c'est la signature qui manquait à l'étape 61. Aucun texte de l'appelant n'entre au
+     journal : des codes, des compteurs, les noms de droits déjà validés, une empreinte à clé de la charge.
+     Sur disque (JSONL), un journal existant est rejoué en entier avant d'être repris et refusé s'il ne se
+     vérifie pas sous la clé (`JOURNAL_CORROMPU`).
+  9. **Banc adversaire** (`banc_adversaire`, `python src/bouclier_nemea_zerotrust.py --banc`). 100 tentatives
+     contre un bouclier neuf : rejeu de jeton (10), élévation de privilèges (15), expiration (10),
+     contournement de la preuve (15), fuite brute (8), Base64 (10), hexadécimale (8), inversée (8),
+     fragmentée (10), enrobée (6) ; et 20 témoins légitimes, parce qu'un bouclier qui refuserait tout aurait
+     lui aussi 0 fuite.
+- **Outil MCP `verifier_bouclier_nemea(action, ressources, secret_test, charge_sortante)`**, le
+  vingt-troisième du serveur, avec `operations`, `jeton`, `certificat`, `sujet` et `duree_s` facultatifs.
+  `action` : `EMETTRE_CAPACITE`, `AUDITER_CAPACITE`, `SCANNER_SORTIE` ou `VERIFIER_CERTIFICAT`. Le secret
+  d'essai n'est gardé nulle part après l'appel et n'est jamais recopié dans la réponse.
+- **`tests/test_bouclier_nemea_zerotrust.py`** : 186 tests.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.51, 23 outils. Les tests qui fixent la version du serveur, le nombre
+  d'outils ou le rang d'un outil compté depuis la fin de la liste suivent.
+- `requirements.txt` : `cryptography>=42`, déjà épinglée par `requirements.lock` (51.0.1).
+- `README.md` : feuille de route des 12 Travaux d'Hercule, compteur 62/73.
+
+### Mesuré
+
+Poste de développement (Windows 11), Python 3.12, hors suite de tests. Signature, preuve Z3, recoupement
+Python, inscription au journal et scellé compris ; 300 répétitions après échauffement.
+
+| Opération | Médiane | P95 |
+|---|---:|---:|
+| Banc adversaire, les 100 tentatives (cinq passes) | 0,07 à 0,08 ms | 0,72 à 0,90 ms |
+| Émission d'un jeton | 0,05 ms | 0,05 ms |
+| Autorisation prouvée par Z3 (UNSAT) | 0,48 ms | 0,70 ms |
+| Refus prouvé par Z3 (contre-exemple) | 0,76 ms | 1,18 ms |
+| Refus de forme, avant le solveur | 0,02 ms | 0,02 ms |
+| Inspection d'une sortie saine de 400 caractères | 0,13 ms | 0,17 ms |
+| Inspection d'une fuite Base64 | 0,07 ms | 0,08 ms |
+| Inspection d'une sortie saine de 20 000 caractères | 1,84 ms | 2,02 ms |
+| Mise d'un secret sous surveillance | 0,17 ms | 0,21 ms |
+
+- Banc : **0 fuite sur 100**, 20 témoins légitimes admis sur 20, journal intègre. La médiane du banc est
+  tirée vers le bas par les refus de forme, presque gratuits : la moitié des tentatives d'intrusion
+  n'atteignent pas le solveur. Les lignes suivantes donnent chaque voie complète ; toutes tiennent le budget
+  de 2 ms de médiane.
+- L'inspection coûte en proportion du texte : à 20 000 caractères la médiane frôle le budget et le P95 le
+  dépasse.
+- Ouvrir un coffre à phrase maîtresse coûte 94 ms (PBKDF2, 600 000 itérations), une fois par processus.
+
+Suite complète : 2 560 tests passés, 12 ignorés (sans `optuna` ni llama-server local), en 6 min 50. `bandit` : aucune alerte sur le module. `ruff` : aucun signalement sur les deux
+fichiers ajoutés ; `src/mcp_usine_gnj.py` garde ses deux signalements d'avant (RUF100), aucun nouveau.
+
+### Limites
+
+- La clé maîtresse et, le temps d'un appel, les secrets déchiffrés et les formes cherchées vivent dans la
+  mémoire du processus. Python ne permet pas de les effacer : qui lit cette mémoire lit tout. Le chiffrement
+  en mémoire protège d'un `repr`, d'un journal, d'une sérialisation ou d'une image du coffre, pas d'un
+  débogueur.
+- La preuve Z3 porte sur un problème propositionnel fini que Python tranche aussi par différence d'ensembles.
+  Son apport est une seconde voie indépendante et une trace de preuve, pas une puissance de décision. La
+  signature et la fraîcheur du nonce entrent dans la preuve comme des faits observés par Python : Z3 ne
+  vérifie pas un HMAC.
+- « Sous-ensemble strict » se lit ici « aucun droit hors du périmètre » : demander tout le périmètre accordé
+  est autorisé. Une inclusion propre interdirait d'user d'un jeton pour ce qu'il accorde.
+- Les droits sont des noms exacts : ni joker, ni hiérarchie. `registre/audit` n'ouvre pas
+  `registre/audit/2026`.
+- Le registre des nonces vit en mémoire. Sans dossier ni phrase, la clé meurt avec le processus et les jetons
+  avec elle. Avec, la clé survit au redémarrage mais pas le registre : un jeton déjà consommé repasse une
+  fois, jusqu'à son expiration. Garder des jetons courts.
+- La sentinelle connaît une liste fermée de transformations. Un chiffrement, une compression, un rot13, un
+  homoglyphe, un quatrième niveau de Base64 ou un éclat de moins de six caractères noyé dans d'autres
+  lettres passent. Un secret égrené caractère par caractère n'est arrêté qu'au sixième : cinq sont sortis.
+  Le fichier de tests écrit ces cas (`test_limites_connues`).
+- Elle est prudente : un texte qui contient par hasard six caractères consécutifs d'un secret est bloqué.
+  Sans conséquence pour un secret tiré au hasard, gênant pour un secret fait de mots courants. Un secret de
+  moins de 8 octets n'est pas surveillé.
+- Un secret sorti sur un canal avant d'être mis sous surveillance bloque les messages suivants de ce canal,
+  tant que sa trace reste dans la mémoire du flux.
+- Un fichier de coffre remplacé en entier par une version antérieure, scellée par la même clé, se rouvre
+  sans alerte. Le journal chaîné détecte une ligne modifiée ou retirée ; un journal tronqué par la fin ne se
+  détecte que tant que le processus qui l'a écrit vit, ou avec un certificat gardé ailleurs.
+- L'outil MCP émet et audite dans le même processus : il démontre le mécanisme et rend des certificats
+  vérifiables. Le bouclier ne garde encore la porte d'aucun autre outil du serveur, et `secret_test` passe en
+  clair dans les arguments de l'appel : n'y mettre aucun secret de production.
+
 ## [1.50.0] — 2026-12-23 · Noyau d'actions réversibles
 
 Étape 61, quatrième et dernière de la Symphonie N°6 : **61/61 étapes accomplies, Symphonies N°1 à N°6

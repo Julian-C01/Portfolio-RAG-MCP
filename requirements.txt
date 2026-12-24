@@ -17,3 +17,5 @@ langgraph>=1.3,<2
 networkx>=3.2,<4
 # Vérification formelle (outils/verification_formelle_z3.py, étape 39, v1.28) : solveur SMT Z3, local, sans réseau.
 z3-solver>=4.13
+# Bouclier de Némée (src/bouclier_nemea_zerotrust.py, étape 62, v1.51) : AES-256-GCM, HKDF et PBKDF2, locaux, sans réseau.
+cryptography>=42
