@@ -800,8 +800,8 @@ def test_cli(tmp_path, capsys):
 # ---------------------------------------------------------------------------------------------- outil MCP
 def test_mcp_outil_declare(usine):
     outils = {t.name: t for t in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 27
-    assert usine.OUTILS[-8] == "simuler_impact_whatif"
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 28
+    assert usine.OUTILS[-9] == "simuler_impact_whatif"
     outil = outils["simuler_impact_whatif"]
     schema = getattr(outil, "input_schema", None) or getattr(outil, "inputSchema", None)
     assert set(schema["properties"]) == {"passages", "perturbations", "mode_relatif_pct"}
@@ -811,8 +811,8 @@ def test_mcp_outil_declare(usine):
         *siw.VERDICTS, *siw.NATURES, siw.RESPECTEE, siw.NON_EVALUEE, "amplitude_rupture", "marge_avant_rupture",
         "ecart_exact", "etat_initial", "etat_projete", "marges_securite", "empreinte_sha256", "SHA-256", "15 ms",
         "0 token", "analyser_tableau_z3"))
-    assert siw.VERSION == "1.49" and usine.VERSION == "1.55" and "simuler_impact_whatif" in usine.serveur.instructions
-    assert "v1.55" in usine.serveur.instructions and "27 outils" in usine.__doc__
+    assert siw.VERSION == "1.49" and usine.VERSION == "1.56" and "simuler_impact_whatif" in usine.serveur.instructions
+    assert "v1.56" in usine.serveur.instructions and "28 outils" in usine.__doc__
 
 
 def test_mcp_simulation_conforme_et_violation(usine):

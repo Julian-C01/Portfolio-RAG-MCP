@@ -663,7 +663,7 @@ def test_cli(tmp_path, capsys):
 
 def test_mcp_outil_declare(usine):
     outils = {t.name: t for t in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 27 and usine.OUTILS[-12] == "cicatriser_incident_rag"
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 28 and usine.OUTILS[-13] == "cicatriser_incident_rag"
     outil = outils["cicatriser_incident_rag"]
     schema = getattr(outil, "input_schema", None) or getattr(outil, "inputSchema", None)
     assert set(schema["properties"]) == {"requete", "diagnostic_incident", "correction_sourcee"}
@@ -672,8 +672,8 @@ def test_mcp_outil_declare(usine):
     assert all(m in outil.description for m in (
         "APRÈS", "ALIAS", "DESAMBIGUISATION", "PRIORITE", "[source :", "Jumeau Adversaire", "score_immunite", "95",
         "Z3", "CERTIFIEE_ACTIVE", "REJETEE_QUARANTAINE", "certificat_sha256", "SHA-256", "0 token"))
-    assert ccr.VERSION == "1.45" and usine.VERSION == "1.55" and "cicatriser_incident_rag" in usine.serveur.instructions
-    assert "v1.55" in usine.serveur.instructions and "27 outils" in usine.__doc__
+    assert ccr.VERSION == "1.45" and usine.VERSION == "1.56" and "cicatriser_incident_rag" in usine.serveur.instructions
+    assert "v1.56" in usine.serveur.instructions and "28 outils" in usine.__doc__
 
 
 def test_mcp_cicatrise_et_certifie(usine, tmp_path, monkeypatch):

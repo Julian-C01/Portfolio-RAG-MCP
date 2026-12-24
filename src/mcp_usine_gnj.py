@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.55) : 27 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.56) : 28 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -85,6 +85,11 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
                     fragments illisibles et orphelines ; simulation à blanc par défaut, exécution seulement si
                     Z3 prouve que chaque connaissance critique reste lisible (PURGE_CERTIFIEE_Z3, sinon
                     PURGE_BLOQUEE_Z3), quarantaine réversible et journal chaîné SHA-256.
+- ordonnancer_essaim_stymphale : Oiseaux du lac Stymphale (v1.56) ; rafale d'appels ordonnancée : quatre niveaux de
+                    priorité, seaux à jetons, créneaux, VRAM, cœurs et tokens bornés, demandes identiques
+                    fusionnées en vol, disjoncteur ; Z3 prouve la politique (plafonds tenus, pas de famine du
+                    critique) et chaque tour ; état de charge, simulation, vérification et exécution d'un lot
+                    d'outils de lecture.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -106,7 +111,7 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.55"
+VERSION = "1.56"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
@@ -114,12 +119,18 @@ OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_cont
           "analyser_tableau_z3", "planifier_raisonnement_multisaut", "simuler_impact_whatif",
           "executer_action_certifiee", "annuler_action_certifiee", "verifier_bouclier_nemea",
           "arbitrer_conflits_hydre", "rechercher_index_biche", "dompter_flux_chaotique",
-          "purger_ecuries_augias")
+          "purger_ecuries_augias", "ordonnancer_essaim_stymphale")
+# Outils qu'un lot ordonnancé peut lancer dans des fils : lecture et calcul seulement, rien qui publie, écrive un
+# registre, exécute une action ou purge.
+OPERATIONS_STYMPHALE = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "analyser_lacunes_prospectives",
+                        "decouper_fractal", "juger_contrefactuel", "compiler_graphe_preuves",
+                        "auditer_rag_retrocausal", "analyser_tableau_z3", "planifier_raisonnement_multisaut",
+                        "simuler_impact_whatif", "arbitrer_conflits_hydre", "dompter_flux_chaotique")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.55 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.56 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -179,7 +190,11 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.55 : contexte_chirur
                     "quasi-doublons, périmés, fragments illisibles et orphelines ; simulation d'abord (défaut), "
                     "puis exécution, faite seulement si Z3 prouve que chaque connaissance critique reste lisible "
                     "(PURGE_CERTIFIEE_Z3, sinon PURGE_BLOQUEE_Z3 avec les connaissances perdues), et restauration "
-                    "depuis la quarantaine.")
+                    "depuis la quarantaine, "
+                    "ordonnancer_essaim_stymphale quand plusieurs appels de lecture partent ensemble (les remettre "
+                    "en un lot, avec leur priorité : les demandes identiques ne sont exécutées qu'une fois), pour "
+                    "lire la charge, ou pour simuler une rafale et vérifier sous Z3 qu'elle tient dans la VRAM, les "
+                    "créneaux et le budget de tokens (RAFALE_CERTIFIEE_Z3, ALLOCATION_BLOQUEE_Z3 avec l'écart exact).")
 
 
 def racine() -> Path:
@@ -1016,6 +1031,48 @@ def purger_ecuries_augias(entrees_json: str | list | dict = "", mode: str = "sim
         return augias.purger_ecuries_augias(entrees_json, mode, options_json)
     except (augias.ErreurAugias, OSError) as exc:
         raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def ordonnancer_essaim_stymphale(mode: str = "etat", demandes_json: str | list | dict = "",
+                                 options_json: str | dict = "") -> dict:
+    """Oiseaux du lac Stymphale (ordonnancement d'un essaim) : à appeler pour lancer plusieurs outils de lecture d'un
+    coup sans saturer la machine, pour connaître la charge, ou pour savoir si une rafale tiendrait.
+    `mode` :
+    - `etat` (défaut) : files, attente estimée et jetons par niveau, ressources occupées, exécutions en cours,
+      disjoncteur, compteurs, limites et théorèmes prouvés.
+    - `execution` : lance vraiment `demandes_json` (256 au plus) et attend. `operation` est le nom d'un outil de
+      lecture de ce serveur (contexte_chirurgical, rayons_x, chercher_cerveau, analyser_lacunes_prospectives,
+      decouper_fractal, juger_contrefactuel, compiler_graphe_preuves, auditer_rag_retrocausal, analyser_tableau_z3,
+      planifier_raisonnement_multisaut, simuler_impact_whatif, arbitrer_conflits_hydre, dompter_flux_chaotique),
+      `arguments` ses paramètres. Option : `delai_ms` (60 000). Les limites sont celles du serveur
+      ($USINE_STYMPHALE_LIMITES), l'appelant ne les relève pas.
+    - `simulation` : joue la rafale en temps virtuel, sans rien lancer. Options : `limites` (plafonds à essayer),
+      `rafale` ({nombre, graine, etalement_ms, doublons}, à la place des demandes), `max_details`, `delai_cession_ms`.
+    - `verification` : ces demandes peuvent-elles tourner toutes en même temps ? Option : `limites`.
+    Une demande porte `id` et `priorite` (CRITIQUE_TEMPS_REEL, PRODUCTION, ANALYSE, ARRIERE_PLAN) ; facultatifs :
+    `operation`, `arguments`, `espace` (client ou périmètre de droits : rien n'est partagé entre deux espaces),
+    `coalescible` (true ; false pour ne jamais partager l'exécution), `vram_mo`, `coeurs` (1), `tokens`, `duree_ms`
+    (1 000) ; en simulation : `arrivee_ms`, `duree_reelle_ms`, `preemptible`, `attente_max_ms`, `echec`. Un champ
+    inconnu fait refuser la liste.
+    Rend `statut` : LOT_SERVI ou LOT_PARTIEL ; RAFALE_CERTIFIEE_Z3 (aucun plafond dépassé à aucun tour, aucune
+    demande sans issue, aucune critique au-delà de son attente bornée) ou RAFALE_BLOQUEE_Z3 ; ALLOCATION_CERTIFIEE_Z3
+    ou ALLOCATION_BLOQUEE_Z3 avec `depassements` (ressource, demande, plafond, excès) ; POLITIQUE_REFUTEE_Z3 si les
+    limites ne garantissent rien, avec le contre-exemple. En exécution, chaque ligne est SERVIE (`resultat`, ou
+    `resultat_de` l'identifiant de la demande identique qui a servi), ECHOUEE, EXPIREE, REFUSEE ou DIFFEREE
+    (`revenir_dans_ms`).
+    La VRAM, les cœurs et les tokens comptés sont ceux que les demandes annoncent, pas une mesure de la carte. L'état
+    vit dans ce processus. Déterministe en simulation, local, 0 token cloud."""
+    from src import stymphale_ordonnanceur_essaim as stymphale
+    try:
+        rendu = stymphale.ordonnancer_essaim_stymphale(mode, demandes_json, options_json,
+                                                       {nom: globals()[nom] for nom in OPERATIONS_STYMPHALE})
+    except stymphale.ErreurStymphale as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+    for ligne in rendu.get("demandes", ()) if mode == stymphale.EXECUTION else ():
+        if "erreur" in ligne:
+            ligne["erreur"] = _masquer(ligne["erreur"])
+    return rendu
 
 
 def main() -> None:

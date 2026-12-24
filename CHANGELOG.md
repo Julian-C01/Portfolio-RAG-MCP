@@ -3,6 +3,82 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.56.0] — 2026-12-24 · Oiseaux du lac Stymphale
+
+Étape 67, Travail VI des 12 Travaux d'Hercule (étapes 62 à 73) : **67/73 étapes accomplies — Travail VI :
+Les Oiseaux du lac Stymphale**.
+
+### Ajouté
+
+- **`src/stymphale_ordonnanceur_essaim.py`** : ordonnance une rafale de demandes sous des plafonds de créneaux, de VRAM,
+  de cœurs et de tokens, et prouve que ces plafonds tiennent et que les demandes critiques avancent toujours.
+  Déterministe, sans modèle, 0 token cloud ; dépendances : la bibliothèque standard et `z3-solver`.
+  1. **Admission.** Une demande qui ne tiendrait pas même seule est `REFUSEE` avec l'écart exact. Sinon, un seau à jetons
+     et une file bornée par niveau. Sans place, elle est `DIFFEREE` avec un rendez-vous ; dans le cas du seau, le jeton
+     est retenu à son nom. Les rendez-vous sont étalés : l'essaim ne revient pas d'un bloc.
+  2. **Coalescence.** Même espace, même opération, mêmes arguments qu'un travail en attente ou en cours : une seule
+     exécution sert tout le monde. Une critique qui rejoint un travail d'arrière-plan lui donne son niveau.
+  3. **Tour.** Priorité stricte entre `CRITIQUE_TEMPS_REEL`, `PRODUCTION`, `ANALYSE` et `ARRIERE_PLAN`, une part de chaque
+     ressource réservée au critique, remblai seulement s'il ne retarde pas une tête bloquée, vieillissement d'un niveau
+     après 30 s, préemption coopérative au profit du seul critique.
+  4. **Disjoncteur.** Ouvert par cinq échecs de ressource d'affilée, avec sonde et repos doublé ; en surcharge, les deux
+     niveaux bas sont renvoyés à plus tard. Le critique passe toujours.
+  5. **Preuves.** La politique est prouvée une fois par jeu de limites, pour tous les états possibles (six théorèmes :
+     quotas, réserve, remblai sans retard, progression et attente bornée du critique, progression de la production) ; une
+     politique intenable empêche le démarrage et rend un contre-exemple. Puis chaque tour est vérifié avant tout
+     lancement, à partir des exécutions en cours et non des compteurs ; au moindre doute, rien ne part.
+  6. **Deux usages d'un même noyau** : `simuler` (temps virtuel, certificat SHA-256 reproductible) et `EssaimStymphale`
+     (fils réels, bail, veilleur, fermeture propre).
+- **Outil MCP `ordonnancer_essaim_stymphale(mode, demandes_json, options_json)`**, le vingt-huitième du serveur : `etat`,
+  `simulation`, `verification`, `execution` d'un lot de treize outils de lecture. Les outils qui publient, écrivent un
+  registre, agissent ou purgent n'y sont pas admis, et un appelant ne peut pas relever les limites d'une exécution.
+- **`docs/architecture/ETAPE_67_OISEAUX_STYMPHALE.md`** : architecture, théorèmes, choix et limites.
+- **`tests/test_stymphale_ordonnanceur_essaim.py`** : 141 tests. Un oracle rejoue le journal de 27 rafales (dont 24 aux
+  limites tirées au hasard) sans passer par le module : occupation, ordre des files, retard des têtes. 512 fils
+  simultanés. Trente-huit garde-fous du module retirés un à un : chacun fait échouer un test.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.56, 28 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou le
+  rang d'un outil suivent.
+- `README.md` : feuille de route, compteur 67/73.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5, machine au repos. Douze rafales
+de synthèse (quatre graines), 40 % de recherches partagées ; besoins et durées choisis pour le banc, pas mesurés.
+
+| Rafale | Servies | Exécutions | Tour certifié, médiane | P95 | Admission, médiane |
+|---|---:|---:|---:|---:|---:|
+| 500 au même instant | 500 sur 500 | 304 à 322 | 0,32 à 0,35 ms | 0,60 à 0,65 ms | 0,02 ms |
+| 500 en deux secondes | 500 sur 500 | 309 à 332 | 0,35 à 0,36 ms | 0,53 à 0,83 ms | 0,02 ms |
+| 2 000 au même instant | 2 000 sur 2 000 | 1 195 à 1 208 | 0,33 à 0,35 ms | 0,57 à 0,65 ms | 0,02 ms |
+
+- **Budget de 2 ms** : tenu en médiane et au P95, preuve Z3 comprise. Le pire tour, en général le premier, prend 1,7 à
+  3,4 ms. La preuve de la politique coûte 58 ms, une fois par processus et par jeu de limites.
+- **Plafonds** : jamais plus de 10 200 Mo sur 10 240 et de 8 créneaux. Lancées toutes ensemble, 500 demandes en auraient
+  réclamé 721 000 à 817 000 Mo.
+- **Temps total** : à 0,2 % au plus de la durée plancher (les tâches qui ne tiennent pas à deux sur la carte, mises bout à
+  bout). L'attente médiane du critique va de 0,4 à 15 s, celle de la production de 25 à 135 s.
+- **Fils réels** : 500 demandes pour 125 travaux distincts, 125 exécutions, toutes servies, en 0,11 à 0,13 s.
+- **Défaut trouvé par le banc et corrigé** : les retours des demandes délestées étaient étalés sur l'attente totale ; la
+  machine restait vide près de dix minutes. Un test le garde.
+
+Suite complète : 3 803 tests, 3 791 passés et 12 ignorés (sans `optuna` ni llama-server local), en 4 min, répartis sur
+quatre processus. Sous cette charge, trois tests de latence d'autres étapes dépassent leur budget ; rejoués seuls, ils
+passent. `ruff` et `bandit` : aucun signalement sur les fichiers ajoutés, aucun nouveau sur `src/mcp_usine_gnj.py`.
+
+### Limites
+
+- Les besoins sont ceux que les demandes déclarent : le module compte la VRAM, il ne la mesure pas.
+- Python n'interrompt pas un fil : une exécution au-delà de son bail rend une erreur à ses appelants et garde ses
+  ressources. La preuve suppose que les exécutions finissent dans leur bail et respectent leurs tokens annoncés.
+- La borne d'attente du critique exclut la famine, elle ne prédit pas l'attente (trois minutes au rang 0, par défaut).
+- Un afflux critique continu au-delà de la réserve fait attendre les autres niveaux : c'est la priorité stricte.
+- `attente_estimee_ms` est grossière et plutôt optimiste : erreur médiane de 4 à 17 s sur ces rafales.
+- État en mémoire, un seul processus. Les appels directs aux autres outils MCP n'y passent pas, et aucun module du dépôt
+  ne l'utilise encore : `src/essaim_multi_agents.py` et `src/routeur_souverain.py`, cités par la consigne, n'existent pas.
+
 ## [1.55.0] — 2026-12-24 · Écuries d'Augias
 
 Étape 66, Travail V des 12 Travaux d'Hercule (étapes 62 à 73) : **66/73 étapes accomplies — Travail V :
