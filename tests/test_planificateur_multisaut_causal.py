@@ -663,8 +663,8 @@ def test_cli(tmp_path, capsys):
 # ------------------------------------------------------------------------------------------------ MCP
 def test_mcp_outil_declare(usine):
     outils = {t.name: t for t in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 24
-    assert usine.OUTILS[-6] == "planifier_raisonnement_multisaut"
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 25
+    assert usine.OUTILS[-7] == "planifier_raisonnement_multisaut"
     outil = outils["planifier_raisonnement_multisaut"]
     schema = getattr(outil, "input_schema", None) or getattr(outil, "inputSchema", None)
     assert set(schema["properties"]) == {"requete", "passages", "max_sauts"}
@@ -673,8 +673,8 @@ def test_mcp_outil_declare(usine):
         *pmc.STATUTS, *pmc.ARRETS, *pmc.NATURES, "pont_entree", "pont_suivant", "hash_sha256", "provenance",
         "empreinte_maillon", "cycles_evites", "chaines_concurrentes", "empreinte_sha256", "SHA-256", "12 ms",
         "0 token", "analyser_tableau_z3"))
-    assert pmc.VERSION == "1.48" and usine.VERSION == "1.52" and "planifier_raisonnement_multisaut" in usine.serveur.instructions
-    assert "v1.52" in usine.serveur.instructions and "24 outils" in usine.__doc__
+    assert pmc.VERSION == "1.48" and usine.VERSION == "1.53" and "planifier_raisonnement_multisaut" in usine.serveur.instructions
+    assert "v1.53" in usine.serveur.instructions and "25 outils" in usine.__doc__
 
 
 def test_mcp_chaine_mixte_certifiee(usine):

@@ -3,6 +3,177 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.53.0] — 2026-12-24 · Biche de Cérynie
+
+Étape 64, Travail III des 12 Travaux d'Hercule (étapes 62 à 73) : **64/73 étapes accomplies — Travail III :
+La Biche de Cérynie**.
+
+### Ajouté
+
+- **`src/biche_index_subms.py`** : un index vectoriel approché gagne son temps en perdant des voisins, et ne
+  dit pas lesquels. Celui-ci range les vecteurs en int8, écarte l'essentiel du corpus sans le lire et prouve,
+  à chaque requête, qu'aucun vecteur écarté ne pouvait entrer dans les k premiers : la réponse est celle de
+  la recherche exhaustive. Déterministe, sans modèle, 0 token cloud ; dépendances : la bibliothèque standard,
+  `numpy` et `z3-solver` (premier module de `src/` à importer `numpy`, déjà au fichier de dépendances).
+  1. **Quantification** (`QuantificateurInt8Calibre`). Calibration symétrique par dimension : le pas vaut
+     max |x| / 127, le code est l'arrondi au plus proche de x / pas, dans [-127, 127] (jamais -128). Un
+     octet par composante au lieu de quatre. L'erreur est bornée deux fois : en théorie par la moitié de la
+     norme des pas (0,0126 sur le banc), et par mesure en float64 sur chaque vecteur calibré (0,0083) ;
+     c'est le maximum mesuré qui sert de marge. Hors de la plage calibrée, un vecteur est saturé à ±127.
+  2. **Partitions et table inversée** (`IndexElagueurBiche`). Les vecteurs sont ramenés à la norme 1 (le
+     score est un cosinus) et rangés par partition : `centroides` (germes pris au plus loin les uns des
+     autres, puis huit tours de Lloyd au plus) ou `lsh` (signatures de signes sur des hyperplans ±1 tirés
+     d'un flux SHA-256, sans générateur aléatoire). Chaque partition garde un pivot, sa direction moyenne,
+     et le demi-angle de la calotte qui contient tous ses membres, calculé en float64 contre le pivot tel
+     qu'il est rangé. La table inversée est l'ordre de rangement : une partition est une tranche contiguë
+     des codes.
+  3. **Recherche à deux étages.** Les partitions les plus prometteuses sont balayées en int8 (requête
+     float32 contre codes int8) jusqu'à compter k vecteurs ; le k-ième score quantifié donne un seuil ;
+     toute partition que ce seuil ne permet pas d'écarter est balayée à son tour. Les vecteurs dont le
+     score quantifié reste à portée du seuil sont reclassés en précision complète : float32 relu d'un
+     fichier projeté en mémoire, produit en float64. Les égalités sont départagées par l'ordre du corpus.
+     `recherche_exhaustive` score tout le corpus avec la même arithmétique : les deux réponses se comparent
+     au bit près.
+  4. **Marges.** Une partition n'est écartée que si l'inégalité triangulaire des angles lui interdit
+     d'atteindre le seuil : angle(requête, membre) ≥ angle(requête, pivot) − demi-angle de la calotte. Un
+     vecteur balayé n'est écarté que si son score quantifié est sous le k-ième de deux fois la borne
+     d'erreur (Cauchy-Schwarz : l'écart entre score réel et score quantifié ne dépasse pas l'erreur de
+     quantification). Chaque comparaison porte une garde numérique, (d + 16) · 2⁻²³, qui majore l'arrondi
+     d'un produit scalaire float32 de d termes.
+  5. **Preuve Z3 et double verrou** (`VerificateurBorneZ3`). Les faits d'une recherche (seuils, marges,
+     erreur, garde) sont ramenés en entiers d'unité 2⁻⁴⁴, arrondis du côté défavorable, et remis à Z3, qui
+     cherche un contre-exemple réel : un vecteur écarté au balayage, ou membre d'une partition écartée,
+     dont le score atteindrait le dernier score retenu. UNSAT rend `BORNE_RAPPEL_CERTIFIEE_Z3`. SAT rend
+     `BORNE_REFUTEE_Z3` avec l'étage fautif et le dépassement : c'est le sort du mode approché
+     (`sondes_max`) quand il a pu manquer un voisin. Les mêmes comparaisons sont refaites en Python sur les
+     mêmes entiers : tout désaccord, ou un Z3 qui ne conclut pas, rend `PREUVE_INDETERMINEE`. Trois lemmes
+     sont prouvés une fois, pour toutes valeurs réelles : l'arrondi ne sature pas, et les deux règles
+     d'élagage sont sûres.
+  6. **Cache prédictif** (`CachePredictifSubMs`). LRU dont la clé est le SHA-256 de la requête normalisée.
+     Il anticipe deux demandes : la même requête avec un `top_k` plus grand (une recherche certifie cinq
+     rangs de plus que demandé), et une requête voisine d'une requête gardée, rescorée contre ses candidats
+     et servie seulement si l'inégalité triangulaire exclut tout autre vecteur. Une prédiction qui ne se
+     prouve pas n'est jamais servie : l'index est interrogé.
+  7. **Rapport** (`RapportVitesseBiche`, `banc_vitesse`, `python src/biche_index_subms.py --banc`). Deux
+     familles de corpus tirées d'une graine : `thematique` (vingt axes, bruit de norme `dispersion`) et
+     `isotrope` (aucune structure, le pire cas). Latences, rappel contre la recherche exhaustive, élagage,
+     mémoire, bornes Z3 et épreuve du cache ; `empreinte_resultats_sha256` ne dépend pas des latences et se
+     rejoue à l'identique.
+- **Outil MCP `rechercher_index_biche(requete_vecteur_ou_texte, top_k, corpus_json)`**, le vingt-cinquième
+  du serveur. Le corpus est une liste JSON de documents `{id?, vecteur}` ou `{id?, texte}` ; il est indexé
+  au premier appel et gardé (quatre index au plus), et la réponse porte `index.index_sha256`, à renvoyer
+  seul aux appels suivants. Rend les résultats classés, `latence_ms`, `taux_elagage`, le certificat Z3 et
+  une empreinte SHA-256. Les textes sont projetés par hachage lexical (mots et trigrammes, 256
+  dimensions) : ce n'est pas un modèle sémantique.
+- **`tests/test_biche_index_subms.py`** : 215 tests. L'exactitude est éprouvée contre une force brute
+  écrite à part, en float64, et sur 24 corpus de bord (doublons, dimension 1, un seul vecteur, `top_k` plus
+  grand que le corpus). La preuve l'est en falsifiant la trace (coupe trop haute, marge triangulaire
+  insuffisante, erreur sous-estimée) : Z3 réfute chaque fois, à 10⁻⁹ près de la borne, et un oracle Z3
+  indépendant, à variables disjointes par partition, rend le même verdict. Le gain mémoire est mesuré deux
+  fois : par le bilan de l'index et par `tracemalloc`.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.53, 25 outils. Les tests qui fixent la version du serveur, le nombre
+  d'outils ou le rang d'un outil compté depuis la fin de la liste suivent.
+- `README.md` : feuille de route des 12 Travaux d'Hercule, compteur 64/73.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, numpy 2.5 sur OpenBLAS, hors suite
+de tests. Banc : 2 000 vecteurs de dimension 128, 100 requêtes tirées à part, `top_k` 5, index préchauffé,
+cache coupé, ramasse-miettes suspendu, cinq passes (500 mesures) ; trois exécutions.
+
+| Opération | Médiane | P95 |
+|---|---:|---:|
+| Recherche, corpus thématique (les 500 mesures) | 0,077 ms | 0,09 à 0,14 ms |
+| Même recherche, meilleure des cinq passes de chaque requête | 0,076 ms | 0,080 ms |
+| Force brute float32 en RAM, par BLAS | 0,026 ms | 0,03 ms |
+| Recherche, corpus sans structure (tout est balayé en int8) | 0,21 ms | 0,24 ms |
+| Preuve Z3 d'une recherche (31 bornes en moyenne) | 0,54 ms | 0,60 à 0,69 ms |
+| Cache, même requête | 0,010 ms | 0,02 ms |
+| Cache, requête voisine (déplacée de 10⁻⁴ rad) | 0,04 à 0,06 ms | 0,05 à 0,07 ms |
+| Indexation : partitions, quantification, magasin sur disque | 21 à 24 ms | |
+| Outil MCP hors transport, index chaud désigné par son empreinte : recherche, preuve, scellé | 0,86 ms | 1,22 ms |
+| Outil MCP hors transport, premier appel : 5,6 Mo de JSON lus, indexés, préchauffés | 124 ms | |
+
+Taille et structure du corpus (bruit de norme `dispersion` autour de vingt axes ; toutes les lignes : rappel
+de 1,000 et bornes validées à 100 %) :
+
+| Corpus | Vecteurs balayés | Recherche | Force brute float32 | RAM de l'index | Gain |
+|---|---:|---:|---:|---:|---:|
+| 2 000 × 128, dispersion 0,3 | 5,0 % | 0,08 à 0,11 ms | 0,026 ms | 287 Ko | 71,98 % |
+| 2 000 × 128, dispersion 0,6 (le banc) | 5,05 % | 0,077 ms | 0,026 ms | 287 Ko | 71,98 % |
+| 2 000 × 128, dispersion 0,8 | 62,5 % | 0,19 ms | 0,026 ms | 287 Ko | 71,98 % |
+| 2 000 × 128, dispersion 1,0 | 99,75 % | 0,21 ms | 0,026 ms | 287 Ko | 71,98 % |
+| 2 000 × 128, sans structure | 100 % | 0,21 ms | 0,026 ms | 287 Ko | 71,98 % |
+| 2 000 × 768, dispersion 0,6 | 5,0 % | 0,15 ms | 0,12 ms | 1,65 Mo | 73,08 % |
+| 10 000 × 128, dispersion 0,6 | 5,0 % | 0,12 ms | 0,13 ms | 1,38 Mo | 73,04 % |
+| 50 000 × 128, dispersion 0,6 | 5,0 % | 0,30 à 0,37 ms | 0,27 à 0,31 ms | 6,79 Mo | 73,48 % |
+| 20 000 × 128, sans structure | 100 % | 1,40 ms | 0,16 ms | 2,74 Mo | 73,27 % |
+
+- **Banc conforme** : P50 de 0,077 ms et P95 de 0,09 à 0,14 ms pour un budget de 0,50 ms ; Recall@5 de
+  1,000 (les 100 réponses sont celles de la recherche exhaustive, scores compris, au bit près) ; 71,98 % de
+  RAM en moins pour l'index entier (286 908 octets contre 1 024 000), 74,90 % pour les seuls vecteurs ;
+  3 139 bornes validées par Z3 sur 3 139 ; 94,95 % du corpus jamais lu, 99,2 % jamais relu en précision
+  complète.
+- **L'index gagne la mémoire et la preuve, pas le temps.** À 2 000 vecteurs, la force brute float32 répond
+  trois fois plus vite : 256 000 multiplications tiennent en quatorze à seize microsecondes de BLAS. Les
+  deux se rejoignent vers 10 000 vecteurs et restent du même ordre à 50 000, où l'index tient en 6,8 Mo au
+  lieu de 25,6.
+- Une recherche du banc prend 75 µs en boucle serrée, dont 61 dans les deux étages : pivots (produit,
+  arccos, tri) 7 µs, balayage int8 d'une partition de cent vecteurs 9 µs, reclassement de quinze candidats
+  6 µs ; la normalisation de la requête en prend 5. Le reste est fait d'appels numpy d'une à trois
+  microsecondes chacun.
+- Le balayage int8 coûte 0,5 ns par composante, dont près des trois quarts pour la conversion int8 →
+  float32 : numpy n'a pas de produit scalaire int8 vectorisé. `einsum` convertit par tampons (34 Ko
+  transitoires) : 125 µs pour 2 000 lignes. Convertir d'abord puis appeler BLAS descend à 104 µs, mais il y
+  faut une copie float32 des lignes balayées, 1 Mo pour un balayage complet, autant que la référence :
+  allouée à chaque requête, elle rend la latence instable (médiane de 105 à 191 µs d'une exécution à
+  l'autre, P95 de 0,33 ms) ; gardée, elle annule le gain mémoire. Sans gain non plus : le produit entier
+  int32 par `einsum` (+14 %) ou par `matmul` (+25 %).
+- Preuve par requête, à 31 partitions écartées : une disjonction à variables disjointes par partition
+  demandait 3,1 ms ; un sélecteur à variables partagées, 1,46 ms ; les faits entiers bâtis par l'interface
+  C, avec la marge la plus faible pour témoin, 0,54 ms. Les trois lemmes universels coûtent 3 à 6 ms, une
+  fois par vérificateur.
+- LSH, sur le banc : calottes de 90° en moyenne contre 33° pour les centroïdes, aucune partition écartée par
+  la preuve, réponse exacte en 0,21 ms. En mode approché (`sondes_max`), rappel de 0,40 à une sonde sur 32
+  et de 0,93 à huit ; les centroïdes rendent 0,80 à une sonde et 0,99 à deux, et le certificat sépare les
+  réponses prouvées exactes (45, puis 95 sur 100) des autres, toutes réfutées.
+- Cache, sur le banc : les 100 requêtes reposées sont servies par leur clé et les 100 requêtes déplacées de
+  10⁻⁴ rad par voisinage, sans une réponse fausse sur 200. Cent entrées pèsent 99 584 octets, comptés à
+  part du bilan de l'index.
+- Le bilan mémoire compte ce que l'index tient : codes, calibration, pivots, calottes, table inversée et
+  tampon de balayage (29 884 octets de structures à 2 000 × 128). Leur part monte quand le corpus ou la
+  dimension baissent : le gain de l'index est de 69,5 % à 400 × 128 et de 68,0 % à 2 000 × 32, sous le seuil
+  de 70 % (rapport non conforme), quand celui des seuls vecteurs reste de 74,5 à 74,9 %. Une recherche y
+  ajoute 39 à 74 Ko transitoires, mesurés par `tracemalloc`.
+
+Suite complète : 3 011 tests passés, 12 ignorés (sans `optuna` ni llama-server local), en 7 min 03.
+`bandit` : aucune alerte sur le module. `ruff` : aucun signalement sur les deux fichiers ajoutés ;
+`src/mcp_usine_gnj.py` garde ses deux signalements d'avant (RUF100), aucun nouveau.
+
+### Limites
+
+- La preuve porte sur des réels. Ses axiomes sont l'inégalité triangulaire des angles sur la sphère et
+  l'inégalité de Cauchy-Schwarz : Z3 ne les démontre pas, il vérifie que les marges appliquées s'en
+  déduisent. L'arithmétique flottante n'est pas modélisée ; elle est couverte par la garde numérique, et
+  l'écart mesuré sur le banc entre float32 et float64 (1,4 × 10⁻⁷) reste sous le centième de cette garde
+  (1,7 × 10⁻⁵).
+- Le certificat dit que la réponse est celle de la recherche exhaustive sur les vecteurs tels qu'ils sont
+  rangés (float32, norme 1). Il ne dit rien de la qualité de ces vecteurs ni du modèle qui les a produits.
+- Sur un corpus sans structure, rien n'est écarté : 0,21 ms à 2 000 vecteurs, 1,40 ms à 20 000, hors
+  budget. L'élagage s'effondre quand le bruit atteint la norme du signal (dispersion 1,0 : 99,75 % du
+  corpus balayé).
+- Le gain mémoire suppose la précision complète sur disque. Ses pages lues restent dans le cache du
+  système, qui peut les reprendre ; gardée en RAM (`stockage="memoire"`), elle annule le gain. Le magasin
+  est scellé à l'écriture et rejoué par `verifier_integrite`, pas relu à chaque requête.
+- Le balayage tient sur un seul fil : à 50 000 vecteurs, la force brute float32 par BLAS reste aussi rapide.
+- La projection de texte est un hachage lexical : deux textes sans mot ni racine en commun ne se
+  ressemblent pas. Pour une recherche sémantique, remettre des vecteurs.
+- L'outil MCP garde quatre index par processus et reçoit le corpus en entier au premier appel (5,6 Mo de
+  JSON pour 2 000 × 128). Bornes : 50 000 documents, 4 096 dimensions, 16 millions de composantes.
+
 ## [1.52.0] — 2026-12-24 · Hydre de Lerne
 
 Étape 63, Travail II des 12 Travaux d'Hercule (étapes 62 à 73) : **63/73 étapes accomplies — Travail II :

@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.52) : 24 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.53) : 25 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -73,6 +73,10 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
                     fraîcheur vérifiée, puis confiance ; règles dérivées d'une valeur écartée cautérisées en
                     cascade ; issue prouvée unique par Z3 (CONSENSUS_Z3, ARBITRAGE_RESOLU_Z3 ou
                     IMPASSE_ESCALADE_HUMAINE), graphe d'impact et empreinte SHA-256.
+- rechercher_index_biche : Biche de Cérynie (v1.53) ; recherche vectorielle exacte sur index int8 partitionné
+                    (environ 72 % de RAM en moins que le float32), élagage par inégalité triangulaire et borne
+                    d'erreur de quantification, reclassement en précision complète, cache prédictif, preuve Z3
+                    que rien n'a été écarté à tort (BORNE_RAPPEL_CERTIFIEE_Z3), latence et empreinte SHA-256.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -94,19 +98,19 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.52"
+VERSION = "1.53"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
           "juger_contrefactuel", "compiler_graphe_preuves", "cicatriser_incident_rag", "auditer_rag_retrocausal",
           "analyser_tableau_z3", "planifier_raisonnement_multisaut", "simuler_impact_whatif",
           "executer_action_certifiee", "annuler_action_certifiee", "verifier_bouclier_nemea",
-          "arbitrer_conflits_hydre")
+          "arbitrer_conflits_hydre", "rechercher_index_biche")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.52 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.53 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -153,7 +157,11 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.52 : contexte_chirur
                     "arbitrer_conflits_hydre quand des sources donnent des valeurs incompatibles pour une même "
                     "grandeur : hiérarchie autorité, fraîcheur vérifiée, confiance, règles dérivées d'une "
                     "valeur écartée cautérisées en cascade, issue prouvée unique par Z3 (CONSENSUS_Z3, "
-                    "ARBITRAGE_RESOLU_Z3 ou IMPASSE_ESCALADE_HUMAINE), graphe d'impact et empreinte SHA-256.")
+                    "ARBITRAGE_RESOLU_Z3 ou IMPASSE_ESCALADE_HUMAINE), graphe d'impact et empreinte SHA-256, "
+                    "rechercher_index_biche pour chercher les plus proches voisins d'un vecteur ou d'un texte "
+                    "dans un corpus : index int8 partitionné, réponse identique à la recherche exhaustive, "
+                    "preuve Z3 que l'élagage n'a rien écarté à tort (BORNE_RAPPEL_CERTIFIEE_Z3), latence en "
+                    "millisecondes, taux d'élagage et empreinte SHA-256.")
 
 
 def racine() -> Path:
@@ -883,6 +891,42 @@ def arbitrer_conflits_hydre(affirmations_json: str | list | dict, instant_refere
     try:
         return hydre.arbitrer_conflits_hydre(affirmations_json, instant_reference_iso)
     except hydre.ErreurHydre as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def rechercher_index_biche(requete_vecteur_ou_texte: str | list, top_k: int = 5, *,
+                           corpus_json: str | list | dict) -> dict:
+    """Biche de Cérynie (recherche vectorielle exacte et certifiée) : à appeler pour trouver les `top_k`
+    documents les plus proches d'une requête dans un corpus de vecteurs ou de textes, quand la réponse doit
+    être celle de la recherche exhaustive et pouvoir le prouver.
+    `corpus_json` : liste JSON de documents {id?, vecteur} ou {id?, texte} (ou liste de vecteurs, ou de
+    textes ; 50 000 documents et 4 096 dimensions au plus), ou objet {documents}. Le corpus est indexé au
+    premier appel et gardé (quatre index au plus) : la réponse porte `index.index_sha256`, à renvoyer seul
+    dans `corpus_json` aux appels suivants pour ne pas retransmettre le corpus.
+    `requete_vecteur_ou_texte` : vecteur (liste de nombres, ou la même en JSON) de la dimension du corpus ;
+    sur un corpus de textes, un texte. `top_k` : 1 à 100 (défaut 5).
+    Les vecteurs sont ramenés à la norme 1 : le score est un cosinus. L'index range les vecteurs en int8
+    (calibration par dimension), par partitions autour de centroïdes ; il écarte les partitions que
+    l'inégalité triangulaire met hors d'atteinte, balaie les autres en int8, puis reclasse en précision
+    complète les seuls candidats que la borne d'erreur de quantification ne permet pas d'écarter.
+    Rend `resultats` (rang, id, score), `latence_ms` (recherche seule ; `latence_preuve_ms` et
+    `latence_indexation_ms` à part), `taux_elagage` (part du corpus jamais lue) et `elagage` (vecteurs
+    balayés en int8, candidats reclassés, partitions sondées), `certificat_z3`, `index` (empreinte, taille,
+    `memoire` : octets tenus en RAM et gain contre le float32), `origine` (INDEX, CACHE_EXACT ou
+    CACHE_VOISINAGE), `cache` et `empreinte_sha256` (SHA-256 de la réponse, hors latences et état du cache).
+    `statut` : BORNE_RAPPEL_CERTIFIEE_Z3 quand Z3 prouve qu'aucun vecteur écarté ne pouvait atteindre le
+    dernier score retenu (les résultats sont alors ceux de la recherche exhaustive) ; BORNE_REFUTEE_Z3 ou
+    PREUVE_INDETERMINEE sinon, et les résultats ne sont alors pas garantis.
+    Un corpus mal formé (documents mixtes, dimensions inégales, vecteur nul, identifiant en double) est refusé
+    en entier. Vise moins de 0,5 ms par recherche sur index chaud ; déterministe, local, 0 token cloud.
+    Sur un corpus sans structure, rien ne peut être écarté : la réponse reste exacte, le balayage parcourt
+    tout. Les textes sont projetés par hachage lexical (mots et trigrammes) : deux textes sans mot commun ne
+    se ressemblent pas, ce n'est pas une recherche sémantique."""
+    from src import biche_index_subms as biche
+    try:
+        return biche.rechercher_index_biche(requete_vecteur_ou_texte, top_k, corpus_json)
+    except biche.ErreurBiche as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 
