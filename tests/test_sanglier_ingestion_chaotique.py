@@ -914,7 +914,7 @@ def _appeler(usine, arguments: dict) -> dict:
 
 def test_mcp_outil_declare(usine):
     outils = {t.name: t for t in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 29 and usine.OUTILS[-4] == "dompter_flux_chaotique"
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 30 and usine.OUTILS[-5] == "dompter_flux_chaotique"
     outil = outils["dompter_flux_chaotique"]
     schema = getattr(outil, "input_schema", None) or getattr(outil, "inputSchema", None)
     assert set(schema["properties"]) == {"texte_brut", "regles_invariants_json"}
@@ -922,8 +922,8 @@ def test_mcp_outil_declare(usine):
     assert all(mot in outil.description for mot in (
         *sg.STATUTS, *sg.MOTIFS, *sg._CHAMPS_REGLES, sg.SANS_DEVISE, "journal_ocr", "texte_repare", "certificat",
         "empreinte_sha256", "400 000", "2 ms", "0 token"))
-    assert sg.VERSION == "1.54" and usine.VERSION == "1.57" and "v1.57" in usine.serveur.instructions
-    assert "29 outils" in usine.__doc__ and "dompter_flux_chaotique" in usine.__doc__
+    assert sg.VERSION == "1.54" and usine.VERSION == "1.58" and "v1.58" in usine.serveur.instructions
+    assert "30 outils" in usine.__doc__ and "dompter_flux_chaotique" in usine.__doc__
     assert "dompter_flux_chaotique" in usine.serveur.instructions and sg.MAX_TEXTE == 400_000
 
 

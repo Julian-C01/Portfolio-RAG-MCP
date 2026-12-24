@@ -29,5 +29,8 @@ def _journal_ai_act_temporaire(tmp_path_factory):
     mp.setenv("USINE_TAUREAU_CHEMIN", str(tmp_path_factory.mktemp("checkpoints_taureau")))
     mp.setenv("USINE_TAUREAU_CLE_CHEMIN", str(tmp_path_factory.mktemp("cle_taureau") / "taureau.cle"))
     mp.delenv("USINE_TAUREAU_CLE", raising=False)
+    # v1.58 : cages, gels et journaux des agents tiers hors du dépôt, et pas de périmètre du poste
+    mp.setenv("USINE_DIOMEDE_CHEMIN", str(tmp_path_factory.mktemp("cages_diomede")))
+    mp.delenv("USINE_DIOMEDE_PERIMETRE", raising=False)
     yield
     mp.undo()

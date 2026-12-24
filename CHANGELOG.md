@@ -3,6 +3,79 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.58.0] — 2026-12-24 · Les Juments de Diomède
+
+Étape 69, Travail VIII des 12 Travaux d'Hercule (étapes 62 à 73) : **69/73 étapes accomplies — Travail VIII :
+Les Juments de Diomède**.
+
+### Ajouté
+
+- **`src/diomede_cage_agents_tiers.py`** : cage d'exécution pour un agent, un plugin ou un outil MCP qu'on n'a pas écrit.
+  Déterministe, sans modèle, 0 token cloud ; dépendances : la bibliothèque standard, `z3-solver`, `securite.py` et la
+  sentinelle de l'étape 62.
+  1. **Délégation.** L'hôte écrit un périmètre ; l'agent en demande une partie. Z3 cherche une action symbolique (outil,
+     chemin, hôte quelconques) permise à tort : neuf théorèmes, dont `INCLUSION_STRICTE`, `SANS_IRREVERSIBLE` (outils
+     interposés compris), `SANS_EXFILTRATION` et `CLOISONNEMENT` entre agents. Python tranche de son côté ; un désaccord
+     refuse. L'automate de session est prouvé par récurrence, avec cinq gardes, chacune nécessaire.
+  2. **Contrôle.** Chaque appel est inspecté avant exécution sur une copie : genre des arguments, détours de chemin, liens
+     et jonctions, hôtes, commandes enchaînées, secrets, blocs encodés, cible lue dans un contenu tiers et absente du
+     mandat, répétitions, débit, budgets d'appels, de tokens et de temps. Ce qui n'est pas reconnu est refusé.
+  3. **Retour.** La réponse d'un outil est inspectée avant d'être rendue à l'agent : un secret est masqué et ferme les
+     sorties, une consigne cachée est retirée et ne laisse que les lectures.
+  4. **Gel.** Une faute grave ou l'accumulation de refus gèle l'agent ; `revoquer` aussi. Drapeau en mémoire sans attendre
+     le verrou, processus rattachés tués, incident au journal chaîné SHA-256, marqueur sur le disque vu des autres
+     processus. Descendants compris ; un résultat qui revient ensuite est retenu.
+  5. **Sous-délégation** : strictement moins que le parent, sur le budget du parent, étiquettes communes.
+- **Outil MCP `confiner_agent_diomede(mode, agent, contenu_json, options_json)`**, le trentième du serveur :
+  `enregistrement`, `delegation`, `controle`, `resultat`, `revocation`, `audit`, `simulation`. Lever un gel n'y est pas :
+  l'hôte le fait en ligne de commande.
+- **`docs/architecture/ETAPE_69_JUMENTS_DIOMEDE.md`** : architecture, théorèmes, choix et limites.
+- **`tests/test_diomede_cage_agents_tiers.py`** : 265 tests. Preuves confrontées à l'énumération de 200 périmètres tirés
+  au hasard, sessions rejouées par un témoin indépendant, chemins et URL au hasard confrontés au système et à `urllib`,
+  révocation en plein vol, sous concurrence et depuis un autre processus. Quatre-vingt-huit garde-fous retirés un à un :
+  chacun fait échouer un test.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.58, 30 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou le
+  rang d'un outil suivent. `tests/conftest.py` : cages et journaux dans un dossier temporaire.
+- `README.md` : feuille de route, compteur 69/73. `.gitignore` : `cages_diomede/`.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5, machine au repos. Journal et
+marqueurs sur le disque, liens résolus ; trois passes du banc.
+
+| Opération | Médiane | P95 |
+|---|---:|---:|
+| Contrôle d'un appel, URL ou identifiant | 0,10 à 0,12 ms | 0,12 à 0,16 ms |
+| Contrôle d'un appel, chemin (liens suivis) | 0,37 à 0,38 ms | 0,41 à 0,47 ms |
+| Contrôle d'un appel, texte de 1 Ko | 1,3 ms | 1,4 à 1,5 ms |
+| Agent gelé en mémoire | 0,002 ms | 0,003 ms |
+| Agent gelé et incident au journal SHA-256 | 0,05 ms | 0,06 ms |
+| Marqueur de gel synchronisé sur le disque | 1,2 ms | 1,7 ms |
+| Délégation, neuf théorèmes et journal | 4,0 à 4,1 ms | 4,6 à 5,1 ms |
+
+- **Budgets** : contrôle sous 2 ms tenu en médiane jusqu'à 1 Ko de texte ; le coût croît avec la longueur, 17 ms à 20 Ko. Gel sous 1 ms tenu, incident inscrit compris ; sa trace durable sur le disque en demande 1,2. La première
+  délégation d'un processus prend 46 ms de plus pour la preuve de l'automate.
+- **Attaques** : 72 de synthèse, toutes refusées ; 22 usages ordinaires, tous admis. Elles ont été écrites avec le module :
+  elles montrent qu'il fait ce qu'il dit, pas qu'il résiste à tout. Au hasard, 1,8 million de chemins et 3 millions
+  d'URL : aucun admis hors de sa zone ou de ses hôtes.
+- **Défauts trouvés et corrigés** : une clé collée à une lettre (« xsk-… ») échappait à `securite.py`, la cage la
+  cherche maintenant elle-même ; en mémoire seule, une révocation qui croisait un enregistrement était perdue.
+
+Suite complète : 4 287 tests, 4 275 passés et 12 ignorés (sans `optuna` ni llama-server local), répartis sur plusieurs
+processus ; quatre tests de latence, trop lents sous cette charge, ont été rejoués seuls.
+
+### Limites
+
+- Un poste de contrôle, pas un bac à sable du système : un agent qui a un autre accès à la machine n'est pas retenu. Par
+  MCP, l'outil décide et l'hôte exécute ; à lui de s'y tenir.
+- La preuve porte sur le catalogue déclaré par l'hôte. Un outil dit `LECTURE` qui écrit la rend fausse.
+- Une fonction Python en cours ne peut pas être tuée ; un processus rattaché, si.
+- Injections, commandes et secrets sont reconnus par des motifs, qui en laissent passer.
+- Aucun module du dépôt ne passe encore par la cage. `src/essaim_multi_agents.py`, cité par la consigne, n'existe pas.
+
 ## [1.57.0] — 2026-12-24 · Le Taureau crétois
 
 Étape 68, Travail VII des 12 Travaux d'Hercule (étapes 62 à 73) : **68/73 étapes accomplies — Travail VII :

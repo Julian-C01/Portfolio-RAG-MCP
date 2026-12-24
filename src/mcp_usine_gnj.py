@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.57) : 29 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.58) : 30 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -94,6 +94,10 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
                     signés HMAC et chaînés SHA-256 en deux exemplaires, départ inscrit avant tout effet unique ;
                     après une panne, repli sur le dernier jalon sain et reprise à l'étape suivante, seulement si
                     Z3 prouve qu'aucune étape n'est sautée et qu'aucun effet n'est rejoué.
+- confiner_agent_diomede : Juments de Diomède (v1.58) ; cage d'un agent tiers : droits demandés prouvés inclus dans le
+                    périmètre de l'hôte (Z3 : rien d'irréversible ni d'exfiltration atteignable, cages disjointes),
+                    contrôle de chaque appel avant exécution, inspection de ce que ses outils lui rendent, gel
+                    immédiat et journal chaîné SHA-256.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -115,7 +119,7 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.57"
+VERSION = "1.58"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
@@ -123,7 +127,8 @@ OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_cont
           "analyser_tableau_z3", "planifier_raisonnement_multisaut", "simuler_impact_whatif",
           "executer_action_certifiee", "annuler_action_certifiee", "verifier_bouclier_nemea",
           "arbitrer_conflits_hydre", "rechercher_index_biche", "dompter_flux_chaotique",
-          "purger_ecuries_augias", "ordonnancer_essaim_stymphale", "gerer_checkpoint_taureau")
+          "purger_ecuries_augias", "ordonnancer_essaim_stymphale", "gerer_checkpoint_taureau",
+          "confiner_agent_diomede")
 # Outils qu'un lot ordonnancé peut lancer dans des fils : lecture et calcul seulement, rien qui publie, écrive un
 # registre, exécute une action ou purge.
 OPERATIONS_STYMPHALE = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "analyser_lacunes_prospectives",
@@ -134,7 +139,7 @@ TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": l
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.57 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.58 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -202,7 +207,11 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.57 : contexte_chirur
                     "gerer_checkpoint_taureau pour une tâche en plusieurs étapes qui peut être interrompue : `creation` du "
                     "plan, `jalon` après chaque étape, `depart` avant un effet à ne jamais répéter ; au début d'une "
                     "session, `etat` puis `reprise` rendent l'état et l'étape à faire (REPRISE_CERTIFIEE_Z3), ou disent "
-                    "quel effet vérifier avant de continuer (REPRISE_BLOQUEE_Z3).")
+                    "quel effet vérifier avant de continuer (REPRISE_BLOQUEE_Z3), "
+                    "confiner_agent_diomede avant de confier un outil à un agent, un plugin ou un serveur tiers : "
+                    "`enregistrement` prouve que ses droits tiennent dans le périmètre (CAGE_CERTIFIEE_Z3), "
+                    "`controle` avant chacun de ses appels, `resultat` avant de lui rendre une réponse, `revocation` "
+                    "au moindre doute (AGENT_GELE).")
 
 
 def racine() -> Path:
@@ -1117,6 +1126,40 @@ def gerer_checkpoint_taureau(mode: str = "etat", execution: str = "", etape: str
     try:
         return taureau.gerer_checkpoint_taureau(mode, execution, etape, contenu_json, options_json)
     except (taureau.ErreurTaureau, OSError) as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def confiner_agent_diomede(mode: str = "audit", agent: str = "", contenu_json: str | dict = "",
+                           options_json: str | dict = "") -> dict:
+    """Juments de Diomède (cage d'un agent tiers) : à appeler avant de laisser agir un agent externe, un plugin ou un
+    outil MCP non fiable, puis avant chacun de ses appels. `agent` : son nom (a-z, 0-9, « _ », « - »). `mode` :
+    - `enregistrement` : `contenu_json` = {"demande": {...}, "perimetre": {...}}. `perimetre` = ce qui est délégable :
+      `outils` ({nom: {"effet": LECTURE, ECRITURE ou IRREVERSIBLE, "arguments": {nom: genre}}}, avec au besoin
+      `sortie`, `contenu_tiers`, `confidentiel`, `declenche` : [outils qu'il lance], `appels`), `lecture`,
+      `ecriture` et `confidentiel` (zones, chemins relatifs), `hotes` (« api.exemple.fr », « *.exemple.fr »),
+      `plafonds` (appels_par_minute, appels, tokens, duree_s, repetitions, refus), `racine` (dossier réel, pour
+      suivre les liens). Genres : chemin_lecture, chemin_ecriture, url, identifiant, nombre, booleen, texte ;
+      « [] » pour une liste, « ? » si facultatif. À omettre si l'hôte a écrit perimetre.json, qui prime.
+      `demande` = une partie de ces `outils`, `lecture`, `ecriture`, `hotes`, `plafonds`, et `mandat` (cibles que
+      l'agent a le droit de viser).
+      Rend CAGE_CERTIFIEE_Z3, ou DELEGATION_REFUSEE_Z3 avec les théorèmes réfutés et l'action fautive.
+    - `controle` : {"outil", "arguments", "tokens"} avant exécution. ACTION_AUTORISEE, ACTION_BLOQUEE avec `motif`, ou
+      AGENT_GELE. N'exécuter que si `autorise` est vrai. Remontée de chemin, commande enchaînée, secret qui sort ou
+      outil irréversible gèlent l'agent aussitôt ; trois autres refus aussi, par défaut.
+    - `resultat` : {"outil", "resultat"} avant de rendre à l'agent la réponse d'un outil ; ne lui remettre que
+      `contenu` (secrets masqués, consignes cachées retirées, rien après un gel).
+    - `delegation` : {"enfant", "demande"} ; l'agent confie une partie stricte de ses droits, sur son propre budget.
+    - `revocation` : {"raison"} ; gel immédiat de l'agent et de ses descendants, dans tous les processus.
+    - `audit` (défaut) : journaux rejoués, cages, agents gelés, incidents. Option : `max_details` (20).
+    - `simulation` : attaques et usages de synthèse dans des cages neuves.
+    Lever un gel n'est pas possible ici : l'hôte le fait par `python -m src.diomede_cage_agents_tiers --lever AGENT
+    --raison "..."`. Le contrôle ne vaut que si l'appelant s'y tient : l'outil décide, il n'exécute rien. Cages en
+    mémoire, gels et journaux dans $USINE_DIOMEDE_CHEMIN (sinon cages_diomede/). Déterministe, 0 token cloud."""
+    from src import diomede_cage_agents_tiers as diomede
+    try:
+        return diomede.confiner_agent_diomede(mode, agent, contenu_json, options_json)
+    except (diomede.ErreurDiomede, OSError) as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 

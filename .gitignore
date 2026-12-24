@@ -69,3 +69,6 @@ memoire_augias/
 
 # v1.57 : points de reprise du Taureau crétois (locaux au poste)
 checkpoints_taureau/
+
+# v1.58 : gels, journaux et périmètre des Juments de Diomède (locaux au poste)
+cages_diomede/
