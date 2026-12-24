@@ -3,6 +3,147 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.52.0] — 2026-12-24 · Hydre de Lerne
+
+Étape 63, Travail II des 12 Travaux d'Hercule (étapes 62 à 73) : **63/73 étapes accomplies — Travail II :
+L'Hydre de Lerne**.
+
+### Ajouté
+
+- **`src/hydre_resolution_conflits.py`** : les étapes 55 et 57 savent dire que deux sources se contredisent
+  (`CONTRADICTION_Z3`, `REJET_CONTRADICTION_Z3`) ; aucune ne dit laquelle garder, ni ce qui tombe avec
+  l'autre. Ce module tranche, et suit la chute : une règle dérivée d'une valeur écartée est écartée avec
+  elle, de proche en proche. Déterministe, sans modèle, 0 token cloud ; dépendances : la bibliothèque
+  standard et `z3-solver`.
+  1. **Affirmation** (`AffirmationSourcee`). `cle_sujet`, `valeur`, `type_valeur` (nombre, texte, booleen,
+     date), `source_id`, `niveau_autorite` (5 LOI, 4 STATUT, 3 CONTRAT, 2 NOTE_INTERNE, 1 BROUILLON ; entier
+     ou nom), `horodatage_iso`, `score_confiance`, `dependances` ; deux champs facultatifs,
+     `affirmation_id` et `retroactif_depuis_iso`. Les instants sont ramenés en microsecondes UTC
+     (« 12:00+02:00 » et « 10:00Z » sont le même instant), la confiance au millionième, les valeurs à une
+     forme canonique : sous le type nombre, « 2 500,50 » et 2500.5 sont la même valeur. Sans type déclaré,
+     une chaîne est un texte. Un champ inconnu, un identifiant en double ou une dépendance absente du lot
+     refusent le lot entier ; rien n'est corrigé.
+  2. **Détection** (`DetecteurContradictionsCascade`). Conflit direct : une clé, au moins deux valeurs
+     incompatibles (`ConflitDirect`, un camp par valeur). Conflit en cascade : toute affirmation dérivée,
+     de proche en proche, d'une affirmation contestée est une tête de l'Hydre (`TeteHydre`, avec sa chaîne
+     la plus courte et sa profondeur). Les dépendances en boucle sont relevées.
+  3. **Fraîcheur vérifiée.** Deux instants : l'horloge, après laquelle rien ne peut avoir été publié, et
+     l'instant de référence, celui dont on cherche la valeur en vigueur (l'horloge par défaut). Une
+     affirmation est `ECARTEE_TEMPORELLE` si elle est datée après l'horloge (`HORODATAGE_FUTUR`), si elle
+     ne prend effet qu'après l'instant de référence (`NON_EN_VIGUEUR`) ou si elle est datée avant l'entrée
+     en vigueur d'une affirmation dont elle dépend (`ANTIDATAGE_ANACHRONIQUE`). Seule exception, la
+     rétroactivité explicite : `retroactif_depuis_iso` avance la prise d'effet d'un contrat, d'un statut ou
+     d'une loi. Portée par une note interne ou un brouillon, la clause est nulle et signalée
+     (`RETROACTIVITE_NON_HABILITEE`).
+  4. **Arbitrage** (`ArbitreFormelHydreZ3`). Deux valeurs incompatibles sur une même clé sont départagées
+     par un ordre lexicographique strict : autorité, puis publication la plus récente, puis confiance. Deux
+     règles : une affirmation est écartée si l'une de ses dépendances l'est ou si une rivale plus forte est
+     retenue ; elle est retenue si toutes ses dépendances le sont et si toute rivale non écartée est
+     strictement plus faible. Elles sont appliquées jusqu'au point fixe. Une tête cautérisée cesse de
+     concourir sur sa propre clé : la valeur peut revenir à une rivale plus faible, dont les propres
+     dérivées tiennent alors. Une tête d'autorité 5 dérivée d'une note écartée tombe comme les autres.
+  5. **Impasse.** Ce que le point fixe ne décide pas reste `SUSPENDUE` : égalité sur les trois critères
+     (`EGALITE_STRICTE`), arbitrages qui se tiennent l'un l'autre ou dépendances en boucle
+     (`RAISONNEMENT_CIRCULAIRE`), suite d'une suspension (`DEPENDANCE_SUSPENDUE`, `RIVALE_SUSPENDUE`). Rien
+     n'est tiré au sort ni départagé par l'ordre du lot ; les clés qui ne sont pas touchées par l'impasse
+     gardent leur valeur.
+  6. **Preuve Z3 et double verrou.** Les faits observés (autorité, publication, prise d'effet, confiance,
+     horloge, instant de référence) sont remis à Z3 avec la politique : la comparaison lexicographique, les
+     trois causes d'écart temporel et les deux règles d'arbitrage, sur deux booléens par affirmation. Deux
+     requêtes : le classement calculé en Python satisfait la politique (SAT), et aucune issue qui la
+     satisfait ne retient une affirmation qu'il écarte ni n'en écarte une qu'il retient (UNSAT). Si les
+     deux voies ne s'accordent pas, ou si Z3 ne conclut pas, le verdict est `IMPASSE_ESCALADE_HUMAINE`
+     avec `DIVERGENCE_PREUVE` et aucun consensus n'est rendu. Les variables Z3 portent un rang, jamais un
+     nom venu de l'appelant.
+  7. **Verdict** (`VerdictArbitrageHydre`). `CONSENSUS_Z3` (rien n'est écarté), `ARBITRAGE_RESOLU_Z3` ou
+     `IMPASSE_ESCALADE_HUMAINE`. Il porte la valeur retenue par clé avec ses soutiens, chaque conflit et le
+     critère qui l'a tranché, les affirmations vaincues (avec leur vainqueur), les têtes cautérisées (avec
+     la chaîne qui remonte à la racine tombée), les écarts temporels, les suspensions (avec ce qu'elles
+     attendent), le graphe d'impact (`DEPEND_DE`, `VAINC`, `CAUTERISE`, `EGALITE`) et une empreinte SHA-256
+     du tout, hors latence. Tout est trié par identifiant : un lot remis dans un autre ordre rend la même
+     empreinte.
+  8. **Banc adversaire** (`banc_adversaire`, `python src/hydre_resolution_conflits.py --banc`). 60
+     scénarios, douze par famille : conflits binaires (l'autorité contre une rivale plus récente et plus
+     sûre, la confiance seule, trois valeurs de trois types), chaînes de quatre dépendances en cascade
+     (dont la chaîne bâtie sur la nouvelle valeur, qui tient, et la tête cautérisée qui rend sa clé),
+     égalité d'autorité départagée par la date (jours, fuseaux, date seule, une microseconde), impasses
+     volontaires (égalité stricte et ses suites, arbitrage circulaire, dépendances en boucle) et
+     rétro-antidatage (postdatage, rétroactivité sans titre, publication postérieure à la référence,
+     antidatage trahi par un texte cité, avec pour témoin une rétroactivité admise). L'issue attendue de
+     chaque scénario est fixée par construction, sans consulter l'arbitre.
+- **Outil MCP `arbitrer_conflits_hydre(affirmations_json)`**, le vingt-quatrième du serveur, avec
+  `instant_reference_iso` facultatif. Le lot est une liste JSON ou un objet
+  `{affirmations, instant_reference_iso}`.
+- **`tests/test_hydre_resolution_conflits.py`** : 236 tests, dont les 60 scénarios du banc un par un. Le
+  double verrou y est éprouvé en falsifiant le classement Python (gagnante inversée, suspension inventée,
+  tête épargnée, fraude admise) : Z3 réfute chaque fois. Dans les familles binaire et date, la gagnante
+  est recoupée par un oracle indépendant écrit avec `z3.Optimize`.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.52, 24 outils. Les tests qui fixent la version du serveur, le nombre
+  d'outils ou le rang d'un outil compté depuis la fin de la liste suivent.
+- `README.md` : feuille de route des 12 Travaux d'Hercule, compteur 63/73.
+
+### Mesuré
+
+Poste de développement (Windows 11), Python 3.12, hors suite de tests. Normalisation, détection, point fixe,
+preuve Z3 (deux requêtes) et scellé compris ; 300 répétitions après échauffement.
+
+| Opération | Médiane | P95 |
+|---|---:|---:|
+| Banc adversaire, les 60 scénarios (cinq passes, cinq fois) | 1,09 à 1,14 ms | 1,99 à 2,00 ms |
+| Conflit binaire tranché par l'autorité (2 affirmations) | 0,86 ms | 1,04 ms |
+| Égalité d'autorité départagée par la date (2) | 0,85 ms | 1,26 ms |
+| Conflit à trois valeurs de trois types (3) | 1,20 ms | 1,44 ms |
+| Cascade de quatre dépendances (6) | 1,45 ms | 1,84 ms |
+| Deux chaînes de quatre : l'une tombe, l'autre tient (10) | 1,97 ms | 2,28 ms |
+| Impasse par égalité stricte (4) | 1,02 ms | 1,38 ms |
+| Arbitrage circulaire (4) | 1,20 ms | 1,48 ms |
+| Postdatage écarté (2) | 0,74 ms | 0,87 ms |
+| Antidatage trahi par un texte cité, tête cautérisée (6) | 1,44 ms | 1,64 ms |
+| Consensus sans conflit (4) | 0,73 ms | 0,90 ms |
+| Lot de 128 affirmations : 16 conflits, 16 chaînes de six | 17,6 ms | 19,6 ms |
+| 128 valeurs distinctes sur une seule clé (pire cas) | 866 ms | 928 ms |
+| Refus de forme, avant le solveur | 0,02 ms | |
+
+- Banc : **60 scénarios conformes sur 60**, médiane de 1,1 ms pour un budget de 3 ms ; le scénario le plus
+  lourd du banc (dix affirmations, deux chaînes) reste sous 2,3 ms au P95.
+- La preuve Z3 fait les deux tiers d'un arbitrage (0,59 ms sur 0,85 pour un conflit binaire). Le reste :
+  normalisation, détection, verdict et scellé.
+- `z3.And` et `z3.Or` coûtent huit microsecondes par opérande dans l'interface Python (0,36 ms pour une
+  conjonction de 42 clauses) ; les mêmes termes bâtis par `Z3_mk_and` et `Z3_mk_or` coûtent 0,007 ms. Avec
+  les termes de la hiérarchie gardés d'un arbitrage au suivant, la médiane du banc est passée de 1,66 à
+  1,1 ms.
+- Le coût est quadratique dans le nombre de valeurs rivales d'une même clé : chaque paire porte sa
+  comparaison. À 128 valeurs distinctes sur une clé (16 256 duels), un arbitrage prend 0,87 s ; le même
+  nombre d'affirmations réparti sur 16 clés, 18 ms.
+- Le premier arbitrage d'un fil paie la création de son contexte Z3 (quelques millisecondes) ; le banc
+  s'échauffe d'un arbitrage avant de mesurer.
+
+Suite complète : 2 797 tests passés, 11 ignorés (sans `optuna` ni llama-server local), en 6 min 57. `bandit` : aucune alerte sur le module
+(un `nosec B311` motivé : le générateur à graine du banc). `ruff` : aucun signalement sur les deux fichiers
+ajoutés ; `src/mcp_usine_gnj.py` garde ses deux signalements d'avant (RUF100), aucun nouveau.
+
+### Limites
+
+- L'horodatage est celui que la source déclare. Un antidatage n'est détecté que s'il contredit l'horloge,
+  l'instant de référence ou la date d'une dépendance ; une date fausse mais cohérente passe. Rien n'est
+  signé : l'authenticité d'une source reste à établir ailleurs (bouclier de l'étape 62).
+- Une dépendance désigne une affirmation du lot par son identifiant. Le module ne lit pas les textes et ne
+  devine pas qu'une règle en reprend une autre : c'est à l'appelant de le dire.
+- Deux valeurs sont incompatibles dès que leurs formes canoniques diffèrent : pas de tolérance numérique,
+  pas d'unités, pas de synonymes. Deux sources qui s'accordent ne pèsent pas plus qu'une seule.
+- L'échelle d'autorité est fixe (cinq niveaux) et la rétroactivité est réservée aux niveaux 3 à 5 : ce
+  sont des choix du module, pas des règles de droit.
+- Une rivale plus faible qu'une affirmation suspendue reste suspendue, même quand toutes les issues
+  possibles l'écarteraient : le module n'énumère pas les issues d'une impasse.
+- La preuve Z3 porte sur le classement (retenue, écartée) ; les libellés qui l'expliquent (vainqueur,
+  critère, chaîne de cascade, motif de suspension) sont calculés en Python et couverts par les tests seuls.
+- L'empreinte scelle le contenu du verdict ; elle ne dit pas qui l'a émis.
+- L'outil ne garde aucun état : il arbitre le lot qu'on lui remet. Il n'est encore branché sur aucune
+  autre étape (compilateur de preuves, audit rétro-causal).
+
 ## [1.51.0] — 2026-12-24 · Bouclier de Némée
 
 Étape 62, Travail I des 12 Travaux d'Hercule (étapes 62 à 73) : **62/73 étapes accomplies — Travail I : Le

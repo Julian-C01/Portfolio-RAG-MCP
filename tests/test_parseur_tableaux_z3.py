@@ -827,7 +827,7 @@ def test_cli(tmp_path, capsys):
 # ------------------------------------------------------------------------------------------------ MCP
 def test_mcp_outil_declare(usine):
     outils = {t.name: t for t in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 23 and usine.OUTILS[-6] == "analyser_tableau_z3"
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 24 and usine.OUTILS[-7] == "analyser_tableau_z3"
     outil = outils["analyser_tableau_z3"]
     schema = getattr(outil, "input_schema", None) or getattr(outil, "inputSchema", None)
     assert set(schema["properties"]) == {"contenu_document", "tolerance_arrondi"}
@@ -835,8 +835,8 @@ def test_mcp_outil_declare(usine):
     assert all(m in outil.description for m in (
         *ptz.VERDICTS, *ptz.TYPES_CONTRAINTE, *ptz.LOCALISATIONS, "valeur_brute", "valeur_numerique", "note_liee",
         "cellules_incriminees", "empreinte_sha256", "SHA-256", "10 ms", "0 token", "auditer_rag_retrocausal"))
-    assert ptz.VERSION == "1.47" and usine.VERSION == "1.51" and "analyser_tableau_z3" in usine.serveur.instructions
-    assert "v1.51" in usine.serveur.instructions and "23 outils" in usine.__doc__
+    assert ptz.VERSION == "1.47" and usine.VERSION == "1.52" and "analyser_tableau_z3" in usine.serveur.instructions
+    assert "v1.52" in usine.serveur.instructions and "24 outils" in usine.__doc__
 
 
 def test_mcp_bilan_equilibre(usine):

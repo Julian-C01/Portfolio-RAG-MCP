@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.51) : 23 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.52) : 24 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -69,6 +69,10 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
                     REFUS_VIOLATION_CAPACITE_Z3), sortie scannée contre la fuite d'un secret brut, Base64,
                     hexadécimal, inversé ou fragmenté (SORTIE_SAINE ou FUITE_BLOQUEE), certificat signé
                     inscrit dans un journal chaîné SHA-256.
+- arbitrer_conflits_hydre : Hydre de Lerne (v1.52) ; sources qui se contredisent départagées par autorité, puis
+                    fraîcheur vérifiée, puis confiance ; règles dérivées d'une valeur écartée cautérisées en
+                    cascade ; issue prouvée unique par Z3 (CONSENSUS_Z3, ARBITRAGE_RESOLU_Z3 ou
+                    IMPASSE_ESCALADE_HUMAINE), graphe d'impact et empreinte SHA-256.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -90,18 +94,19 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.51"
+VERSION = "1.52"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
           "juger_contrefactuel", "compiler_graphe_preuves", "cicatriser_incident_rag", "auditer_rag_retrocausal",
           "analyser_tableau_z3", "planifier_raisonnement_multisaut", "simuler_impact_whatif",
-          "executer_action_certifiee", "annuler_action_certifiee", "verifier_bouclier_nemea")
+          "executer_action_certifiee", "annuler_action_certifiee", "verifier_bouclier_nemea",
+          "arbitrer_conflits_hydre")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.51 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.52 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -144,7 +149,11 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.51 : contexte_chirur
                     "capacité signé HMAC-SHA256 dont le périmètre, la fenêtre et le nonce sont prouvés par Z3 "
                     "(VERDICT_AUTORISE_Z3 ou REFUS_VIOLATION_CAPACITE_Z3), et sortie scannée contre la fuite "
                     "d'un secret brut, Base64, hexadécimal, inversé ou fragmenté (SORTIE_SAINE ou "
-                    "FUITE_BLOQUEE), avec certificat signé dans un journal chaîné SHA-256.")
+                    "FUITE_BLOQUEE), avec certificat signé dans un journal chaîné SHA-256, "
+                    "arbitrer_conflits_hydre quand des sources donnent des valeurs incompatibles pour une même "
+                    "grandeur : hiérarchie autorité, fraîcheur vérifiée, confiance, règles dérivées d'une "
+                    "valeur écartée cautérisées en cascade, issue prouvée unique par Z3 (CONSENSUS_Z3, "
+                    "ARBITRAGE_RESOLU_Z3 ou IMPASSE_ESCALADE_HUMAINE), graphe d'impact et empreinte SHA-256.")
 
 
 def racine() -> Path:
@@ -839,6 +848,41 @@ def verifier_bouclier_nemea(action: str, ressources: list[str] | None = None, se
         return nemea.verifier_bouclier_nemea(action, ressources, secret_test, charge_sortante, operations, jeton,
                                              certificat, sujet, duree_s)
     except nemea.ErreurBouclier as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def arbitrer_conflits_hydre(affirmations_json: str | list | dict, instant_reference_iso: str = "") -> dict:
+    """Hydre de Lerne (arbitrage formel de sources concurrentes) : à appeler quand plusieurs sources donnent
+    des valeurs incompatibles pour une même grandeur, avant d'en citer une, ou quand une règle vient de changer
+    et que d'autres en étaient dérivées. `affirmations_json` : liste JSON d'affirmations (128 au plus), ou
+    objet {affirmations, instant_reference_iso}. Chaque affirmation porte `cle_sujet`, `valeur`, `source_id`,
+    `niveau_autorite` (5 LOI, 4 STATUT, 3 CONTRAT, 2 NOTE_INTERNE, 1 BROUILLON ; entier ou nom) et
+    `horodatage_iso` (publication, ISO 8601) ; facultatifs : `type_valeur` (nombre, texte, booleen, date ;
+    déduit sinon), `score_confiance` (0 à 1, défaut 1), `dependances` (identifiants des affirmations dont elle
+    est dérivée), `affirmation_id` (sinon A001, A002... dans l'ordre du lot) et `retroactif_depuis_iso` (clause
+    de rétroactivité explicite, admise pour un contrat, un statut ou une loi seulement).
+    `instant_reference_iso` : l'instant dont on veut la valeur en vigueur (défaut : maintenant, jamais après).
+    Sur une même clé, deux valeurs incompatibles sont départagées par autorité, puis publication la plus
+    récente, puis confiance ; toute affirmation dérivée d'une affirmation écartée tombe avec elle, de proche
+    en proche, et cesse de concourir sur sa propre clé.
+    Rend `statut` CONSENSUS_Z3 (rien n'est écarté), ARBITRAGE_RESOLU_Z3 ou IMPASSE_ESCALADE_HUMAINE (à remettre
+    à un humain : `motifs_impasse`), `consensus` (valeur retenue par clé, avec ses soutiens), `conflits`,
+    `vaincues` (avec vainqueur et critère), `cauterisees` (avec la chaîne qui remonte à la racine tombée),
+    `ecartees_temporelles` (HORODATAGE_FUTUR, NON_EN_VIGUEUR, RETROACTIVITE_NON_HABILITEE,
+    ANTIDATAGE_ANACHRONIQUE), `suspendues` (EGALITE_STRICTE, RAISONNEMENT_CIRCULAIRE, DEPENDANCE_SUSPENDUE,
+    RIVALE_SUSPENDUE), `affirmations` (statut de chacune : RETENUE, VAINCUE, CAUTERISEE, ECARTEE_TEMPORELLE ou
+    SUSPENDUE), `graphe_impact`, `preuve_z3` et `empreinte_sha256` (SHA-256 du verdict, hors latence).
+    Z3 prouve que le verdict satisfait la hiérarchie et qu'aucune autre issue ne la satisfait ; si la preuve
+    ne s'accorde pas avec le calcul, le statut est IMPASSE_ESCALADE_HUMAINE avec DIVERGENCE_PREUVE et aucun
+    consensus n'est rendu. Un lot mal formé (champ inconnu, dépendance absente, identifiant en double) est
+    refusé en entier. Vise moins de 3 ms en médiane ; déterministe, local, 0 token cloud.
+    L'horodatage est celui que la source déclare : un antidatage n'est détecté que s'il contredit l'horloge,
+    l'instant de référence ou la date d'une dépendance."""
+    from src import hydre_resolution_conflits as hydre
+    try:
+        return hydre.arbitrer_conflits_hydre(affirmations_json, instant_reference_iso)
+    except hydre.ErreurHydre as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 
