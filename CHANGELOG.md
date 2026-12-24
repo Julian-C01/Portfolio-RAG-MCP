@@ -3,6 +3,118 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.54.0] — 2026-12-24 · Sanglier d'Érymanthe
+
+Étape 65, Travail IV des 12 Travaux d'Hercule (étapes 62 à 73) : **65/73 étapes accomplies — Travail IV :
+Le Sanglier d'Érymanthe**.
+
+### Ajouté
+
+- **`src/sanglier_ingestion_chaotique.py`** : un texte sorti d'un scanner ou d'un mauvais export arrive en
+  désordre, et le réparer à la légère est pire que de le laisser : un « 1O 5OO,OO € » mal relu devient 500 €
+  sans que personne le voie. Ce module ne corrige que ce que le contexte impose, journalise chaque
+  substitution, relit les montants sur le texte brut puis sur le texte réparé, et remet le bilan à Z3. S'il
+  reste un doute, il le dit et ne certifie pas. Déterministe, sans modèle, 0 token cloud ; dépendances : la
+  bibliothèque standard et `z3-solver`.
+  1. **Encodage et bruit** (`NormaliseurEncodageEtBruit`). UTF-8 relu en cp1252 ou en Latin-1, une à trois
+     fois de suite : une suite de caractères n'est redécodée que si elle forme un caractère UTF-8 valide et
+     plausible dans un document latin. Espaces insécables, tirets typographiques, caractères invisibles et de
+     contrôle. Le signe moins U+2212 reste un signe, un tiret cadratin n'en devient jamais un. Les en-têtes et
+     pieds de page répétés sont retirés, sauf s'ils portent un montant, et rendus à part. Les mots coupés sont
+     recollés (« trait-⏎ement »), en gardant le trait d'union lexical (« sous-⏎traitant », « Saint-⏎Denis »).
+  2. **OCR** (`ReparateurOCRContextuel`). O → 0, l et I → 1 dans un montant, un pourcentage, une date valide,
+     une suite de groupes ou un nombre qui commence par un vrai chiffre ; 0 → O entre deux lettres d'un mot
+     alphabétique. Rien d'autre, rien ailleurs : « 10l », « O2 » et « Il 500 € » restent. Chaque substitution
+     porte sa position, sa ligne, son contexte et son jeton, et `defaire` rend le texte d'avant.
+  3. **Colonnes** (`ReconstructeurColonnesChaotiques`). Un couloir vide commun à trois lignes ou plus sépare
+     des colonnes ; elles ne sont remises bout à bout que si chacune se lit comme de la prose. Un tableau, un
+     formulaire ou un glossaire reste tel quel, ses lignes portent le lien entre libellé et montant.
+  4. **Preuve** (`CertificateurIntegriteZ3`). Z3 cherche une violation de trois bilans : chaque montant lu sur
+     le brut se retrouve autant de fois dans le texte réparé ; chaque chiffre du brut se retrouve dans le texte
+     réparé ou dans une ligne retirée, au journal des substitutions près ; les totaux de contrôle de l'appelant
+     (`somme_attendue`, `cardinal_attendu`, `montants_attendus`) sont tenus. UNSAT rend
+     `INGESTION_CERTIFIEE_Z3`, sinon `ALERTE_DERIVE_NUMERIQUE_Z3` avec l'invariant violé et l'écart exact. Le
+     bilan des chiffres ne dépend d'aucune grammaire : une correction non journalisée fait échouer la preuve.
+     Les mêmes comparaisons sont refaites en Python, et tout désaccord est une alerte.
+  5. **Doute.** Un chiffre voisin d'une devise qui n'a pas pu être lu (« 1 2S0,00 € ») et une lecture à deux
+     sens (« 1S 500,00 € » : 500 ou 15 500) donnent une alerte. Un doute n'est levé que si Z3 prouve qu'aucune
+     autre combinaison de lectures ne tient la somme attendue.
+  6. **Certificat** (`CertificatSanglier`). Statut, motifs, montants, totaux avant et après, invariants, doutes,
+     décompte des chiffres, empreintes du brut, du réparé et du journal, le tout scellé SHA-256, hors durées.
+  7. **Banc** (`banc_chaos`, `python src/sanglier_ingestion_chaotique.py --banc`). Quatre-vingts documents
+     tirés d'une graine, seize par famille : mojibake, césures et pages, OCR numérique, colonnes entrelacées,
+     et pièges (chiffre altéré ou illisible, montant perdu ou doublé, signe ou virgule perdus, groupe ambigu,
+     erreurs qui se compensent).
+- **Outil MCP `dompter_flux_chaotique(texte_brut, regles_invariants_json)`**, le vingt-sixième du serveur. Rend
+  le texte réparé, le journal, les réparations par étape et le certificat. Les règles sont facultatives.
+- **`tests/test_sanglier_ingestion_chaotique.py`** : 391 tests. Le contrat est éprouvé au hasard : 4 000
+  montants connus, abîmés jusqu'à la totalité de leurs chiffres, ressortent exacts ou en alerte, jamais faux en
+  silence. La preuve l'est en falsifiant la réparation (montant perdu, doublé, échangé, chiffre ajouté,
+  correction non journalisée). Les filtres rapides sont retirés un à un sur des textes tirés au hasard : le
+  résultat ne change pas.
+
+### Corrigé
+
+- **Job CI « Fumée de la pile de production »**, en échec sur la v1.53.0 et, avant elle, sur les v1.43.0,
+  v1.51.0 et v1.52 : toujours à l'étape « Démarrage (TLS interne) ». `docker-compose.prod.yml` accordait
+  1 500 Mo au service `indexeur`, qui en demande 1 637 à 1 725 pour encoder le corpus. Rejoué en local sans
+  mémoire d'échange, il est tué à chaque essai (sortie 137, `OOMKilled`) ; avec de l'échange, il passe. La
+  limite est portée à 2 500 Mo ; celles de l'API et de Caddy ne changent pas. Après correction, toujours sans
+  échange, la pile démarre en 39 s et le test de fumée passe ses 25 points. Les journaux de la CI n'ont pas été
+  lus (accès authentifié) : que l'échec intermittent vienne de machines sans échange est une hypothèse.
+- `.github/workflows/ci-ia.yml` : en cas d'échec, ce job publie en annotation l'état de chaque conteneur (code
+  de sortie, manque de mémoire). La cause se lira sans ouvrir les journaux.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.54, 26 outils. Les tests qui fixent la version du serveur, le nombre
+  d'outils ou le rang d'un outil compté depuis la fin de la liste suivent.
+- `README.md` : feuille de route des 12 Travaux d'Hercule, compteur 65/73.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5. Banc de 80 documents
+de 775 à 1 662 caractères (médiane 910), dix passes, six exécutions.
+
+| Opération | Médiane | P95 |
+|---|---:|---:|
+| Réparation, preuve et scellé, de bout en bout | 1,26 à 1,40 ms | 1,97 à 2,43 ms |
+| La même, d'autres programmes occupant le processeur | 1,66 à 2,06 ms | 2,73 à 3,33 ms |
+| dont preuve Z3 | 0,33 à 0,41 ms | |
+
+- **Banc conforme** : 80 textes sur 80 rendus au caractère près, 481 montants exacts sur 481, 606 substitutions
+  journalisées, 16 pièges sur 16 en alerte, aucune altération silencieuse, P50 sous les 2 ms du budget sur une
+  machine au repos. Une machine chargée peut le dépasser.
+- **Autres graines** : 120 bancs, 9 600 documents, aucun écart.
+- **Montants abîmés au hasard** : sur 112 000 tirages, 111 485 entrent dans la garantie. 53 348 sont certifiés
+  avec la bonne valeur, 58 137 donnent une alerte, aucun ne passe faux ou absent en silence. Sur les 515 autres
+  (voir les limites), 347 ne sont ni lus ni signalés.
+- **Documents sains** : 54 textes du dépôt, 436 293 caractères, 501 montants, tous certifiés ; seuls les espaces
+  et les tirets changent. Le README (170 000 caractères) prend 0,2 à 0,3 s.
+- **Textes hostiles** : 45 formes répétitives (groupes, apostrophes, folios, tabulations, mojibake) : quatre fois
+  plus de texte prend environ quatre fois plus de temps.
+
+Suite complète : 3 414 tests, 3 402 passés et 12 ignorés (sans `optuna` ni llama-server local), en 4 min 05, répartis
+sur quatre processus. Sous cette charge, `test_cache_reformulation_sous_5_ms` a mesuré 6,0 ms pour 5 ; rejoué seul, il
+passe. `bandit` et `ruff` : aucun signalement sur les deux fichiers ajoutés ; `src/mcp_usine_gnj.py` garde ses trois
+remarques d'avant (deux RUF100, une B107 sur un paramètre vide par défaut), aucune nouvelle.
+
+### Limites
+
+- Le certificat dit que la réparation n'a changé aucun montant. Un chiffre déjà faux dans le texte reçu (3 lu
+  8) n'est visible que par un total de contrôle ; deux erreurs qui se compensent, que par `montants_attendus`.
+- Seules les confusions O/0 et l, I/1 sont corrigées. S/5, B/8, Z/2, G/6, g et q/9 rendent le montant illisible
+  ou ambigu : il est signalé, pas deviné.
+- Une désignation courte collée au prix donne une alerte de trop : « Modélisation 3D 500,00 € » se lit 500 ou
+  30 500 €. Un total de contrôle la lève.
+- Deux cas échappent à la détection : un premier groupe entièrement devenu un mot courant (« sol 500,00 € » pour
+  « 501 500,00 € »), et un nombre sans devise qui a perdu sa virgule ou tous ses chiffres.
+- Le lecteur du brut et le réparateur partagent la grammaire des montants ; le bilan des chiffres et les totaux
+  de contrôle n'en dépendent pas. Des parenthèses comptables ne valent pas un signe moins.
+- Deux colonnes sans couloir vide, ou alternées ligne à ligne, ne sont pas détectées. Sans dictionnaire, une
+  césure se décide par le document, puis par une liste de composés français.
+- L'empreinte scelle le contenu du certificat ; elle ne dit pas qui l'a émis. Bornes : 400 000 caractères.
+
 ## [1.53.0] — 2026-12-24 · Biche de Cérynie
 
 Étape 64, Travail III des 12 Travaux d'Hercule (étapes 62 à 73) : **64/73 étapes accomplies — Travail III :

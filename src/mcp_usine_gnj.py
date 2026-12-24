@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.53) : 25 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.54) : 26 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -77,6 +77,10 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
                     (environ 72 % de RAM en moins que le float32), élagage par inégalité triangulaire et borne
                     d'erreur de quantification, reclassement en précision complète, cache prédictif, preuve Z3
                     que rien n'a été écarté à tort (BORNE_RAPPEL_CERTIFIEE_Z3), latence et empreinte SHA-256.
+- dompter_flux_chaotique : Sanglier d'Érymanthe (v1.54) ; texte dégradé réparé (encodage, erreurs d'OCR sur les
+                    nombres, césures, en-têtes répétés, colonnes mêlées), chaque substitution journalisée, et
+                    preuve Z3 qu'aucun montant n'a changé (INGESTION_CERTIFIEE_Z3 ou
+                    ALERTE_DERIVE_NUMERIQUE_Z3), certificat scellé SHA-256.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -98,19 +102,19 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.53"
+VERSION = "1.54"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
           "juger_contrefactuel", "compiler_graphe_preuves", "cicatriser_incident_rag", "auditer_rag_retrocausal",
           "analyser_tableau_z3", "planifier_raisonnement_multisaut", "simuler_impact_whatif",
           "executer_action_certifiee", "annuler_action_certifiee", "verifier_bouclier_nemea",
-          "arbitrer_conflits_hydre", "rechercher_index_biche")
+          "arbitrer_conflits_hydre", "rechercher_index_biche", "dompter_flux_chaotique")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.53 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.54 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -161,7 +165,11 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.53 : contexte_chirur
                     "rechercher_index_biche pour chercher les plus proches voisins d'un vecteur ou d'un texte "
                     "dans un corpus : index int8 partitionné, réponse identique à la recherche exhaustive, "
                     "preuve Z3 que l'élagage n'a rien écarté à tort (BORNE_RAPPEL_CERTIFIEE_Z3), latence en "
-                    "millisecondes, taux d'élagage et empreinte SHA-256.")
+                    "millisecondes, taux d'élagage et empreinte SHA-256, "
+                    "dompter_flux_chaotique avant d'indexer ou de citer un texte abîmé (OCR, PDF, mauvais "
+                    "encodage) : texte réparé, substitutions journalisées, et preuve Z3 que chaque montant est "
+                    "resté le même (INGESTION_CERTIFIEE_Z3) ou alerte avec l'écart exact, le montant illisible "
+                    "ou les deux lectures possibles (ALERTE_DERIVE_NUMERIQUE_Z3).")
 
 
 def racine() -> Path:
@@ -927,6 +935,38 @@ def rechercher_index_biche(requete_vecteur_ou_texte: str | list, top_k: int = 5,
     try:
         return biche.rechercher_index_biche(requete_vecteur_ou_texte, top_k, corpus_json)
     except biche.ErreurBiche as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def dompter_flux_chaotique(texte_brut: str, regles_invariants_json: str | dict = "") -> dict:
+    """Sanglier d'Érymanthe (réparation certifiée d'un texte dégradé) : à appeler avant d'indexer ou de citer un
+    texte sorti d'un OCR, d'un PDF ou d'un mauvais export, quand ses montants comptent.
+    `texte_brut` : le texte tel qu'il est arrivé (400 000 caractères au plus), avec ses sauts de page et les
+    espaces qui séparent ses colonnes.
+    `regles_invariants_json` : totaux de contrôle connus, tous facultatifs : `somme_attendue` et
+    `cardinal_attendu` (un nombre, ou un objet par devise : {"EUR": 1500.5, "USD": 20}, SANS_DEVISE pour les
+    montants nus), `montants_attendus` (liste) et `tolerance` (0 par défaut).
+    Répare l'encodage (UTF-8 relu en cp1252 ou en Latin-1, caractères invisibles, espaces et tirets
+    typographiques), les confusions d'OCR O/0 et l, I/1 quand le contexte les impose (« 1O 5OO,OO € » devient
+    « 10 500,00 € »), retire les en-têtes et pieds répétés, remet bout à bout les colonnes de prose mêlées (un
+    tableau reste intact) et recolle les mots coupés en fin de ligne.
+    Rend `statut`, `motifs`, `texte_repare`, `journal_ocr` (chaque substitution, avec sa position et son
+    contexte), `reparations` (dont les lignes retirées), `certificat` (CertificatSanglier : montants lus, totaux
+    par devise, invariants tenus ou violés avec l'écart exact, lectures ambiguës, preuve Z3 et
+    `empreinte_sha256`) et `latence_ms`.
+    INGESTION_CERTIFIEE_Z3 : Z3 prouve que chaque montant et chaque chiffre du brut se retrouvent dans le texte
+    réparé, et que les totaux donnés sont tenus. ALERTE_DERIVE_NUMERIQUE_Z3 : ne pas se servir des montants sans
+    relecture ; `motifs` dit pourquoi : invariant violé (MONTANTS_CONSERVES, CHIFFRES_CONSERVES, SOMME_ATTENDUE,
+    CARDINAL_ATTENDU, MONTANTS_ATTENDUS), MONTANT_ILLISIBLE, LECTURE_AMBIGUE (les deux lectures sont rendues ;
+    `somme_attendue` peut trancher), INVARIANT_INAPPLICABLE ou DIVERGENCE_PREUVE.
+    Sans totaux, seule la conservation est prouvée : un chiffre déjà faux dans le texte reçu ne se voit qu'avec
+    `somme_attendue`, deux erreurs qui se compensent qu'avec `montants_attendus`.
+    Vise moins de 2 ms en médiane pour une page ; déterministe, local, 0 token cloud."""
+    from src import sanglier_ingestion_chaotique as sanglier
+    try:
+        return sanglier.dompter_flux_chaotique(texte_brut, regles_invariants_json)
+    except sanglier.ErreurSanglier as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 
