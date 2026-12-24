@@ -63,3 +63,6 @@ cicatrices/
 
 # v1.50 : journal et registres du noyau d'actions réversibles (locaux au poste)
 noyau_actions/
+
+# v1.55 : base, quarantaine et journal des Écuries d’Augias (locaux au poste)
+memoire_augias/

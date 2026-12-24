@@ -641,13 +641,13 @@ def test_cli(tmp_path, capsys):
 
 def test_mcp_outil_declare(usine):
     outils = {t.name: t for t in asyncio.run(usine.serveur.list_tools())}
-    assert "synthetiser_hypothese" in usine.OUTILS and set(outils) == set(usine.OUTILS) and len(outils) == 26
+    assert "synthetiser_hypothese" in usine.OUTILS and set(outils) == set(usine.OUTILS) and len(outils) == 27
     outil = outils["synthetiser_hypothese"]
     schema = getattr(outil, "input_schema", None) or getattr(outil, "inputSchema", None)
     assert set(schema["properties"]) == {"formule", "series", "bornes", "candidats", "graine", "hors_ligne", "exporter"}
     assert not schema.get("required")
     assert all(mot in outil.description for mot in ("GBNF", "Z3", "DSR >= 0,95", "95/100", "banc synthétique"))
-    assert sn.VERSION == "1.38" and usine.VERSION == "1.54" and "synthetiser_hypothese" in usine.serveur.instructions
+    assert sn.VERSION == "1.38" and usine.VERSION == "1.55" and "synthetiser_hypothese" in usine.serveur.instructions
 
 
 def test_mcp_certifie_une_hypothese_par_le_protocole(usine, tmp_path):

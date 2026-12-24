@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.54) : 26 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.55) : 27 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -81,6 +81,10 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
                     nombres, césures, en-têtes répétés, colonnes mêlées), chaque substitution journalisée, et
                     preuve Z3 qu'aucun montant n'a changé (INGESTION_CERTIFIEE_Z3 ou
                     ALERTE_DERIVE_NUMERIQUE_Z3), certificat scellé SHA-256.
+- purger_ecuries_augias : Écuries d'Augias (v1.55) ; mémoire nettoyée de ses doublons, quasi-doublons, périmés,
+                    fragments illisibles et orphelines ; simulation à blanc par défaut, exécution seulement si
+                    Z3 prouve que chaque connaissance critique reste lisible (PURGE_CERTIFIEE_Z3, sinon
+                    PURGE_BLOQUEE_Z3), quarantaine réversible et journal chaîné SHA-256.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -102,19 +106,20 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.54"
+VERSION = "1.55"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
           "juger_contrefactuel", "compiler_graphe_preuves", "cicatriser_incident_rag", "auditer_rag_retrocausal",
           "analyser_tableau_z3", "planifier_raisonnement_multisaut", "simuler_impact_whatif",
           "executer_action_certifiee", "annuler_action_certifiee", "verifier_bouclier_nemea",
-          "arbitrer_conflits_hydre", "rechercher_index_biche", "dompter_flux_chaotique")
+          "arbitrer_conflits_hydre", "rechercher_index_biche", "dompter_flux_chaotique",
+          "purger_ecuries_augias")
 TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "dict": dict,
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.54 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.55 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -169,7 +174,12 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.54 : contexte_chirur
                     "dompter_flux_chaotique avant d'indexer ou de citer un texte abîmé (OCR, PDF, mauvais "
                     "encodage) : texte réparé, substitutions journalisées, et preuve Z3 que chaque montant est "
                     "resté le même (INGESTION_CERTIFIEE_Z3) ou alerte avec l'écart exact, le montant illisible "
-                    "ou les deux lectures possibles (ALERTE_DERIVE_NUMERIQUE_Z3).")
+                    "ou les deux lectures possibles (ALERTE_DERIVE_NUMERIQUE_Z3), "
+                    "purger_ecuries_augias pour nettoyer une mémoire ou une base de connaissances : doublons, "
+                    "quasi-doublons, périmés, fragments illisibles et orphelines ; simulation d'abord (défaut), "
+                    "puis exécution, faite seulement si Z3 prouve que chaque connaissance critique reste lisible "
+                    "(PURGE_CERTIFIEE_Z3, sinon PURGE_BLOQUEE_Z3 avec les connaissances perdues), et restauration "
+                    "depuis la quarantaine.")
 
 
 def racine() -> Path:
@@ -967,6 +977,44 @@ def dompter_flux_chaotique(texte_brut: str, regles_invariants_json: str | dict =
     try:
         return sanglier.dompter_flux_chaotique(texte_brut, regles_invariants_json)
     except sanglier.ErreurSanglier as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def purger_ecuries_augias(entrees_json: str | list | dict = "", mode: str = "simulation",
+                          options_json: str | dict = "") -> dict:
+    """Écuries d'Augias (nettoyage certifié d'une mémoire) : à appeler quand une base de connaissances ou une mémoire
+    épisodique a grossi et se répète. Commencer par `simulation` (défaut, n'écrit rien), lire les décisions, puis
+    `execution`.
+    `entrees_json` : liste d'entrées (50 000 au plus). Vide : la base locale (`base.jsonl` dans $USINE_AUGIAS_CHEMIN,
+    sinon memoire_augias/). Une entrée porte `id` et `texte` ; facultatifs : `type` (fait, contrainte, preuve, episode,
+    procedure, note), `espace`, `cle_sujet`, `horodatage_iso`, `expire_le_iso` ou `ttl_jours`, `sources`,
+    `niveau_autorite` (1 à 5), `score_confiance`, `critique`, `ancre`, `active`, `dependances`, `alias`, `meta`. Un champ
+    inconnu fait refuser la liste.
+    `mode` : `simulation`, `execution` (n'agit que sous PURGE_CERTIFIEE_Z3) ou `restauration` (défait une purge ;
+    `purge_id` dans les options, et la liste nettoyée dans `entrees_json` si la purge portait sur une liste).
+    `options_json`, tout facultatif : `instant_reference_iso` (défaut : maintenant), `horizon_jours` (âge au-delà duquel
+    une entrée sans échéance est périmée ; aucun par défaut), `fenetre_preuves_jours` (30), `suppressions`
+    (identifiants à retirer d'office), `requetes_controle` (textes, ou {requete, attendus}), `top_k` (5),
+    `fusion_par_inclusion` (true), `seuil_jaccard`, `seuil_trigrammes`, `seuil_cosinus`, `signaler_voisins` (true),
+    `max_details` (50), `plan_attendu` (`certificat.plan_sha256` de la simulation : l'exécution refuse un autre plan).
+    Retire DOUBLON_EXACT, QUASI_DOUBLON (casse, accents, ponctuation, articles), VERSION_ENRICHIE (une version au moins
+    aussi récente et aussi bien sourcée dit tout et davantage), PERIME, CORROMPU, BRUIT, FRAGMENT_VIDE et ORPHELINE. Un
+    nombre, une unité, une négation ou un ordre différents interdisent la fusion. La version gardée porte en `alias` les
+    identifiants absorbés.
+    Sont protégés les faits `critique` ou `ancre`, les contraintes actives, les preuves de moins de 30 jours et tout ce
+    dont ils dépendent. Rend `statut` : PURGE_CERTIFIEE_Z3 (Z3 prouve que chacun reste lisible, mot pour mot),
+    RIEN_A_PURGER, PURGE_BLOQUEE_Z3 (`certificat.preuve_z3.perdues` les nomme) ou PURGE_BLOQUEE_RETENTION (une requête de
+    contrôle perd sa réponse) ; bloquée, rien n'est touché. Rend aussi `execute`, `decisions`, `signalements`, `voisins`
+    (entrées proches gardées toutes les deux, avec la raison ; deux valeurs pour une même phrase vont à
+    arbitrer_conflits_hydre), `certificat` (entrées, protégées, preuve, rétention, octets libérés mesurés, tokens
+    estimés, empreintes SHA-256) et, à l'exécution, `purge_id` et `entrees_nettoyees` si une liste a été donnée.
+    Ce qui est retiré va en quarantaine sur le disque local ; rien n'est détruit. Une paraphrase ou une faute de frappe
+    n'est pas fusionnée. Déterministe, local, 0 token cloud."""
+    from src import augias_hygiene_memoire as augias
+    try:
+        return augias.purger_ecuries_augias(entrees_json, mode, options_json)
+    except (augias.ErreurAugias, OSError) as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 

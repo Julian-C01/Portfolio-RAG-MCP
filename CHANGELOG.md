@@ -3,6 +3,84 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.55.0] — 2026-12-24 · Écuries d'Augias
+
+Étape 66, Travail V des 12 Travaux d'Hercule (étapes 62 à 73) : **66/73 étapes accomplies — Travail V :
+Les Écuries d'Augias**.
+
+### Ajouté
+
+- **`src/augias_hygiene_memoire.py`** : nettoie une base de connaissances ou une mémoire épisodique et prouve
+  qu'aucune connaissance critique n'est perdue. Déterministe, sans modèle, 0 token cloud ; dépendances : la
+  bibliothèque standard et `z3-solver`.
+  1. **Protection.** Faits `critique` ou `ancre`, contraintes actives, preuves de moins de trente jours (ou sans
+     date) et, de proche en proche, tout ce dont ils dépendent. Une entrée protégée n'est jamais élaguée, elle est
+     signalée.
+  2. **Fusion.** `DOUBLON_EXACT`, `QUASI_DOUBLON` (casse, accents, ponctuation, articles) et `VERSION_ENRICHIE` (une
+     version au moins aussi récente, aussi bien sourcée et aussi durable dit tout et davantage : Jaccard sur les mots,
+     Jaccard sur les trigrammes, cosinus et ordre des mots). Un nombre, une unité, un signe, une négation, un nom
+     propre ou un ordre différents interdisent la fusion ; deux espaces, deux sujets ou deux épisodes de dates
+     différentes ne se mélangent pas. L'entrée gardée porte en `alias` les identifiants absorbés.
+  3. **Élagage.** `PERIME`, `CORROMPU`, `BRUIT`, `FRAGMENT_VIDE`, `ORPHELINE`.
+  4. **Preuve** (`CertificateurInvarianceZ3`). Z3 cherche une connaissance protégée qui ne serait plus lisible avec
+     exactement le même texte, ou un écart dans le décompte. UNSAT rend `PURGE_CERTIFIEE_Z3` ; sinon
+     `PURGE_BLOQUEE_Z3` nomme les connaissances perdues et rien n'est touché.
+  5. **Rétention.** Des requêtes de contrôle sont posées avant et après ; une réponse perdue bloque la purge.
+  6. **Exécution** (`MagasinAugias`). La preuve est refaite sur les octets à écrire, ce qui est retiré va en
+     quarantaine, la base est remplacée d'un seul geste, le journal est chaîné SHA-256. `restauration` défait une
+     purge ; le module ne détruit jamais une quarantaine.
+- **Outil MCP `purger_ecuries_augias(entrees_json, mode, options_json)`**, le vingt-septième du serveur : `simulation`
+  par défaut, `execution`, `restauration`.
+- **`docs/architecture/ETAPE_66_ECURIES_AUGIAS.md`** : architecture, choix et limites de l'étape.
+- **`tests/test_augias_hygiene_memoire.py`** : 248 tests. Oracles écrits sans passer par le module : critères de
+  fusion, moteur de recherche naïf, index refait à froid. Vingt-trois garde-fous du module retirés un à un : chacun
+  fait échouer un test.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.55, 27 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou
+  le rang d'un outil suivent.
+- `README.md` : feuille de route, compteur 66/73. `.gitignore` : `memoire_augias/`.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5. Banc à vérité connue
+(`python src/augias_hygiene_memoire.py --banc`), une entrée sur dix protégée, vingt arrivées par passe.
+
+| Entrées vivantes | Passe d'entretien, médiane | P95 | Première purge | Chargement à froid |
+|---:|---:|---:|---:|---:|
+| 2 000 à 2 900 | 2,1 ms | 2,6 ms | 24 ms | 0,11 s |
+| 5 000 à 6 100 (quatre graines) | 3,8 à 4,2 ms | 4,8 à 5,7 ms | 57 à 62 ms | 0,30 à 0,37 s |
+| 10 100 à 10 700 | 11,5 ms | 14,8 ms | 127 ms | 0,68 s |
+| 20 300 à 20 700 | 26,8 ms | 31,3 ms | 424 ms | 2,1 s |
+
+- **Ce que mesurent les 5 ms du budget** : une passe d'entretien complète (plan, preuve, rétention, certificat) sur un
+  index déjà en mémoire. Le budget est tenu jusqu'à environ 6 000 entrées, pas à 10 000. L'exécution en mémoire, qui
+  relit la base et refait la preuve, prend 32 ms ; un appel MCP qui transmet la liste paie en plus son chargement.
+- **Justesse** : 8 891 retraits attendus sur quatre graines, 8 891 faits, avec le bon motif, aucun de trop.
+- **Place** : 25 à 27 % des tokens du banc, qui est construit pour contenir près de 30 % de déchets. Ce n'est pas une
+  promesse sur une vraie base.
+- **Textes réels** : 964 paragraphes Markdown du dépôt ; 81 à 83 retraits, presque tous des titres répétés et des
+  filets « --- », soit 0,2 % des tokens. Aucun texte légitime pris pour du bruit.
+
+Suite complète : 3 662 tests, 3 650 passés et 12 ignorés (sans `optuna` ni llama-server local), en 4 min, répartis sur
+quatre processus. Sous cette charge, cinq tests de latence dépassent leur budget, dont celui de cette étape ; rejoués
+seuls, ils passent tous. `ruff` et `bandit` : aucun signalement sur les fichiers ajoutés, aucun nouveau sur
+`src/mcp_usine_gnj.py`.
+
+### Limites
+
+- Pas de sens, seulement des mots : une paraphrase ou une faute de frappe n'est pas fusionnée, elle est rendue parmi
+  les `voisins` avec les mots qui diffèrent.
+- Un ajout anodin qui changerait le sens sans figurer parmi les réserves connues passe pour une version enrichie.
+  L'ancienne reste en quarantaine ; `fusion_par_inclusion` à faux désactive cette fusion.
+- La protection vaut ce que valent les champs : un fait important que rien ne marque n'est pas protégé.
+- Z3 raisonne sur des faits relevés en Python ; il prouve qu'aucune violation n'en découle, pas que le relevé est
+  juste. À l'exécution, le relevé est refait sur les octets à écrire.
+- Aucun module du dépôt n'alimente encore `memoire_augias/` : `src/memoire_episodique.py` n'existe pas, et le journal
+  des cicatrices (étape 56) est chaîné, donc non purgeable. La base se donne en argument ou se dépose dans ce dossier.
+- Les octets libérés sont mesurés, les tokens estimés (quatre caractères par token).
+
 ## [1.54.0] — 2026-12-24 · Sanglier d'Érymanthe
 
 Étape 65, Travail IV des 12 Travaux d'Hercule (étapes 62 à 73) : **65/73 étapes accomplies — Travail IV :
