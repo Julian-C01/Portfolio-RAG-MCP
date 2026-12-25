@@ -813,7 +813,7 @@ def test_lot_json_liste_objet_et_refus():
 
 def test_mcp_outil_declare(usine):
     outils = {t.name: t for t in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 33 and usine.OUTILS[-10] == "arbitrer_conflits_hydre"
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 34 and usine.OUTILS[-11] == "arbitrer_conflits_hydre"
     outil = outils["arbitrer_conflits_hydre"]
     schema = getattr(outil, "input_schema", None) or getattr(outil, "inputSchema", None)
     assert set(schema["properties"]) == {"affirmations_json", "instant_reference_iso"}
@@ -822,8 +822,8 @@ def test_mcp_outil_declare(usine):
         *hy.STATUTS, *hy.STATUTS_AFFIRMATION, *hy.MOTIFS_TEMPORELS, *hy.MOTIFS_SUSPENSION, hy.DIVERGENCE_PREUVE,
         *hy.AUTORITES.values(), *_CHAMPS_ATTENDUS, "SHA-256", "graphe_impact", "consensus", "cauterisees",
         "vaincues", "3 ms", "0 token"))
-    assert hy.VERSION == "1.52" and usine.VERSION == "1.61" and "v1.61" in usine.serveur.instructions
-    assert "33 outils" in usine.__doc__ and "arbitrer_conflits_hydre" in usine.serveur.instructions
+    assert hy.VERSION == "1.52" and usine.VERSION == "1.62" and "v1.62" in usine.serveur.instructions
+    assert "34 outils" in usine.__doc__ and "arbitrer_conflits_hydre" in usine.serveur.instructions
     assert "arbitrer_conflits_hydre" in usine.__doc__
 
 

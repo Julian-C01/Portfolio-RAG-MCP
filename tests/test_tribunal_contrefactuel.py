@@ -815,7 +815,7 @@ def test_cli(tmp_path, capsys):
 
 def test_mcp_outil_declare(usine):
     outils = {t.name: t for t in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 33 and usine.OUTILS[-20] == "juger_contrefactuel"
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 34 and usine.OUTILS[-21] == "juger_contrefactuel"
     outil = outils["juger_contrefactuel"]
     schema = getattr(outil, "input_schema", None) or getattr(outil, "inputSchema", None)
     assert set(schema["properties"]) == {"requete", "reponse_candidate", "passages", "mode_local_llm"}
@@ -826,8 +826,8 @@ def test_mcp_outil_declare(usine):
     assert all(m in outil.description for m in (
         "AVANT", "indice_resistance", "statut_verdict", "ACQUITTE", "RESERVE_MINEURE", "REJETE_CONTREDIT",
         "REFUTEE", "CORROBOREE", "INDETERMINEE", "SHA-256", "0 token", "mode_local_llm", "motif_revision"))
-    assert tc.VERSION == "1.43" and usine.VERSION == "1.61" and "juger_contrefactuel" in usine.serveur.instructions
-    assert "v1.61" in usine.serveur.instructions and "33 outils" in usine.__doc__
+    assert tc.VERSION == "1.43" and usine.VERSION == "1.62" and "juger_contrefactuel" in usine.serveur.instructions
+    assert "v1.62" in usine.serveur.instructions and "34 outils" in usine.__doc__
 
 
 def test_mcp_verdict_par_le_protocole(usine, monkeypatch):

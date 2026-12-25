@@ -656,9 +656,9 @@ CONTENU = {"identifiant": "rapport-42", "etapes": [{"etape": nom, "donnees": {"o
 
 def test_mcp_expose_l_outil(usine):
     outils = {o.name: o for o in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 33 and usine.OUTILS[-3] == "sceller_passeport_hippolyte"
-    assert hi.VERSION == "1.59" and usine.VERSION == "1.61" and "v1.61" in usine.serveur.instructions
-    assert "33 outils" in usine.__doc__ and "sceller_passeport_hippolyte" in usine.__doc__
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 34 and usine.OUTILS[-4] == "sceller_passeport_hippolyte"
+    assert hi.VERSION == "1.59" and usine.VERSION == "1.62" and "v1.62" in usine.serveur.instructions
+    assert "34 outils" in usine.__doc__ and "sceller_passeport_hippolyte" in usine.__doc__
     assert "sceller_passeport_hippolyte" in usine.serveur.instructions
     assert "sceller_passeport_hippolyte" not in usine.OPERATIONS_STYMPHALE
     description = outils["sceller_passeport_hippolyte"].description

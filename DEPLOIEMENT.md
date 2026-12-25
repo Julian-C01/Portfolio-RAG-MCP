@@ -10,6 +10,9 @@ Internet ─ 80/443 ─> caddy ── réseau « interne » (internal: true) ─
 **État :** validée sur un poste (Docker Desktop, TLS interne). **Pas encore déployée sur un VPS** : la partie
 Let's Encrypt, DNS et pare-feu ci-dessous n'a pas été exécutée.
 
+**Version de Docker :** 28.1 ou plus récente. Les versions 28.0.x refusent parfois de lancer un conteneur (`created`,
+sortie 128, « bridge port not forwarding after 200ms », moby#49661) ; relancer alors la même commande `up` suffit.
+
 ## 1. Essai local (sans domaine)
 
 ```bash

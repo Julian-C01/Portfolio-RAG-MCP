@@ -858,9 +858,9 @@ def test_utilitaires_internes(tmp_path, noyau):
 # ------------------------------------------------------------------------------------------------ outils MCP
 def test_mcp_outils_declares(usine):
     outils = {t.name: t for t in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 33
-    assert usine.OUTILS[-13:-11] == ("executer_action_certifiee", "annuler_action_certifiee")
-    executer, annuler = (outils[nom] for nom in usine.OUTILS[-13:-11])
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 34
+    assert usine.OUTILS[-14:-12] == ("executer_action_certifiee", "annuler_action_certifiee")
+    executer, annuler = (outils[nom] for nom in usine.OUTILS[-14:-12])
     schema = getattr(executer, "input_schema", None) or getattr(executer, "inputSchema", None)
     assert set(schema["properties"]) == set(schema["required"]) == {"type_action", "cible", "payload", "certificat"}
     schema = getattr(annuler, "input_schema", None) or getattr(annuler, "inputSchema", None)
@@ -875,9 +875,9 @@ def test_mcp_outils_declares(usine):
         nar.ANNULEE, nar.ROLLBACK_REFUSE, nar.ROLLBACK_DEJA_EFFECTUE, nar.TRANSACTION_INCONNUE,
         nar.TRANSACTION_INVALIDE, nar.TRANSACTION_NON_EXECUTEE, nar.ETAT_DIVERGENT, nar.INSTANTANE_CORROMPU,
         nar.JOURNAL_CORROMPU, "au bit près", "SHA-256", "5 ms", "0 token", "executer_action_certifiee"))
-    assert nar.VERSION == "1.50" and usine.VERSION == "1.61" and "v1.61" in usine.serveur.instructions
-    assert "33 outils" in usine.__doc__ and all(nom in usine.serveur.instructions for nom in usine.OUTILS[-13:-11])
-    assert all(nom in usine.__doc__ for nom in usine.OUTILS[-13:-11])
+    assert nar.VERSION == "1.50" and usine.VERSION == "1.62" and "v1.62" in usine.serveur.instructions
+    assert "34 outils" in usine.__doc__ and all(nom in usine.serveur.instructions for nom in usine.OUTILS[-14:-12])
+    assert all(nom in usine.__doc__ for nom in usine.OUTILS[-14:-12])
 
 
 def test_mcp_execution_puis_annulation(usine, tmp_path, rag):

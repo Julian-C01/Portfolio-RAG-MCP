@@ -3,6 +3,80 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.62.0] — 2026-12-25 · Cerbère
+
+Étape 73, Travail XII et dernier des 12 Travaux d'Hercule (étapes 62 à 73) : **73 / 73 étapes accomplies — Les 12
+Travaux d'Hercule 100 % achevés**.
+
+### Ajouté
+
+- **`src/cerbere_chaos_resurrection.py`** : pannes provoquées dans un bac à sable, puis résurrection à froid prouvée.
+  Déterministe à graine égale (sauf les durées), sans modèle, 0 token cloud ; dépendances : la bibliothèque standard et
+  `z3-solver`. Points de reprise de l'étape 68, langage de règles et solveur de l'étape 72.
+  1. **Campagnes.** `PanneSimulee` et `CampagneChaosCerbere`, immuables : cinq genres, quatorze variantes, ensemble ou en
+     cascade. Base SQLite et points de reprise sont vraiment abîmés ; GPU, VRAM et réseau sont des doublures.
+  2. **Pendant la panne.** Calcul sur processeur, mode hors ligne, lectures servies par le dernier point de reprise,
+     écritures suspendues. Tout message qui sort est caviardé, puis relu sans se fier au caviardage.
+  3. **Résurrection.** Depuis le disque seul, survivant arrêté : ancienne base en quarantaine, base neuve écrite à côté,
+     relue, mise en place d'un geste. Coupée à n'importe quel point, elle se relance.
+  4. **`MoniteurInvariantsZ3`.** Neuf règles prouvées pour toutes les combinaisons de pannes, chacune nécessaire. Puis,
+     par campagne : `ETAT_IDENTIQUE`, `AUCUNE_CONTAMINATION`, `RPO_NUL`, `DISPONIBILITE_SOUVERAINE`, `AUCUNE_FUITE`.
+     Python refait chaque contrôle ; un désaccord, un doute ou des faits contradictoires refusent.
+  5. **`CertificatResurrectionCerbere`** : RTO, RPO, réflexes, théorèmes, sceau SHA-256 et HMAC-SHA256. Un refus est
+     scellé aussi. La vérification se passe de Z3 et contrôle que le statut suit des faits inscrits.
+- **Outil MCP `eprouver_chaos_cerbere(mode, contenu_json)`**, le trente-quatrième : `complet`, `cible`, `verifier`.
+- **Commande** `python -m src.cerbere_chaos_resurrection` : `--complet`, `--cible`, `--verifier`, `--protocole`, `--banc`.
+- **`tests/test_cerbere_chaos_resurrection.py`** : 196 tests. Un vrai processus est tué par le système à quatre moments
+  de son écriture, puis relevé depuis un autre ; soixante campagnes tirées au hasard ; huit restaurations falsifiées,
+  chacune refusée pour le bon motif. Trente-deux garde-fous retirés un à un : chacun fait échouer un test.
+
+### Corrigé
+
+- **CI, « Fumée de la pile de production »**, rouge par intermittence (tag v1.56.0, `main` en v1.60.0) : `caddy` restait
+  `created`, sortie 128, l'API et l'indexeur étant sains. Les machines GitHub tournent sous Docker 28.0.4, qui refuse de
+  lancer un conteneur quand le pont réseau met plus de 200 ms à s'ouvrir (moby#49661, corrigé en 28.1.0). Le job réessaie
+  une fois, seulement si Docker a refusé un lancement, et publie la raison en avertissement ; l'annotation d'échec donne
+  aussi `.State.Error`. Toute autre panne reste rouge du premier coup.
+  La cause est déduite de la signature et de la version : le message exact des deux échecs n'a pas été lu (journaux sous
+  authentification) et la course n'a pas été reproduite en local. L'étape a été éprouvée sur un vrai refus de Docker
+  28.0.4, port 80 occupé puis rendu.
+- `DEPLOIEMENT.md` : Docker 28.1 ou plus récent.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.62, 34 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou le
+  rang d'un outil suivent. `tests/conftest.py` : clé des certificats temporaire.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5 ; 100 campagnes à cinq pannes
+par ligne (60 à soixante-quatre transactions), graine et variantes différentes à chacune.
+
+| Transactions acquises | Déroulement | RTO, médiane | RTO, P95 | Campagne, médiane | Campagne, P95 |
+|---:|---|---:|---:|---:|---:|
+| 4 | simultané | 7,7 ms | 19,0 ms | 62,6 ms | 92,7 ms |
+| 4 | cascade | 12,2 ms | 16,5 ms | 69,9 ms | 86,9 ms |
+| 16 | simultané | 9,0 ms | 27,7 ms | 83,1 ms | 173,7 ms |
+| 16 | cascade | 14,2 ms | 19,3 ms | 93,2 ms | 113,9 ms |
+| 64 | simultané | 13,9 ms | 48,5 ms | 168,3 ms | 350,6 ms |
+| 64 | cascade | 23,1 ms | 31,4 ms | 188,4 ms | 215,8 ms |
+
+- Budget de 25 ms tenu pour le RTO médian. Le P95 le dépasse à seize transactions (27,7 ms) et à soixante-quatre
+  (48,5 ms). Le temps d'une campagne passe surtout en ouvertures de fichiers.
+
+Suite complète : 5 052 tests, 5 040 passés et 12 ignorés (sans `optuna` ni llama-server local), répartis sur plusieurs
+processus ; trois tests de latence, trop lents sous cette
+charge, ont été rejoués seuls.
+
+### Limites
+
+- Le certificat vaut pour un service d'essai de quelques dizaines de fiches, pas pour la production.
+- Le RTO part de la relance : ni démarrage de Python, ni chargement de Z3, ni détection de la panne.
+- RPO nul pour les transactions acquises ; celle qui était en cours est rejouée. La disponibilité est celle des lectures.
+- Le protocole prouvé est un modèle des règles ; les tests le relient au code.
+- Perdre à la fois les deux exemplaires des points de reprise est hors campagne.
+- HMAC est symétrique : qui détient la clé peut fabriquer un certificat.
+
 ## [1.61.0] — 2026-12-25 · Les Pommes d'or des Hespérides
 
 Étape 72, Travail XI des 12 Travaux d'Hercule (étapes 62 à 73) : **72/73 étapes accomplies — Travail XI :

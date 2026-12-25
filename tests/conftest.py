@@ -41,5 +41,8 @@ def _journal_ai_act_temporaire(tmp_path_factory):
     # v1.61 : la clé des rapports de benchmark n'est jamais créée dans le dossier personnel
     mp.setenv("USINE_HESPERIDES_CLE_CHEMIN", str(tmp_path_factory.mktemp("cle_hesperides") / "hesperides.cle"))
     mp.delenv("USINE_HESPERIDES_CLE", raising=False)
+    # v1.62 : la clé des certificats de résurrection n'est jamais créée dans le dossier personnel
+    mp.setenv("USINE_CERBERE_CLE_CHEMIN", str(tmp_path_factory.mktemp("cle_cerbere") / "cerbere.cle"))
+    mp.delenv("USINE_CERBERE_CLE", raising=False)
     yield
     mp.undo()

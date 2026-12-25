@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.61) : 33 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.62) : 34 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -105,6 +105,8 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
                     prouvé par Z3, nœuds byzantins isolés, certificat signé ou refus motivé ; vérification hors ligne.
 - forger_benchmark_hesperides : Pommes d'or des Hespérides (v1.61) ; cas pièges tirés d'angles morts de production,
                     chacun certifié par Z3 (cohérent, vérité conforme, verdict unique), et rapport signé d'une cible.
+- eprouver_chaos_cerbere : Cerbère (v1.62) ; jusqu'à cinq pannes provoquées dans un bac à sable (GPU, SQLite, réseau,
+                    VRAM, processus), résurrection à froid prouvée par Z3 et certificat signé (RTO, RPO).
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -126,7 +128,7 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.61"
+VERSION = "1.62"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
@@ -136,7 +138,7 @@ OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_cont
           "arbitrer_conflits_hydre", "rechercher_index_biche", "dompter_flux_chaotique",
           "purger_ecuries_augias", "ordonnancer_essaim_stymphale", "gerer_checkpoint_taureau",
           "confiner_agent_diomede", "sceller_passeport_hippolyte", "synchroniser_consensus_geryon",
-          "forger_benchmark_hesperides")
+          "forger_benchmark_hesperides", "eprouver_chaos_cerbere")
 # Outils qu'un lot ordonnancé peut lancer dans des fils : lecture et calcul seulement, rien qui publie, écrive un
 # registre, exécute une action ou purge.
 OPERATIONS_STYMPHALE = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "analyser_lacunes_prospectives",
@@ -147,7 +149,7 @@ TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": l
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.61 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.62 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -228,7 +230,10 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.61 : contexte_chirur
                     "(CONSENSUS_REJETE_Z3), `verifier` contrôle un certificat reçu, "
                     "forger_benchmark_hesperides quand une faute vue en production doit devenir un test : `forger` "
                     "tire des cas pièges certifiés par Z3 (BENCHMARK_CERTIFIE_Z3) et rend leurs énoncés, `evaluer` "
-                    "note les réponses d'un agent (BENCHMARK_EVALUE), `verifier` contrôle un rapport reçu.")
+                    "note les réponses d'un agent (BENCHMARK_EVALUE), `verifier` contrôle un rapport reçu, "
+                    "eprouver_chaos_cerbere pour vérifier que la reprise après panne tient vraiment : `complet` ou "
+                    "`cible` provoque des pannes dans un bac à sable, relance le service à froid et rend un certificat "
+                    "(RESURRECTION_CERTIFIEE_Z3 ou RESURRECTION_REFUSEE_Z3), `verifier` contrôle un certificat reçu.")
 
 
 def racine() -> Path:
@@ -1255,6 +1260,33 @@ def forger_benchmark_hesperides(mode: str = "forger", contenu_json: str | list |
     try:
         return hesperides.forger_benchmark_hesperides(mode, contenu_json)
     except (hesperides.ErreurHesperides, OSError) as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def eprouver_chaos_cerbere(mode: str = "complet", contenu_json: str | list | dict = "") -> str:
+    """Cerbère (chaos et résurrection à froid) : à appeler pour vérifier que le service se relève d'une panne, avant
+    une livraison ou après un changement des points de reprise. Rend du JSON compact.
+    - `complet` (défaut) : les cinq pannes à la fois. `contenu_json` facultatif : {"deroulement", "graine",
+      "transactions"}. `deroulement` : simultanee, ou cascade (l'une après l'autre, la résurrection étant elle-même
+      coupée une fois) ; `transactions` : écritures déjà acquises, de 1 à 64 (4 par défaut).
+    - `cible` : les pannes choisies, {"pannes": [...], ...} ou une simple liste. Une panne est un genre ou {"genre",
+      "variante"} : PANNE_GPU_VULKAN (peripherique_perdu, pilote_absent), CORRUPTION_SQLITE (octets, troncature,
+      entete, valeur, effacement), COUPURE_RESEAU (refus, delai_depasse), SATURATION_VRAM (allocation_refusee),
+      PERTE_PROCESSUS (ecriture_partielle, jalon_provisoire, jalon_pose, journal_ecrit).
+      Ces deux modes rendent `statut` RESURRECTION_CERTIFIEE_Z3 ou RESURRECTION_REFUSEE_Z3 et le `certificat` signé :
+      `rto_ms`, `rpo_transactions`, `reflexes`, `theoremes` (ETAT_IDENTIQUE, AUCUNE_CONTAMINATION, RPO_NUL,
+      DISPONIBILITE_SOUVERAINE, AUCUNE_FUITE) et `violations`.
+    - `verifier` : le certificat, ou {"certificat": {...}, "campagne_sha256": "..."}. Rend `valide`, `verdict`
+      (CERTIFICAT_VALIDE ou CERTIFICAT_REJETE), `motif`, et `statut` : un certificat valide peut attester un refus.
+    Tout se passe dans un dossier temporaire détruit à la fin ; aucun fichier réel n'est touché. La base SQLite et les
+    points de reprise y sont vraiment abîmés ; GPU, VRAM et réseau sont des doublures, rien n'est coupé sur le poste.
+    Le certificat vaut pour ce service d'essai, pas pour la production. Clé hors du dépôt : $USINE_CERBERE_CLE, sinon
+    $USINE_CERBERE_CLE_CHEMIN, sinon ~/.usine-gnj/cerbere.cle, créée au premier certificat. 0 token cloud."""
+    from src import cerbere_chaos_resurrection as cerbere
+    try:
+        return cerbere.eprouver_chaos_cerbere(mode, contenu_json)
+    except (cerbere.ErreurCerbere, OSError) as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 
