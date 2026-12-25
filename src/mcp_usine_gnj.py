@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.59) : 31 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.60) : 32 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -101,6 +101,8 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
 - sceller_passeport_hippolyte : Ceinture d'Hippolyte (v1.59) ; passeport d'une chaîne de traitement : étapes chaînées
                     SHA-256, preuve Z3 que les obligatoires y sont toutes, dans l'ordre, sans étape interdite ni
                     court-circuit, signature HMAC-SHA256 ; vérification hors ligne de tout passeport reçu.
+- synchroniser_consensus_geryon : Bœufs de Géryon (v1.60) ; votes signés de plusieurs nœuds sur un même état : quorum
+                    prouvé par Z3, nœuds byzantins isolés, certificat signé ou refus motivé ; vérification hors ligne.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -122,7 +124,7 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.59"
+VERSION = "1.60"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
@@ -131,7 +133,7 @@ OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_cont
           "executer_action_certifiee", "annuler_action_certifiee", "verifier_bouclier_nemea",
           "arbitrer_conflits_hydre", "rechercher_index_biche", "dompter_flux_chaotique",
           "purger_ecuries_augias", "ordonnancer_essaim_stymphale", "gerer_checkpoint_taureau",
-          "confiner_agent_diomede", "sceller_passeport_hippolyte")
+          "confiner_agent_diomede", "sceller_passeport_hippolyte", "synchroniser_consensus_geryon")
 # Outils qu'un lot ordonnancé peut lancer dans des fils : lecture et calcul seulement, rien qui publie, écrive un
 # registre, exécute une action ou purge.
 OPERATIONS_STYMPHALE = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "analyser_lacunes_prospectives",
@@ -142,7 +144,7 @@ TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": l
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.59 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.60 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -217,7 +219,10 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.59 : contexte_chirur
                     "au moindre doute (AGENT_GELE), "
                     "sceller_passeport_hippolyte à la fin d'une chaîne de contrôles : `sceller` signe la liste des "
                     "étapes franchies si Z3 prouve qu'aucune obligatoire ne manque (PASSEPORT_CERTIFIE_Z3), "
-                    "`verifier` dit si un passeport reçu est intact (PASSEPORT_VALIDE ou PASSEPORT_REJETE).")
+                    "`verifier` dit si un passeport reçu est intact (PASSEPORT_VALIDE ou PASSEPORT_REJETE), "
+                    "synchroniser_consensus_geryon quand plusieurs nœuds doivent s'accorder sur un état : `resoudre` "
+                    "compte leurs votes signés et rend un certificat (CONSENSUS_CERTIFIE_Z3) ou un refus motivé "
+                    "(CONSENSUS_REJETE_Z3), `verifier` contrôle un certificat reçu.")
 
 
 def racine() -> Path:
@@ -1191,6 +1196,32 @@ def sceller_passeport_hippolyte(mode: str = "sceller", contenu_json: str | dict 
     try:
         return hippolyte.sceller_passeport_hippolyte(mode, contenu_json)
     except (hippolyte.ErreurHippolyte, OSError) as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def synchroniser_consensus_geryon(mode: str = "resoudre", contenu_json: str | dict = "") -> str:
+    """Bœufs de Géryon (consensus fédéré signé) : à appeler quand plusieurs nœuds (par défaut cockpit_cerveau2,
+    quantlab_daemon, revise_sup_worker) ont voté sur un même état et qu'il faut dire lequel fait foi, ou pour vérifier
+    un certificat reçu. Rend du JSON compact.
+    - `resoudre` (défaut) : `contenu_json` = {"epoque": 7, "votes": [{"noeud", "epoque", "empreinte_etat",
+      "signature"}, ...]}, 1 024 votes au plus. Les votes arrivent déjà signés, chacun par son nœud (`python -m
+      src.geryon_consensus_federe --voter FICHIER --noeud NOM --epoque 7`) ; cet outil n'en signe aucun.
+      Rend `statut` CONSENSUS_CERTIFIE_Z3 et `certificat` (`proposition`, `signataires`, `rejetes` avec leurs codes) ;
+      l'époque est alors close, et tout vote pour elle ou une plus ancienne sera périmé. Ou CONSENSUS_REJETE_Z3, sans
+      certificat, avec `motif` (QUORUM_ABSENT, PARTAGE_EGAL, EPOQUE_PERIMEE, DOUBLE_VOTE, PREUVE_NON_ETABLIE),
+      `decompte`, `voix_requises` et `derniere_epoque`. Après un refus, renvoyer le lot entier : il n'est pas gardé.
+    - `verifier` : `contenu_json` = le certificat, ou {"certificat": {...}, "registre_attendu": [...],
+      "epoque_minimale": 7}. Rend `valide`, `verdict` (CERTIFICAT_VALIDE ou CERTIFICAT_REJETE), `motif`, `anomalies`.
+    Un vote fautif est écarté sans gêner les autres. Un nœud qui signe deux états, ou un état contraire au consensus,
+    reste en quarantaine jusqu'à ce que l'hôte la lève (`--lever NOM`), mais compte toujours dans le total. Nœuds et
+    seuil ne se choisissent pas ici : ils sont dans noeuds.json. Clé, registre et époques hors du dépôt, dans
+    $USINE_GERYON_DOSSIER (sinon ~/.usine-gnj/geryon ; clé aussi dans $USINE_GERYON_CLE). Le consensus dit quel état
+    la majorité a signé, pas qu'il est juste. 0 token cloud."""
+    from src import geryon_consensus_federe as geryon
+    try:
+        return geryon.synchroniser_consensus_geryon(mode, contenu_json)
+    except (geryon.ErreurGeryon, OSError) as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 

@@ -1233,7 +1233,7 @@ def test_outil_appels_concurrents_un_seul_index(registre, petit_corpus):
 
 def test_mcp_outil_declare(usine):
     outils = {outil.name: outil for outil in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 31 and usine.OUTILS[-7] == "rechercher_index_biche"
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 32 and usine.OUTILS[-8] == "rechercher_index_biche"
     outil = outils["rechercher_index_biche"]
     schema = getattr(outil, "input_schema", None) or getattr(outil, "inputSchema", None)
     assert set(schema["properties"]) == {"requete_vecteur_ou_texte", "top_k", "corpus_json"}
@@ -1242,8 +1242,8 @@ def test_mcp_outil_declare(usine):
     for mot in ("int8", "Z3", "BORNE_RAPPEL_CERTIFIEE_Z3", "BORNE_REFUTEE_Z3", "PREUVE_INDETERMINEE", "taux_elagage",
                 "latence_ms", "index_sha256", "inégalité triangulaire", "0 token cloud", "hachage lexical"):
         assert mot in outil.description
-    assert usine.VERSION == "1.59" and bi.VERSION == "1.53" and "v1.59" in usine.serveur.instructions
-    assert "31 outils" in usine.__doc__ and "rechercher_index_biche" in usine.__doc__
+    assert usine.VERSION == "1.60" and bi.VERSION == "1.53" and "v1.60" in usine.serveur.instructions
+    assert "32 outils" in usine.__doc__ and "rechercher_index_biche" in usine.__doc__
     assert "rechercher_index_biche" in usine.serveur.instructions
 
 

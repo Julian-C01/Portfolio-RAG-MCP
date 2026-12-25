@@ -3,6 +3,64 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.60.0] — 2026-12-25 · Les Bœufs de Géryon
+
+Étape 71, Travail X des 12 Travaux d'Hercule (étapes 62 à 73) : **71/73 étapes accomplies — Travail X :
+Les Bœufs de Géryon**.
+
+### Ajouté
+
+- **`src/geryon_consensus_federe.py`** : consensus entre plusieurs nœuds sur un même état. Déterministe, sans modèle,
+  0 token cloud ; dépendances : la bibliothèque standard, et `z3-solver` pour certifier seulement.
+  1. **Votes.** `VoteNoeud(noeud, epoque, empreinte_etat, signature)`, HMAC-SHA256 sous une clé propre au nœud, dérivée
+     de celle de la fédération. Le nom de la fédération, le nœud et l'époque sont signés.
+  2. **Preuve.** `QUORUM_STRICT`, `SANS_DOUBLE_VOTE`, `SIGNATAIRES_LEGITIMES`, `PROPOSITION_UNIQUE` ; en cas de refus,
+     `AUCUN_QUORUM`. Python tranche de son côté ; un désaccord ou un délai dépassé refuse.
+  3. **Quorum** en nombre et en poids, sur tous les inscrits, quarantaine comprise : majorité stricte, ou un seuil de
+     2/3 à 1.
+  4. **Quarantaine** durable pour un double vote ou un état contraire au consensus, que seul le nœud a pu signer. Une
+     signature fausse ou une époque périmée n'écartent que le vote : n'importe qui peut en envoyer au nom d'un autre.
+  5. **`CertificatConsensusGeryon`**, vérifiable hors ligne : empreinte, sceau, signature de chaque nœud, compte refait.
+     Les mêmes votes, dans n'importe quel ordre, font le même certificat.
+- **Outil MCP `synchroniser_consensus_geryon(mode, contenu_json)`**, le trente-deuxième : `resoudre` et `verifier`, JSON
+  compact. Il ne signe aucun vote et ne laisse choisir ni les nœuds ni le seuil. La dernière époque et la quarantaine
+  sont gardées, signées, d'un appel à l'autre.
+- **Commande** `python -m src.geryon_consensus_federe` : `--cle-noeud`, `--voter`, `--verifier`, `--lever`, `--banc`.
+- **`tests/test_geryon_consensus_federe.py`** : 183 tests. Quatre attaques contre trois à sept nœuds, chacun hostile à
+  son tour ; toutes les combinaisons de six conduites à trois et quatre nœuds confrontées à un oracle ; dix décisions
+  malhonnêtes soumises à la preuve, toutes réfutées ; chaque caractère d'un certificat remplacé. Vingt-sept garde-fous
+  retirés un à un : chacun fait échouer un test.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.60, 32 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou le
+  rang d'un outil suivent. `tests/conftest.py` : dossier de la fédération temporaire.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5 ; 300 cycles, un nœud byzantin
+à chacun (état falsifié, signature corrompue, double vote, époque rejouée, à tour de rôle), toujours seul écarté.
+
+| Nœuds | Cycle complet, médiane | P95 | Vérification hors ligne, médiane |
+|---:|---:|---:|---:|
+| 3 | 3,2 ms | 4,3 ms | 0,14 ms |
+| 5 | 4,8 à 5,0 ms | 6,6 à 8,2 ms | 0,17 ms |
+| 7 | 6,6 ms | 11,3 ms | 0,21 ms |
+
+- Budget de 15 ms tenu jusqu'à sept nœuds. La preuve croît avec leur nombre : environ 0,17 s à 64, le maximum.
+
+Suite complète : 4 643 tests, 4 631 passés et 12 ignorés (sans `optuna` ni llama-server local), répartis sur
+plusieurs processus ; quatre tests de latence, trop lents sous cette charge, ont été rejoués seuls.
+
+### Limites
+
+- HMAC est symétrique : qui détient la clé de la fédération peut signer pour tous. Contre l'hôte lui-même, il faudrait
+  des signatures asymétriques.
+- Un seul orchestrateur par fédération : avec deux, un nœud qui signe deux états peut faire certifier les deux.
+- Le consensus dit quel état la majorité a signé, pas qu'il est juste.
+- La mémoire des époques est un fichier signé : le remplacer par une ancienne version, ou l'effacer, ne se voit pas.
+- `cockpit_cerveau2`, `quantlab_daemon` et `revise_sup_worker` sont le registre par défaut ; aucun ne vote encore.
+
 ## [1.59.0] — 2026-12-25 · La Ceinture d'Hippolyte
 
 Étape 70, Travail IX des 12 Travaux d'Hercule (étapes 62 à 73) : **70/73 étapes accomplies — Travail IX :

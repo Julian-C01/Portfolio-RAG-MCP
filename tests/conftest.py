@@ -35,5 +35,8 @@ def _journal_ai_act_temporaire(tmp_path_factory):
     # v1.59 : la clé des passeports n'est jamais créée dans le dossier personnel
     mp.setenv("USINE_HIPPOLYTE_CLE_CHEMIN", str(tmp_path_factory.mktemp("cle_hippolyte") / "hippolyte.cle"))
     mp.delenv("USINE_HIPPOLYTE_CLE", raising=False)
+    # v1.60 : clé, registre et époques de la fédération hors du dossier personnel
+    mp.setenv("USINE_GERYON_DOSSIER", str(tmp_path_factory.mktemp("federation_geryon")))
+    mp.delenv("USINE_GERYON_CLE", raising=False)
     yield
     mp.undo()
