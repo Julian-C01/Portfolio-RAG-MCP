@@ -3,6 +3,66 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.61.0] — 2026-12-25 · Les Pommes d'or des Hespérides
+
+Étape 72, Travail XI des 12 Travaux d'Hercule (étapes 62 à 73) : **72/73 étapes accomplies — Travail XI :
+Les Pommes d'or des Hespérides**.
+
+### Ajouté
+
+- **`src/hesperides_forge_benchmarks.py`** : benchmarks pièges tirés des angles morts vus en production. Déterministe,
+  sans modèle, 0 token cloud ; dépendances : la bibliothèque standard, et `z3-solver` pour certifier seulement.
+  1. **Entrées.** `AngleMortDetecte` (famille, au besoin mutation et valeur observées) ou lignes de journal, classées
+     d'après leurs mots ; une ligne inclassable est ignorée et comptée. Leur texte ne sort ni dans les cas ni dans le
+     rapport.
+  2. **Synthèse.** Quatre familles, seize mutations, chacune dans les deux sens. Tirage en SHA-256 : mêmes angles, même
+     graine, même batterie d'une machine à l'autre. Doublons écartés par empreinte.
+  3. **Preuve.** `SCENARIO_COHERENT`, `VERITE_CONFORME`, `VERDICT_UNIQUE`, en deux questions à Z3. Python rejoue chaque
+     modèle ; un désaccord ou un délai dépassé rejette. Un rejet nomme les règles en cause.
+  4. **Évaluation.** La cible ne reçoit que le texte, la question et les réponses admises. Une panne, un silence ou une
+     réponse illisible sont des échecs du cas ; mordre au leurre est compté à part.
+  5. **`RapportBenchmarkHesperides`** : taux par famille, score plancher, angles morts résiduels à réinjecter, sceau
+     SHA-256 et HMAC-SHA256, vérifiable sans Z3.
+- **Outil MCP `forger_benchmark_hesperides(mode, contenu_json)`**, le trente-troisième : `forger` rend les énoncés et le
+  rapport de la batterie, `evaluer` note des réponses, `verifier` contrôle un rapport. Rien n'est gardé entre deux
+  appels : la batterie est reforgée à l'identique.
+- **Commande** `python -m src.hesperides_forge_benchmarks` : `--forger`, `--evaluer`, `--verifier`, `--banc`.
+- **`tests/test_hesperides_forge_benchmarks.py`** : 213 tests. Un lecteur qui ne voit que le texte retrouve la
+  vérité de plus de cinq cents cas ; aucune recette (premier nombre, maximum, toujours la même réponse) n'atteint 75 %
+  dans une famille ; chaque piège privé de la phrase qui tranche est rejeté pour ambiguïté. Quarante garde-fous retirés
+  un à un : chacun fait échouer un test.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.61, 33 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou le
+  rang d'un outil suivent. `tests/conftest.py` : clé des rapports temporaire.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5 ; 200 suites par ligne, graine
+différente à chacune, cible témoin instantanée.
+
+| Cas par suite | Suite complète, médiane | P95 | Synthèse | Preuve Z3 | Exécution et sceau |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 7,5 ms | 8,9 ms | 1,0 ms | 6,2 ms | 0,3 ms |
+| 16 | 14,9 ms | 18,5 ms | 1,9 ms | 12,5 ms | 0,5 ms |
+| 32 | 29,5 ms | 35,4 ms | 3,6 ms | 25,1 ms | 0,8 ms |
+
+- Budget de 20 ms tenu jusqu'à seize cas (une mutation de chaque) ; au-delà, compter moins d'une milliseconde par cas.
+
+Suite complète : 4 856 tests, 4 844 passés et 12 ignorés (sans `optuna` ni llama-server local), répartis
+sur plusieurs processus ; onze tests de latence, trop lents sous cette charge, ont été rejoués seuls.
+
+### Limites
+
+- Z3 prouve les règles formelles, pas la phrase. Texte et règles sortent du même tirage et les tests éprouvent leur
+  accord ; pour un cas écrit à la main (`integrer`), rien ne le garantit.
+- Seize gabarits : un agent peut les apprendre. Un score parfait ne vaut que pour ces pièges-là.
+- Qui connaît les angles, la graine et le code peut recalculer les réponses : changer de graine à chaque campagne.
+- HMAC est symétrique : qui détient la clé peut fabriquer un rapport.
+- Une cible qui ne rend jamais la main bloque l'évaluation.
+- Aucun module n'alimente encore la forge de lui-même : les angles morts lui sont remis à la main.
+
 ## [1.60.0] — 2026-12-25 · Les Bœufs de Géryon
 
 Étape 71, Travail X des 12 Travaux d'Hercule (étapes 62 à 73) : **71/73 étapes accomplies — Travail X :

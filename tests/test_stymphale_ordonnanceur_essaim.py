@@ -977,12 +977,12 @@ def _appeler(usine, **arguments) -> dict:
 
 def test_mcp_outil_declare(usine):
     outils = {t.name: t for t in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 32
-    assert usine.OUTILS[-5] == "ordonnancer_essaim_stymphale"
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 33
+    assert usine.OUTILS[-6] == "ordonnancer_essaim_stymphale"
     schema = outils["ordonnancer_essaim_stymphale"].input_schema
     assert set(schema["properties"]) == {"mode", "demandes_json", "options_json"} and not schema.get("required")
-    assert st.VERSION == "1.56" and usine.VERSION == "1.60" and "v1.60" in usine.serveur.instructions
-    assert "32 outils" in usine.__doc__ and "ordonnancer_essaim_stymphale" in usine.__doc__
+    assert st.VERSION == "1.56" and usine.VERSION == "1.61" and "v1.61" in usine.serveur.instructions
+    assert "33 outils" in usine.__doc__ and "ordonnancer_essaim_stymphale" in usine.__doc__
     assert "ordonnancer_essaim_stymphale" in usine.serveur.instructions
 
 
