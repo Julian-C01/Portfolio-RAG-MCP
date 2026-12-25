@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.58) : 30 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.59) : 31 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -98,6 +98,9 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
                     périmètre de l'hôte (Z3 : rien d'irréversible ni d'exfiltration atteignable, cages disjointes),
                     contrôle de chaque appel avant exécution, inspection de ce que ses outils lui rendent, gel
                     immédiat et journal chaîné SHA-256.
+- sceller_passeport_hippolyte : Ceinture d'Hippolyte (v1.59) ; passeport d'une chaîne de traitement : étapes chaînées
+                    SHA-256, preuve Z3 que les obligatoires y sont toutes, dans l'ordre, sans étape interdite ni
+                    court-circuit, signature HMAC-SHA256 ; vérification hors ligne de tout passeport reçu.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -119,7 +122,7 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.58"
+VERSION = "1.59"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
@@ -128,7 +131,7 @@ OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_cont
           "executer_action_certifiee", "annuler_action_certifiee", "verifier_bouclier_nemea",
           "arbitrer_conflits_hydre", "rechercher_index_biche", "dompter_flux_chaotique",
           "purger_ecuries_augias", "ordonnancer_essaim_stymphale", "gerer_checkpoint_taureau",
-          "confiner_agent_diomede")
+          "confiner_agent_diomede", "sceller_passeport_hippolyte")
 # Outils qu'un lot ordonnancé peut lancer dans des fils : lecture et calcul seulement, rien qui publie, écrive un
 # registre, exécute une action ou purge.
 OPERATIONS_STYMPHALE = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "analyser_lacunes_prospectives",
@@ -139,7 +142,7 @@ TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": l
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.58 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.59 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -211,7 +214,10 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.58 : contexte_chirur
                     "confiner_agent_diomede avant de confier un outil à un agent, un plugin ou un serveur tiers : "
                     "`enregistrement` prouve que ses droits tiennent dans le périmètre (CAGE_CERTIFIEE_Z3), "
                     "`controle` avant chacun de ses appels, `resultat` avant de lui rendre une réponse, `revocation` "
-                    "au moindre doute (AGENT_GELE).")
+                    "au moindre doute (AGENT_GELE), "
+                    "sceller_passeport_hippolyte à la fin d'une chaîne de contrôles : `sceller` signe la liste des "
+                    "étapes franchies si Z3 prouve qu'aucune obligatoire ne manque (PASSEPORT_CERTIFIE_Z3), "
+                    "`verifier` dit si un passeport reçu est intact (PASSEPORT_VALIDE ou PASSEPORT_REJETE).")
 
 
 def racine() -> Path:
@@ -1160,6 +1166,31 @@ def confiner_agent_diomede(mode: str = "audit", agent: str = "", contenu_json: s
     try:
         return diomede.confiner_agent_diomede(mode, agent, contenu_json, options_json)
     except (diomede.ErreurDiomede, OSError) as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def sceller_passeport_hippolyte(mode: str = "sceller", contenu_json: str | dict = "") -> str:
+    """Ceinture d'Hippolyte (passeport d'une chaîne de traitement) : à appeler quand une réponse ou un document a passé
+    ses contrôles et doit pouvoir le montrer ailleurs, ou pour vérifier un passeport reçu. Rend du JSON compact.
+    - `sceller` (défaut) : `contenu_json` = {"identifiant": "rapport-42", "etapes": [{"etape": "garde_rgpd",
+      "donnees": ...}, ...]}, étapes dans l'ordre où elles ont été franchies. Chacune porte `donnees` (texte ou JSON,
+      jamais gardé : seule son empreinte l'est) ou `empreinte` (SHA-256 déjà calculé), et au besoin `horodatage`
+      (nanosecondes, pour toutes ou aucune ; sinon c'est l'instant de l'appel qui est inscrit). Facultatifs :
+      `etapes_obligatoires` (ordonnées ; par défaut garde_rgpd, filtration_nemea, preuve_z3, audit_ai_act) et
+      `etapes_interdites` (contournement, court_circuit).
+      Rend `statut` PASSEPORT_CERTIFIE_Z3 et `passeport`, à transmettre tel quel ; ou SCELLEMENT_REFUSE_Z3, sans
+      passeport, avec `anomalies` : ETAPE_MANQUANTE, HORODATAGE_NON_CROISSANT, ETAPE_INTERDITE, COURT_CIRCUIT.
+    - `verifier` : `contenu_json` = le passeport, ou {"passeport": {...}, "etapes_attendues": [...]} pour imposer sa
+      propre politique. Rend `valide`, `verdict` (PASSEPORT_VALIDE ou PASSEPORT_REJETE), `motif`, `controles` et
+      `anomalies` avec le rang du maillon touché.
+    N'inscrire que des étapes réellement franchies : le passeport prouve que la déclaration n'a pas changé, pas qu'elle
+    est vraie. Clé HMAC hors du dépôt ($USINE_HIPPOLYTE_CLE ou $USINE_HIPPOLYTE_CLE_CHEMIN, sinon
+    ~/.usine-gnj/hippolyte.cle, créée au premier scellement) ; elle n'est jamais reçue ni rendue ici. 0 token cloud."""
+    from src import hippolyte_passeport_crypto as hippolyte
+    try:
+        return hippolyte.sceller_passeport_hippolyte(mode, contenu_json)
+    except (hippolyte.ErreurHippolyte, OSError) as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 

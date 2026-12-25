@@ -32,5 +32,8 @@ def _journal_ai_act_temporaire(tmp_path_factory):
     # v1.58 : cages, gels et journaux des agents tiers hors du dépôt, et pas de périmètre du poste
     mp.setenv("USINE_DIOMEDE_CHEMIN", str(tmp_path_factory.mktemp("cages_diomede")))
     mp.delenv("USINE_DIOMEDE_PERIMETRE", raising=False)
+    # v1.59 : la clé des passeports n'est jamais créée dans le dossier personnel
+    mp.setenv("USINE_HIPPOLYTE_CLE_CHEMIN", str(tmp_path_factory.mktemp("cle_hippolyte") / "hippolyte.cle"))
+    mp.delenv("USINE_HIPPOLYTE_CLE", raising=False)
     yield
     mp.undo()

@@ -3,6 +3,59 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.59.0] — 2026-12-25 · La Ceinture d'Hippolyte
+
+Étape 70, Travail IX des 12 Travaux d'Hercule (étapes 62 à 73) : **70/73 étapes accomplies — Travail IX :
+La Ceinture d'Hippolyte**.
+
+### Ajouté
+
+- **`src/hippolyte_passeport_crypto.py`** : passeport d'une chaîne de traitement, dictionnaire JSON qui se suffit à
+  lui-même. Déterministe, sans modèle, 0 token cloud ; dépendances : la bibliothèque standard, et `z3-solver` pour
+  sceller seulement.
+  1. **Chaînage.** `hash_maillon = sha256(hash_precedent, etape, empreinte_donnees, horodatage_monotone)`, champs séparés
+     par un saut de ligne : accolés, deux maillons différents pouvaient donner le même hachage.
+  2. **Preuve.** `COMPLETUDE`, `ORDRE_TEMPOREL_STRICT`, `SANS_ETAPE_INTERDITE`, `SANS_COURT_CIRCUIT`. Python tranche de
+     son côté ; un désaccord ou un délai dépassé refuse. Rien n'est signé sans les quatre.
+  3. **Vérification hors ligne**, sans réseau ni Z3 : chaîne recalculée, `hmac.compare_digest`, politique relue.
+     `etapes_attendues` impose la politique du vérificateur, `rejouer_z3` refait la preuve.
+- **Outil MCP `sceller_passeport_hippolyte(mode, contenu_json)`**, le trente et unième du serveur : `sceller` et
+  `verifier`, JSON compact. La clé n'y entre ni n'en sort : `USINE_HIPPOLYTE_CLE`, ou un fichier hors du dépôt.
+- **`tests/test_hippolyte_passeport_crypto.py`** : 173 tests. Chaque caractère d'un passeport remplacé puis supprimé ;
+  les 1 365 suites d'au plus cinq étapes confrontées à un oracle ; faussaire sans la clé ; vérification par le seul
+  fichier du module, réseau et Z3 coupés. Trente-huit garde-fous retirés un à un : chacun fait échouer un test.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.59, 31 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou le
+  rang d'un outil suivent. `tests/conftest.py` : clé dans un dossier temporaire.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5 ; quatre étapes de 1 Ko, trois
+passes du banc.
+
+| Opération | Médiane | P95 |
+|---|---:|---:|
+| Quatre étapes enregistrées, preuve Z3 et signature | 2,0 ms | 2,1 à 3,2 ms |
+| Vérification hors ligne depuis le JSON (1,9 Ko) | 0,11 ms | 0,12 à 0,17 ms |
+
+- Budget de 15 ms tenu pour un passeport ordinaire. La preuve croît avec la longueur : 11 ms pour 16 étapes toutes
+  obligatoires, environ 0,4 s pour 256, le maximum.
+- **Défauts trouvés par les tests et corrigés** : la vérification échouait sous un compte sans dossier personnel, et la
+  commande écrivait son JSON dans l'encodage de la console.
+
+Suite complète : 4 460 tests, 4 448 passés et 12 ignorés (sans `optuna` ni llama-server local), répartis sur
+plusieurs processus ; sept tests de latence, trop lents sous cette charge, ont été rejoués seuls.
+
+### Limites
+
+- Le passeport prouve que la déclaration n'a pas changé, pas que les étapes ont eu lieu. Aucun module du dépôt n'en émet
+  encore.
+- HMAC est symétrique : qui peut vérifier peut aussi sceller. Pour convaincre un tiers contre l'émetteur, il faudrait une
+  signature asymétrique.
+- L'horodatage est un temps écoulé dans un processus ; `scelle_le` est l'heure du poste, non prouvée.
+
 ## [1.58.0] — 2026-12-24 · Les Juments de Diomède
 
 Étape 69, Travail VIII des 12 Travaux d'Hercule (étapes 62 à 73) : **69/73 étapes accomplies — Travail VIII :
