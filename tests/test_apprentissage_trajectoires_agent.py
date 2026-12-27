@@ -820,10 +820,10 @@ def test_exemple_empoisonne_isole_ou_en_nombre(monter, appels):
 def test_outil_mcp_de_la_trajectoire_au_skill(monkeypatch, tmp_path):
     usine = pytest.importorskip("src.mcp_usine_gnj")
     outils = {outil.name: outil for outil in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 43
-    assert usine.OUTILS[-2] == "apprendre_trajectoires" not in usine.OPERATIONS_STYMPHALE
-    assert at.VERSION == "1.70" and usine.VERSION == "1.71" and "v1.71" in usine.serveur.instructions
-    assert "43 outils" in usine.__doc__ and "apprendre_trajectoires" in usine.__doc__
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 44
+    assert usine.OUTILS[-3] == "apprendre_trajectoires" not in usine.OPERATIONS_STYMPHALE
+    assert at.VERSION == "1.70" and usine.VERSION == "1.72" and "v1.72" in usine.serveur.instructions
+    assert "44 outils" in usine.__doc__ and "apprendre_trajectoires" in usine.__doc__
     assert "apprendre_trajectoires" in usine.serveur.instructions
     assert all(f"`{mode}`" in outils["apprendre_trajectoires"].description for mode in at.MODES)
     monkeypatch.setenv("USINE_RACINE", str(tmp_path))

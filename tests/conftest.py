@@ -80,5 +80,10 @@ def _journal_ai_act_temporaire(tmp_path_factory):
     mp.delenv("USINE_TRAJECTOIRES_CLE", raising=False)
     # v1.71 : ni les rapports HTML du traceur
     mp.setenv("USINE_TRACES_DOSSIER", str(tmp_path_factory.mktemp("traces")))
+    # v1.72 : ni la clé ni les rapports du banc d'épreuve d'agents
+    arene = tmp_path_factory.mktemp("arene_agents")
+    mp.setenv("USINE_ARENE_AGENTS_CLE_CHEMIN", str(arene / "arene_agents.cle"))
+    mp.setenv("USINE_ARENE_AGENTS_DOSSIER", str(arene / "rapports"))
+    mp.delenv("USINE_ARENE_AGENTS_CLE", raising=False)
     yield
     mp.undo()

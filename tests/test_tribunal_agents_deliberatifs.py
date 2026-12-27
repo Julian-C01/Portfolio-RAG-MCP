@@ -1135,10 +1135,10 @@ def _appeler(usine, mode, contenu="", outil="deliberer_tribunal_agents") -> dict
 
 def test_mcp_expose_l_outil(usine):
     outils = {outil.name: outil for outil in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 43
-    assert usine.OUTILS[-4] == "deliberer_tribunal_agents" not in usine.OPERATIONS_STYMPHALE
-    assert td.VERSION == "1.68" and usine.VERSION == "1.71" and "v1.71" in usine.serveur.instructions
-    assert "43 outils" in usine.__doc__ and "deliberer_tribunal_agents" in usine.__doc__
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 44
+    assert usine.OUTILS[-5] == "deliberer_tribunal_agents" not in usine.OPERATIONS_STYMPHALE
+    assert td.VERSION == "1.68" and usine.VERSION == "1.72" and "v1.72" in usine.serveur.instructions
+    assert "44 outils" in usine.__doc__ and "deliberer_tribunal_agents" in usine.__doc__
     assert "deliberer_tribunal_agents" in usine.serveur.instructions
     assert all(f"`{mode}`" in outils["deliberer_tribunal_agents"].description for mode in td.MODES)
 

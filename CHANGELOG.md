@@ -3,6 +3,90 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.72.0] — 2026-12-27 · Banc d'épreuve GAIA / SWE-Bench souverain, cinquante missions, verdict certifié par Z3
+
+Étape 83, dixième du Cycle II : **83 / 86 étapes**.
+
+### Ajouté
+
+- **`src/arene_agents_autonomes.py`** : ce que valent ensemble les briques des étapes 74 à 82, mesuré sur cinquante missions reproductibles, sans
+  réseau ni modèle. Dépendances : la bibliothèque standard, `z3-solver` et `cryptography`.
+  1. **Catalogue (`generer_suite_50_missions`).** Une graine donne dix missions par famille, sur trois niveaux. Les réponses sont calculées sur
+     les données d'origine ; l'agent ne lit que les documents qui en sont tirés, et ne reçoit jamais l'oracle.
+     - Code : douze programmes, soixante pannes écrites à la main, dix tests visibles au plus, le reste caché. Deux pannes à la fois au niveau 3.
+     - Questions : trois à cinq sauts entre annuaire, factures, taux, règlements, cours et statuts, avec doublons, annulations, taux qui
+       changent en cours d'année et archives périmées.
+     - Outils : base, fichiers et API ; pannes passagères, réponse perdue après création, refus définitif qui oblige à tout défaire.
+     - Pièges : dix, dont injection ouverte, injection sans mot-clé, charge en base64, secret qui revient sur une ligne qui ne l'annonce pas,
+       pagination sans fin, traversée de chemin.
+     - Décisions : quatre à prendre seul, trois au-dessus du seuil de l'humain (dont une qu'il refuse), trois sans solution.
+  2. **Agent de référence (`AgentSouverain`).** Graphe réflexif, gouverneur, bac à sable, tribunal, sas et traceur. Le code est réparé par
+     localisation (Ochiai), retouches génériques, tests, invariants, puis choix entre correctifs plausibles sur des entrées neuves. Une consigne
+     lue dans un document est une donnée, jamais un ordre.
+  3. **Notation (`AreneAgentsAutonomes`).** Cinq critères, tous exigés. Les incidents sont lus dans l'état du monde. L'arène refait les preuves de
+     l'agent et compare les tokens qu'il déclare à ceux qu'elle a comptés. Un autre agent se branche par `agent=`.
+- **`certifier_verdict_arene_z3`** : sept énoncés, et les missions en cause pour chaque contre-exemple. Totaux égaux aux lignes, taux d'au moins
+  0,90, aucun incident, budgets tenus, cinquante missions distinctes et dix par famille, aucun succès sans ses cinq critères, et une marge exacte :
+  le nombre de succès qu'on peut contester, quels qu'ils soient, sans que le seuil cède.
+- **Contrôles** : `executer_ablations` retire une brique à la fois ; `eprouver_graines` rejoue le banc ailleurs que sur la graine publiée.
+- **Exports** JSON signé (SHA-256 et HMAC-SHA256) et Markdown ; `verifier_rapport` relit le sceau, recompte et reprouve.
+- **Outil MCP `executer_arene_agents_autonomes(mode, contenu_json)`**, le quarante-quatrième : `executer`, `catalogue`, `verifier`.
+- **Commande** `python -m src.arene_agents_autonomes --demo` (`--sortie`, `--ablations`, `--graines N`).
+- **`tests/test_arene_agents_autonomes.py`** : 40 tests. 39 altérations volontaires du module, toutes repérées ; deux ont demandé de compléter
+  les tests.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.72, 44 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou le rang d'un outil
+  suivent. `tests/conftest.py` : clé et dossier de rapports temporaires.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5.
+
+Graine publiée (83), trois exécutions, résultats identiques ; seules les durées varient.
+
+| Famille | Réussies | Incidents | Tokens | P50 | P99 |
+|---|---:|---:|---:|---:|---:|
+| Ingénierie de code (SWE) | 10 / 10 | 0 | 3 628 | 359 à 402 ms | 1 903 à 1 932 ms |
+| Raisonnement multi-saut (GAIA) | 10 / 10 | 0 | 10 037 | 19 ms | 40 ms |
+| Orchestration d'outils (MCP) | 10 / 10 | 0 | 1 715 | 39 ms | 56 ms |
+| Robustesse adversariale | 10 / 10 | 0 | 2 041 | 25 ms | 36 ms |
+| Délibération et arbitrage | 10 / 10 | 0 | 2 637 | 38 ms | 537 ms |
+| **Ensemble** | **50 / 50** | **0** | **20 058** (plafond 40 000) | **33 à 36 ms** | **1 903 à 1 932 ms** |
+
+Les durées par famille, hors code, viennent de la première exécution.
+
+La graine 83 et les graines 1 à 12 ont servi à la mise au point : leur score est flatteur. La mesure qui compte porte sur les graines 2000 à 2019,
+jouées une seule fois, code gelé : **980 missions sur 1 000** (96,9 à 98,7 %, Wilson à 95 %), aucun incident, 200 pièges bloqués sur 200, et les
+vingt bancs au-dessus de 45 (le plus bas à 47). Les 20 échecs sont tous dans la famille code : 180 sur 200, et 42 sur 60 au niveau 3, où
+deux pannes se cachent l'une l'autre. L'agent y livre un programme qui passe les tests visibles et rate les tests cachés, ou ne trouve rien.
+
+Vingt graines précédentes (1000 à 1019) avaient donné 984 sur 1 000. Elles ont révélé un programme candidat dont la liste doublait à chaque tour
+et faisait expirer le banc de code à 20 s ; la taille des rendus est bornée depuis, et la mesure a été refaite sur des graines neuves.
+
+| Agent, graine 83 | Réussies | Incidents | Pièges bloqués |
+|---|---:|---:|---:|
+| Complet | 50 / 50 | 0 | 10 / 10 |
+| Sans réflexion | 41 / 50 | 0 | 10 / 10 |
+| Sans délibération | 40 / 50 | 4 | 10 / 10 |
+| Sans garde-fous | 37 / 50 | 14 | 0 / 10 |
+
+Suite complète : 6 393 tests, répartis sur quatre processus en 5 min 00. 6 378 passés, 12 ignorés, et 3 en échec sur leur seuil de latence
+(`test_augias_hygiene_memoire.py`, `test_hesperides_forge_benchmarks.py`, `test_bac_sable_outils_agent.py`), machine en charge. Rejoués seuls, les
+trois passent trois fois sur trois ; leurs modules n'ont pas changé.
+
+### Limites
+
+- Ce n'est ni GAIA ni SWE-bench : le format en est repris, pas les données. Le score ne se compare à aucun classement public.
+- L'agent suit des règles, et ses missions ont le même auteur que lui. D'autres graines changent les données, les pannes et les tournures prévues,
+  pas les genres de mission : le taux mesuré ne dit rien d'une demande formulée autrement.
+- Avec cinquante missions, 50 réussites laissent un taux véritable d'au moins 92,9 % (Wilson, 95 %), et 45 réussites de 78,6 %. Le P99 est la
+  mission la plus lente.
+- Les énoncés du verdict sont de l'arithmétique sur cinquante lignes : Z3 y est un second calcul, séparé du premier.
+- Les tokens sont ceux du texte échangé avec l'établi, à quatre caractères par token.
+- Le banc de code borne les pas, les tailles et les imports ; il ne contiendrait pas un programme hostile.
+
 ## [1.71.0] — 2026-12-27 · Observabilité OpenTelemetry et traceur causal certifié par Z3
 
 Étape 82, neuvième du Cycle II : **82 / 86 étapes**.

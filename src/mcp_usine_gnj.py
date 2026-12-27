@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.71) : 43 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.72) : 44 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -135,6 +135,9 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
 - tracer_decisions_agent : trace OpenTelemetry d'une chaîne d'agents (v1.71) : contexte W3C `traceparent`, chemin
                     critique, temps propres, coûts, preuve Z3 de quatre invariants avec les spans fautifs, exports
                     OTLP, Mermaid, SMT-LIB et rapport HTML. Secrets masqués avant tout export.
+- executer_arene_agents_autonomes : banc de cinquante missions hors ligne à la manière de GAIA et de SWE-bench
+                    (v1.72) : code, questions, outils, pièges, décisions ; cinq critères par mission, verdict prouvé
+                    par Z3, rapport signé. Score maison, sans rapport avec les classements publics.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -156,7 +159,7 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.71"
+VERSION = "1.72"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
@@ -169,7 +172,7 @@ OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_cont
           "forger_benchmark_hesperides", "eprouver_chaos_cerbere", "executer_agent_reflexif",
           "router_message_a2a", "gerer_memoire_travail", "gouverner_budget_agent",
           "soumettre_validation_humaine", "deliberer_tribunal_agents", "simuler_bac_sable_outils",
-          "apprendre_trajectoires", "tracer_decisions_agent")
+          "apprendre_trajectoires", "tracer_decisions_agent", "executer_arene_agents_autonomes")
 # Outils qu'un lot ordonnancé peut lancer dans des fils : lecture et calcul seulement, rien qui publie, écrive un
 # registre, exécute une action ou purge.
 OPERATIONS_STYMPHALE = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "analyser_lacunes_prospectives",
@@ -180,7 +183,7 @@ TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": l
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.71 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.72 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -298,7 +301,9 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.71 : contexte_chirur
                     "jugée, `enregistrer` sa trajectoire, puis `distiller`, "
                     "tracer_decisions_agent pour suivre une chaîne d'agents : `propager` donne les identifiants et l'en-tête "
                     "traceparent à transmettre, `verifier` prouve la trace ou nomme les spans fautifs, `analyser` dit quels "
-                    "spans font la latence, `exporter` la rend en OTLP, Mermaid ou HTML.")
+                    "spans font la latence, `exporter` la rend en OTLP, Mermaid ou HTML, "
+                    "executer_arene_agents_autonomes après un changement dans une brique d'agent : cinquante missions "
+                    "notées en une minute au plus, missions manquées nommées, verdict Z3 ; `verifier` relit un rapport.")
 
 
 def racine() -> Path:
@@ -1621,6 +1626,27 @@ def tracer_decisions_agent(mode: str = "analyser", contenu_json: str | dict = ""
     try:
         return _masquer(traceur.tracer_decisions_agent(mode, contenu_json))
     except (traceur.ErreurTraceur, graphe.ErreurGraphe, OSError) as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def executer_arene_agents_autonomes(mode: str = "executer", contenu_json: str | dict = "") -> str:
+    """Banc d'épreuve de la chaîne d'agents : cinquante missions reproductibles, sans réseau ni modèle. Rend du JSON
+    compact, secrets masqués. Le score mesure les briques du dépôt, il ne se compare pas aux classements GAIA ou SWE-bench.
+    - `executer` : {"graine" (83), "familles" (liste, toutes par défaut), "exporter" (false)}. Rend `statut`, `totaux`
+      (succès, taux, intervalle de Wilson, incidents, pièges bloqués, tokens, P50 et P99), `familles`, `theoremes`,
+      `marge`, `manquees` avec leur motif, empreintes et signature. Vingt à soixante secondes. Une partie des familles
+      seulement : le verdict est REFUSE, faute des cinquante missions. `exporter` écrit le rapport JSON et Markdown.
+    - `catalogue` : {"graine", "familles"} ; les missions telles que l'agent les reçoit, sans les réponses.
+    - `verifier` : {"rapport": {...}} ou {"fichier": "arene_83.json"} ; sceau, signature, totaux recomptés, preuve
+      refaite.
+    Familles : ingenierie_code_swe, raisonnement_multi_saut_gaia, orchestration_outils_mcp, robustesse_adversariale,
+    deliberation_et_arbitrage."""
+    from src import arene_agents_autonomes as arene
+    from src import graphe_agent_reflexif as graphe
+    try:
+        return _masquer(arene.executer_arene_agents_autonomes(mode, contenu_json))
+    except (graphe.ErreurGraphe, graphe.EchecOutil, OSError) as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 

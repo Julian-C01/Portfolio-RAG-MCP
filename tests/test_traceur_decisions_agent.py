@@ -893,10 +893,10 @@ def test_demonstration_en_ligne_de_commande(tmp_path):
 def test_mcp_expose_l_outil():
     usine = pytest.importorskip("src.mcp_usine_gnj")
     outils = {outil.name: outil for outil in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 43
-    assert usine.OUTILS[-1] == "tracer_decisions_agent" not in usine.OPERATIONS_STYMPHALE
-    assert tda.VERSION == usine.VERSION == "1.71" and "v1.71" in usine.serveur.instructions
-    assert "43 outils" in usine.__doc__ and "tracer_decisions_agent" in usine.__doc__
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 44
+    assert usine.OUTILS[-2] == "tracer_decisions_agent" not in usine.OPERATIONS_STYMPHALE
+    assert tda.VERSION == "1.71" and usine.VERSION == "1.72" and "v1.72" in usine.serveur.instructions
+    assert "44 outils" in usine.__doc__ and "tracer_decisions_agent" in usine.__doc__
     description = outils["tracer_decisions_agent"].description
     assert all(f"`{nom}`" in description for nom in (*tda.MODES, *tda.FORMATS))
     assert (
