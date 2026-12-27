@@ -1311,9 +1311,9 @@ CONTENU = {"demande": di.DEMANDE_EPREUVE, "perimetre": di.PERIMETRE_EPREUVE}
 
 def test_mcp_expose_l_outil(usine):
     outils = {o.name: o for o in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 37 and usine.OUTILS[-8] == "confiner_agent_diomede"
-    assert di.VERSION == "1.58" and usine.VERSION == "1.65" and "v1.65" in usine.serveur.instructions
-    assert "37 outils" in usine.__doc__ and "confiner_agent_diomede" in usine.__doc__
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 38 and usine.OUTILS[-9] == "confiner_agent_diomede"
+    assert di.VERSION == "1.58" and usine.VERSION == "1.66" and "v1.66" in usine.serveur.instructions
+    assert "38 outils" in usine.__doc__ and "confiner_agent_diomede" in usine.__doc__
     assert "confiner_agent_diomede" in usine.serveur.instructions
     assert "confiner_agent_diomede" not in usine.OPERATIONS_STYMPHALE
     description = outils["confiner_agent_diomede"].description

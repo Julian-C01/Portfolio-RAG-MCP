@@ -3,6 +3,82 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.66.0] — 2026-12-27 · Gouverneur budgétaire d'agents, bascule sur le GPU local
+
+Étape 77, quatrième du Cycle II : **77 / 86 étapes**.
+
+### Ajouté
+
+- **`src/gouverneur_budget_agent.py`** : aucun appel de modèle ne part sans une réservation à son coût maximal, et Z3 prouve que
+  ce maximum tient sous le plafond. Dépendances : la bibliothèque standard et `z3-solver`.
+  1. **Compte (`BudgetSession`).** Euros, tokens (entrée, cache, sortie) et temps de calcul du GPU local, par session et par
+     agent. Les montants sont des entiers, en picoeuros. `reserver_budget` bloque le pire cas, `valider_depense` le remplace
+     par la dépense réelle, `annuler_reservation` le rend si l'appel n'est pas parti, le tout sous un verrou. Un appel dont
+     l'usage est inconnu est compté au prix fort.
+  2. **Routage.** Seuils réglables, comptés sur l'engagé (dépensé + réservé) : alerte à 75 % du plafond en euros, mode
+     économique à 85 %. À partir de là, ou si l'appel cloud ne tient plus sous le plafond, la route passe à
+     Qwen2.5-Coder-7B-Instruct sur 127.0.0.1:8080, à 0,00 €. Serveur local éteint : l'appel est refusé, jamais renvoyé au cloud.
+  3. **`VerifierPlafondBudgetZ3`.** Avant chaque accord, Z3 cherche une consommation permise qui ferait dépasser un plafond
+     (euros, tokens, GPU) ou qui paierait le cloud en mode économique. UNSAT, on accorde ; SAT, on refuse avec le
+     contre-exemple. Python refait le contrôle ; un désaccord ou un doute refusent. Le protocole est prouvé par récurrence
+     pour tout montant et tout plafond : retirer une seule de ses quatre règles donne un contre-exemple.
+  4. **Journal.** Une ligne par décision, chaînée SHA-256 et signée HMAC-SHA256, sans texte d'invite ni de réponse.
+     `verifier_journal` la rejoue sans Z3 et recalcule chaque coût ; avec le `bilan` signé, une fin coupée se voit.
+     `BudgetSession.reprendre` rouvre une session depuis son journal vérifié.
+- **Grille tarifaire** : six modèles Claude, page Pricing d'Anthropic relevée le 2026-12-27, cache et palier long de Haiku 5.5
+  compris, convertis au taux de référence de la BCE du 2026-12-24 (1 € = 1,0695 $). Taux et tarifs se règlent.
+- **Pont avec l'étape 74** : `GrapheAgentReflexif(..., budget=...)` réserve chaque action et chaque appel du modèle local avant de
+  les jouer. Une action refusée est un échec `BUDGET_REFUSE` : la réflexion cherche un repli moins cher. La trace porte la tête
+  du journal de budget. `session.agent(nom).outil(...)` bâtit un outil qui bascule seul sur le GPU local.
+- **Outil MCP `gouverner_budget_agent(mode, contenu_json)`**, le trente-huitième : `ouvrir`, `reserver`, `regulariser`, `annuler`,
+  `executer`, `etat`, `prouver`, `verifier`, `fermer`. `executer_agent_reflexif` accepte `budget`.
+- **Commande** `python -m src.gouverneur_budget_agent` : `--demo`, `--verifier`, `--banc`.
+- **`tests/test_gouverneur_budget_agent.py`** : 149 tests. Seize fils se disputent cent places : cent accords, pas un de plus.
+  Z3 est comparé à un calcul exhaustif sur 2 000 demandes tirées au hasard. Chaque champ de chaque ligne du journal est altéré un
+  à un, et vu. Quarante-quatre garde-fous retirés un à un : quarante-trois font échouer un test, le dernier est redondant.
+
+### Modifié
+
+- `src/graphe_agent_reflexif.py` : paramètre et option `budget`, cause d'échec `BUDGET_REFUSE`. Sans budget, rien ne change.
+- `src/mcp_usine_gnj.py` : version 1.66, 38 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou le rang
+  d'un outil suivent. `tests/conftest.py` : clé du budget temporaire.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5 ; 200 essais par ligne, trois
+passes, serveur local simulé : c'est la décision qui est mesurée, pas l'appel du modèle.
+
+| Opération | Médiane | P95 |
+|---|---:|---:|
+| Réserver, preuve Z3 et ligne de journal comprises | 1,10 à 1,13 ms | 1,3 à 1,9 ms |
+| dont preuve Z3 seule | 0,95 à 0,97 ms | 1,1 à 1,6 ms |
+| Réserver avec bascule sur le modèle local | 1,01 à 1,03 ms | 1,2 à 1,8 ms |
+| Régulariser | 0,08 ms | 0,09 à 0,13 ms |
+| Rejouer un journal de 411 lignes, sans Z3 (un essai par passe) | 23 à 33 ms | |
+
+- Démonstration simulée, trente appels identiques à Opus 5.6 (3 000 tokens d'entrée, 900 de sortie), plafond de 0,50 € : seize
+  sur le cloud, puis quatorze en local ; 0,4488 € dépensés contre 0,8415 € sans gouverneur.
+- Bascule essayée sur le vrai llama-server (Qwen2.5-Coder-7B, RX 6700 XT, un essai, partie cloud simulée) : trois réponses locales,
+  520 à 669 ms de calcul lus dans `timings`, 0,00 €.
+- Les tests ont trouvé un défaut avant livraison : un `usage` au format inconnu laissait la réservation ouverte. Corrigé.
+
+Suite complète : 5 751 tests, 5 739 passés et 12 ignorés (sans `optuna` ni llama-server local), répartis sur quatre processus.
+Dix tests de durée d'autres modules, rouges sous cette charge, sont verts rejoués seuls.
+
+### Limites
+
+- « 0 % de dépassement » vaut tant qu'un appel respecte ses bornes. L'API tient `max_tokens` ; l'entrée est bornée à un token
+  par octet, hypothèse prudente, hors définitions d'outils : fournir alors `entree_max`. Un appel qui dépasse est compté en entier
+  et listé dans `depassements` ; plafond crevé, plus rien n'est accordé.
+- Aucun fournisseur cloud n'est branché dans le dépôt : l'hôte fournit l'appel, ou suit la route rendue par l'outil MCP. Le compte
+  en euros n'a pas été rapproché d'une vraie facture.
+- Prix hors taxes, au taux de change donné. Mode rapide, résidence des données et contrats particuliers : passer `tarifs`.
+  L'électricité du poste n'est pas comptée dans les 0,00 €.
+- Après la bascule, c'est un modèle de 7 milliards de paramètres qui répond : `route` et `modele` le disent, à l'hôte d'en juger.
+- Une session vit en mémoire et disparaît avec le serveur MCP ; seul le journal, s'il a été gardé, permet de la reprendre.
+- Un outil qui appelle un modèle payant sans passer par la session échappe au compte en euros.
+- HMAC est symétrique : qui détient la clé peut fabriquer un journal.
+
 ## [1.65.0] — 2026-12-27 · Mémoire de travail d'un agent, résumé certifié
 
 Étape 76, troisième du Cycle II : **76 / 86 étapes**.

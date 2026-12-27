@@ -54,5 +54,8 @@ def _journal_ai_act_temporaire(tmp_path_factory):
     # v1.65 : la clé des certificats de mémoire n'est jamais créée dans le dossier personnel
     mp.setenv("USINE_MEMOIRE_CLE_CHEMIN", str(tmp_path_factory.mktemp("cle_memoire") / "memoire.cle"))
     mp.delenv("USINE_MEMOIRE_CLE", raising=False)
+    # v1.66 : la clé des journaux de budget non plus
+    mp.setenv("USINE_BUDGET_CLE_CHEMIN", str(tmp_path_factory.mktemp("cle_budget") / "budget.cle"))
+    mp.delenv("USINE_BUDGET_CLE", raising=False)
     yield
     mp.undo()

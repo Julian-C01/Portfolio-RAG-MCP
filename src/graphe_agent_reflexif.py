@@ -128,10 +128,11 @@ CAUSES = {                                               # ce qu'OBSERVER peut c
     "RESULTAT_INCOHERENT": "le contrôle de l'outil refuse le résultat",
     "MISSION_INCOMPLETE": "chaque action a réussi, mais des champs attendus manquent encore",
     "MISSION_INCOHERENTE": "chaque résultat tient seul, mais pas leur ensemble ; le dernier est écarté",
+    "BUDGET_REFUSE": "le budget de la session ne couvre pas l'action ; elle n'a pas été jouée",
 }
 GENRES = tuple(CAUSES)
 (OUTIL_INCONNU, ARGUMENTS_INVALIDES, ERREUR_OUTIL, DELAI_DEPASSE, RESULTAT_ILLISIBLE, RESULTAT_INCOMPLET,
- RESULTAT_INCOHERENT, MISSION_INCOMPLETE, MISSION_INCOHERENTE) = GENRES
+ RESULTAT_INCOHERENT, MISSION_INCOMPLETE, MISSION_INCOHERENTE, BUDGET_REFUSE) = GENRES
 CORRECTIONS = ("NOM_CORRIGE", "ARGUMENTS_CORRIGES", "VARIANTE", "REPLI", "COUVERTURE", "MODELE_LOCAL", "HOTE",
                "AUCUNE")
 NOM_CORRIGE, ARGUMENTS_CORRIGES, VARIANTE, REPLI, COUVERTURE, MODELE_LOCAL, HOTE, AUCUNE = CORRECTIONS
@@ -177,6 +178,10 @@ class EchecOutil(Exception):
     def __init__(self, message: str, jetons: int = 0):
         super().__init__(message)
         self.jetons = jetons
+
+
+class BudgetRefuse(EchecOutil):
+    """Le gouverneur budgétaire (étape 77) a refusé l'appel avant qu'il ne parte : rien n'a été dépensé."""
 
 
 # -------------------------------------------------------------------------------------------------------- utilitaires
@@ -1163,7 +1168,13 @@ class _Course:
             if borne and not (preuve := self._prouver(etat, vers, reserve=borne)).autorisee:
                 self._refuser(conseiller.source, preuve.motif, preuve)       # le consulter crèverait le budget
                 continue
-            proposition = conseiller.proposer(etat, self.outils)
+            consulter = functools.partial(conseiller.proposer, etat, self.outils)
+            try:
+                proposition = (consulter() if not borne or self.graphe.budget is None else
+                               self.graphe.budget.consulter(borne, consulter))
+            except BudgetRefuse:
+                self._refuser(conseiller.source, BUDGET_REFUSE)
+                continue
             etat = replace(etat, jetons=etat.jetons + proposition.jetons)
             plan = self._utile(proposition.plan, etat)
             if not plan or len(plan) > MAX_PLAN:
@@ -1215,9 +1226,11 @@ class _Course:
             return Constat(ARGUMENTS_INVALIDES, _texte_sur(" ; ".join(fautes)), action), "", 0
         jetons = outil.cout_max
         try:
-            brut = outil.fonction(**action.valeurs())
+            brut = (outil.fonction(**action.valeurs()) if self.graphe.budget is None else
+                    self.graphe.budget.jouer(outil, action.valeurs()))
         except Exception as exc:  # noqa: BLE001 - un outil peut tout lever : c'est un constat, pas une panne
-            genre = DELAI_DEPASSE if isinstance(exc, TimeoutError) else ERREUR_OUTIL
+            genre = (BUDGET_REFUSE if isinstance(exc, BudgetRefuse) else
+                     DELAI_DEPASSE if isinstance(exc, TimeoutError) else ERREUR_OUTIL)
             annonce = getattr(exc, "jetons", None) if isinstance(exc, EchecOutil) else None
             return (Constat(genre, _texte_sur(f"{type(exc).__name__} : {exc}"), action), "",
                     annonce if type(annonce) is int and 0 <= annonce <= MAX_JETONS else jetons)
@@ -1283,11 +1296,14 @@ class GrapheAgentReflexif:
     l'ensemble des résultats. `reflecteur(etat, outils)` : la correction de l'hôte, essayée en premier.
     `reflexion="local"` consulte ensuite le modèle local ; les règles déterministes ferment toujours la marche.
     `memoire` : un `MemoireTravailAgent` (étape 76) ; elle fournit les valeurs déjà connues de la session, puis inscrit
-    chaque exécution. Le modèle local ne la voit pas."""
+    chaque exécution. Le modèle local ne la voit pas.
+    `budget` : une `BudgetSession` (étape 77), ou son `agent(nom)` ; chaque action et chaque appel du modèle local
+    y est réservé sous preuve avant d'être joué, puis compté. Une action refusée est un échec comme un autre : la
+    réflexion cherche un repli moins cher."""
 
     def __init__(self, outils: Iterable, cle: bytes, *, controle: Callable | None = None,
                  reflecteur: Callable | None = None, reflexion: str = DETERMINISTE,
-                 conseiller_local: ConseillerLocal | None = None, memoire=None):
+                 conseiller_local: ConseillerLocal | None = None, memoire=None, budget=None):
         if reflexion not in REFLEXIONS:
             raise ErreurGraphe(f"reflexion : {' ou '.join(REFLEXIONS)} attendu")
         outils = tuple(outils)
@@ -1298,6 +1314,7 @@ class GrapheAgentReflexif:
             raise ErreurGraphe("outils : deux outils portent le même nom")
         self._cle, self.controle, self.verificateur = _cle_valide(cle), controle, VerifierTransitionZ3()
         self.memoire = memoire
+        self.budget = budget.agent() if hasattr(budget, "agent") else budget
         self.protocole = self.verificateur.prouver_protocole()["statut"]
         if self.protocole != PROTOCOLE_CERTIFIE_Z3:
             raise ErreurGraphe("protocole non prouvé : l'agent ne démarre pas")
@@ -1335,6 +1352,7 @@ class GrapheAgentReflexif:
             "resultat_sha256": tc._sha256(tc._canonique(etat.acquis())), "transitions": course.maillons,
             "actions": course.actions, "diagnostics": [d.vers_dict() for d in etat.diagnostics],
             "metriques": metriques, "protocole": self.protocole, "solveur": f"z3 {he._moteur().version}",
+            **({"budget": self.budget.ancre()} if self.budget is not None else {}),
             "emis_le": datetime.now(UTC).isoformat(timespec="seconds")}, self._cle)
         with self._verrou:
             for arete, durees in latences.items():
@@ -1490,7 +1508,8 @@ def executer_agent_reflexif(mode: str = "executer", contenu_json: str | dict = "
         return tc._canonique({**preuve.vers_dict(), "motif": preuve.motif or None,
                               "iteration_suivante": demande.iteration_suivante})
     champs = ("objectif", "plan", "attendus", "donnees", "max_iterations", "budget_jetons")
-    options = _objet(contenu, (*champs, "replis", "variantes", "reflexion", "trace", "session"), "contenu_json")
+    options = _objet(contenu, (*champs, "replis", "variantes", "reflexion", "trace", "session", "budget"),
+                     "contenu_json")
     if "objectif" not in options:
         raise ErreurGraphe("contenu_json : `objectif` attendu")
     if type(avec_trace := options.get("trace", True)) is not bool:
@@ -1501,15 +1520,21 @@ def executer_agent_reflexif(mode: str = "executer", contenu_json: str | dict = "
     if "session" in options:
         from src import memoire_travail_agent            # importé ici : ce module s'appuie sur celui-ci
         memoire = memoire_travail_agent.session_usine(options["session"])
+    budget = None
+    if "budget" in options:
+        from src import gouverneur_budget_agent  # idem
+
+        budget = gouverneur_budget_agent.session_usine(options["budget"]).agent()
     graphe = GrapheAgentReflexif(outils, charger_cle(creer=True), reflexion=options.get("reflexion", DETERMINISTE),
-                                 memoire=memoire)
+                                 memoire=memoire, budget=budget)
     rendu = graphe.executer(mission)
     trace = rendu.trace.vers_dict()
     return tc._canonique({
         "statut": rendu.statut, "motif": rendu.motif or None, "iterations": rendu.etat.iteration,
         "jetons": rendu.etat.jetons, "resultat": rendu.resultat, "diagnostics": trace["diagnostics"],
         "preuves": trace["metriques"]["preuves"], **({"trace": trace} if avec_trace else {}),
-        **({"session": {"nom": options["session"], "etapes": len(memoire)}} if memoire is not None else {})})
+        **({"session": {"nom": options["session"], "etapes": len(memoire)}} if memoire is not None else {}),
+        **({"budget": budget.ancre()} if budget is not None else {})})
 
 
 def main(arguments: list | None = None) -> int:
