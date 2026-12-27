@@ -712,10 +712,10 @@ def _appeler(usine, **arguments) -> dict:
 
 def test_mcp_expose_l_outil(usine):
     outils = {o.name: o for o in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 39
-    assert usine.OUTILS[-6] == "eprouver_chaos_cerbere"
-    assert ce.VERSION == "1.62" and usine.VERSION == "1.67" and "v1.67" in usine.serveur.instructions
-    assert "39 outils" in usine.__doc__ and "eprouver_chaos_cerbere" in usine.__doc__
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 40
+    assert usine.OUTILS[-7] == "eprouver_chaos_cerbere"
+    assert ce.VERSION == "1.62" and usine.VERSION == "1.68" and "v1.68" in usine.serveur.instructions
+    assert "40 outils" in usine.__doc__ and "eprouver_chaos_cerbere" in usine.__doc__
     assert "eprouver_chaos_cerbere" in usine.serveur.instructions
     assert "eprouver_chaos_cerbere" not in usine.OPERATIONS_STYMPHALE  # il écrit : jamais dans un lot de lectures
     description = outils["eprouver_chaos_cerbere"].description

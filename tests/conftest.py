@@ -64,5 +64,8 @@ def _journal_ai_act_temporaire(tmp_path_factory):
     mp.setenv("USINE_SAS_VALIDATEURS", str(sas / "validateurs.json"))
     mp.delenv("USINE_SAS_CLE", raising=False)
     mp.delenv("USINE_SAS_POLITIQUE", raising=False)
+    # v1.68 : la clé des verdicts du tribunal non plus
+    mp.setenv("USINE_TRIBUNAL_CLE_CHEMIN", str(tmp_path_factory.mktemp("cle_tribunal") / "tribunal.cle"))
+    mp.delenv("USINE_TRIBUNAL_CLE", raising=False)
     yield
     mp.undo()

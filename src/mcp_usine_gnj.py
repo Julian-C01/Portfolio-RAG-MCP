@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.67) : 39 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.68) : 40 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -123,6 +123,9 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
 - soumettre_validation_humaine : sas des actions critiques (v1.67) ; l'action est gelée avec son contexte et décrite
                     dans une fiche d'impact ; elle ne part que si un humain a signé cette fiche à temps, une seule fois,
                     et si Z3 ne trouve aucun contre-exemple. L'outil ne sait pas signer.
+- deliberer_tribunal_agents : débat contradictoire sur une décision sous contraintes (v1.68) ; un Architecte propose, un
+                    Avocat du Diable attaque, trois tours au plus, puis Z3 certifie qu'aucune objection bloquante ne
+                    subsiste, ou rejette ; verdict signé.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -144,7 +147,7 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.67"
+VERSION = "1.68"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
@@ -156,7 +159,7 @@ OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_cont
           "confiner_agent_diomede", "sceller_passeport_hippolyte", "synchroniser_consensus_geryon",
           "forger_benchmark_hesperides", "eprouver_chaos_cerbere", "executer_agent_reflexif",
           "router_message_a2a", "gerer_memoire_travail", "gouverner_budget_agent",
-          "soumettre_validation_humaine")
+          "soumettre_validation_humaine", "deliberer_tribunal_agents")
 # Outils qu'un lot ordonnancé peut lancer dans des fils : lecture et calcul seulement, rien qui publie, écrive un
 # registre, exécute une action ou purge.
 OPERATIONS_STYMPHALE = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "analyser_lacunes_prospectives",
@@ -167,7 +170,7 @@ TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": l
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.67 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.68 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -272,7 +275,11 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.67 : contexte_chirur
                     "soumettre_validation_humaine avant toute action irréversible, coûteuse, qui sort du système ou "
                     "touche des données personnelles : `soumettre` rend EXECUTION_DIRECTE_Z3, ou VALIDATION_REQUISE "
                     "et une fiche à montrer telle quelle à l'utilisateur ; ne pas agir avant que `reprendre` rende "
-                    "REPRISE_AUTORISEE_Z3, puis lancer exactement l'action rendue, une fois.")
+                    "REPRISE_AUTORISEE_Z3, puis lancer exactement l'action rendue, une fois, "
+                    "deliberer_tribunal_agents avant d'arrêter un choix sous contraintes (quantité, budget, fournisseur, "
+                    "paramètre) : contraintes en clair, valeurs admises, faits et intervalles d'incertitude ; "
+                    "VERDICT_CERTIFIE_Z3 donne des décisions valables dans tous les cas permis, VERDICT_REJETE_Z3 dit "
+                    "quelle objection tient encore et dans quel cas.")
 
 
 def racine() -> Path:
@@ -1344,7 +1351,9 @@ def executer_agent_reflexif(mode: str = "executer", contenu_json: str | dict = "
       compressée et prouvée, avec gerer_memoire_travail), `budget` (nom d'une session ouverte par
       gouverner_budget_agent : chaque action y est réservée avant d'être jouée ; refusée, elle devient un échec
       BUDGET_REFUSE et la réflexion cherche un repli), `validation` ({"critiques": ["outil"], "seuil", "ttl_s"} : ces
-      outils attendent un humain ; la mission rend alors MISSION_SUSPENDUE, une `demande` et sa fiche à montrer).
+      outils attendent un humain ; la mission rend alors MISSION_SUSPENDUE, une `demande` et sa fiche à montrer),
+      `tribunal` ({"outil": {"contraintes", "domaines", "incertitudes", "faits"}} : règles sur les arguments de l'outil,
+      débattues avant chaque appel ; l'action amendée par le débat est jouée à sa place, sinon un repli est cherché).
       Rend `statut` MISSION_CONVERGEE_Z3 ou MISSION_ECHEC_BORNE, `motif` (ITERATIONS_EPUISEES, BUDGET_EPUISE,
       ACTION_DEJA_EN_ECHEC, AUCUNE_ALTERNATIVE, PLAN_ABSENT, PREUVE_INDECISE), `resultat` (partiel après un échec),
       `diagnostics`, `preuves` et la `trace` signée.
@@ -1485,6 +1494,34 @@ def soumettre_validation_humaine(mode: str = "lister", contenu_json: str | dict 
     from src import sas_validation_humaine as sas
     try:
         return _masquer(sas.soumettre_validation_humaine(mode, contenu_json))
+    except (graphe.ErreurGraphe, OSError) as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def deliberer_tribunal_agents(mode: str = "deliberer", contenu_json: str | dict = "") -> str:
+    """Tribunal d'agents délibératifs : à appeler avant d'arrêter un choix sous contraintes. Un Architecte propose, un
+    Avocat du Diable attaque, l'Architecte révise (trois tours au plus), puis un juge Z3 certifie ou rejette. Rend du
+    JSON compact.
+    - `deliberer` : {"question", "domaines"} et, au besoin, `contraintes`, `faits`, `incertitudes`, `sources`,
+      `proposition`, `seuil_consensus` (80), `max_tours` (3 au plus), `agents` ("deterministe", 0 token, ou "local",
+      modèle Vulkan), `acte` (false : sans l'acte signé). `domaines` : {"lots": {"min": 1, "max": 40, "pas": 1,
+      "prefere": 30}, "fournisseur": ["Beta", "Alpha"]} (liste par ordre de préférence ; null : valeur imposée par
+      `proposition`). `contraintes` : {"budget": "lots * prix <= plafond"} ; opérateurs + - * / == != < <= > >= in and
+      or not, textes entre guillemets. `faits` : {"plafond": 11500}. `incertitudes` : {"prix": [380, 440]} ; chaque
+      contrainte doit tenir sur tout l'intervalle. `sources` : {"audit": texte}. `proposition` : {"decisions": {...},
+      "hypotheses": [{"nom", "enonce", "appuie": [décisions], "preuves": [{"piece", "extrait"}], "formule"}]} ; un
+      extrait doit être recopié mot pour mot de la source. Rend `statut` VERDICT_CERTIFIE_Z3 ou VERDICT_REJETE_Z3,
+      `motif` (OBJECTION_BLOQUANTE_NON_RESOLUE, CONTRAINTE_NON_SATISFAITE, CONSENSUS_INSUFFISANT...), `decisions`,
+      `score`, `objections` (avec le cas qui les fonde), `preuve` et l'`acte` signé. Après un rejet, ne pas appliquer
+      `decisions`.
+    - `critiquer` : même contenu avec `proposition` ; la grille de l'avocat seule, sans débat ni signature.
+    - `verifier` : {"acte"}, et le dossier avec sa `proposition` finale pour repasser la grille ; sans Z3.
+    - `prouver` : la preuve du protocole ; {"sans": ["REGISTRE"]} retire une règle et montre ce qui casse."""
+    from src import graphe_agent_reflexif as graphe
+    from src import tribunal_agents_deliberatifs as tribunal
+    try:
+        return _masquer(tribunal.deliberer_tribunal_agents(mode, contenu_json))
     except (graphe.ErreurGraphe, OSError) as exc:
         raise ToolError(_masquer(str(exc))) from exc
 

@@ -998,10 +998,10 @@ def _appeler(usine, **arguments) -> dict:
 
 def test_mcp_expose_l_outil(usine):
     outils = {o.name: o for o in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 39
-    assert usine.OUTILS[-7] == "forger_benchmark_hesperides"
-    assert he.VERSION == "1.61" and usine.VERSION == "1.67" and "v1.67" in usine.serveur.instructions
-    assert "39 outils" in usine.__doc__ and "forger_benchmark_hesperides" in usine.__doc__
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 40
+    assert usine.OUTILS[-8] == "forger_benchmark_hesperides"
+    assert he.VERSION == "1.61" and usine.VERSION == "1.68" and "v1.68" in usine.serveur.instructions
+    assert "40 outils" in usine.__doc__ and "forger_benchmark_hesperides" in usine.__doc__
     assert "forger_benchmark_hesperides" in usine.serveur.instructions
     description = outils["forger_benchmark_hesperides"].description
     for mot in (

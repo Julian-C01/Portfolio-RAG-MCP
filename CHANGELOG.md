@@ -3,6 +3,76 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.68.0] — 2026-12-27 · Tribunal d'agents délibératifs, débat contradictoire tranché par Z3
+
+Étape 79, sixième du Cycle II : **79 / 86 étapes**.
+
+### Ajouté
+
+- **`src/tribunal_agents_deliberatifs.py`** : proposer, attaquer, juger. Dépendances : la bibliothèque standard et `z3-solver`.
+  1. **Dossier (`DossierDebat`).** Décisions à prendre et valeurs admises, contraintes en clair (`lots * prix <= plafond`), faits,
+     intervalles d'incertitude, sources. Calcul exact en fractions ; ni appel, ni attribut, ni indice dans une expression.
+  2. **Architecte (`AgentProposeur`).** Il part du cas moyen. Face à une objection, il change le moins de décisions possible,
+     retrouve la preuve qui manque dans les sources, ou retire l'hypothèse qu'il ne sait pas défendre.
+  3. **Avocat du Diable (`AgentCritique`).** Quinze genres d'objection, BLOQUANTE ou MINEURE, chacune avec sa cible et, pour une
+     contrainte, le cas qui la rend fausse.
+  4. **Registre.** Une objection n'en sort pas et ne perd pas en gravité. Elle est levée quand la grille ne la retrouve plus ;
+     se taire ne lève rien ; une objection levée qui reparaît est rouverte.
+  5. **Trois tours au plus**, donc deux révisions. Le débat s'arrête aussi quand l'Architecte n'a rien de neuf à proposer.
+- **`JugeDeliberatifZ3`** : il repasse la grille sur la dernière version, puis cherche un contre-exemple à cinq énoncés (objections
+  bloquantes levées, contraintes vraies sur tous les intervalles, hypothèses porteuses fondées, consensus au seuil, débat borné
+  sur la version jugée). Python refait le contrôle. Le protocole est prouvé face à des agents qui trichent ; retirer une seule des
+  huit règles donne un contre-exemple.
+- **`VerdictCertifie`** : scellé SHA-256 et signé HMAC-SHA256, il ne se construit que si les cinq énoncés sont prouvés. Un rejet rend
+  un `ActeDebat` signé, avec ses raisons. `verifier_verdict` relit les deux sans Z3.
+- **Modèle local (Vulkan, 127.0.0.1:8080), facultatif**, pour les deux rôles. Sa proposition passe la même grille, la dernière
+  révision revient aux règles, et son objection n'est bloquante que s'il cite une source qui contrarie la cible.
+- **Pont avec l'étape 74** : `GrapheAgentReflexif(..., tribunal=TribunalActions(tribunal, regles))`. Une action qui porte des règles
+  est débattue avant de partir, et avant d'être montrée à un humain. Amendée, elle est jouée dans sa version amendée ; rejetée,
+  la réflexion cherche un repli. `TribunalDeliberatif.outil()` fait du débat entier un outil d'agent.
+- **Outil MCP `deliberer_tribunal_agents(mode, contenu_json)`**, le quarantième : `deliberer`, `critiquer`, `prouver`, `verifier`.
+  `executer_agent_reflexif` accepte `tribunal`.
+- **Commande** `python -m src.tribunal_agents_deliberatifs` : `--demo`, `--deliberer`, `--verifier`, `--protocole`, `--banc`.
+- **`tests/test_tribunal_agents_deliberatifs.py`** : 248 tests. Le juge est comparé à un calcul exhaustif sur 120 dossiers tirés au
+  hasard, et le choix de l'Architecte à l'énumération sur 25. Soixante débats avec un avocat qui tait ou adoucit ses objections au
+  hasard : aucune faute certifiée. Deux cent quarante caractères d'acte altérés, tous vus. Quarante-trois garde-fous retirés un
+  à un : chacun fait échouer un test.
+
+### Modifié
+
+- `src/graphe_agent_reflexif.py` : paramètre `tribunal`, cause d'échec `DELIBERATION_REJETEE`, correction `DEBAT`. Sans tribunal, rien
+  ne change.
+- `src/mcp_usine_gnj.py` : version 1.68, 40 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou le rang
+  d'un outil suivent. `tests/conftest.py` : clé temporaire.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5 ; 100 débats par ligne, trois passes, acte
+signé compris.
+
+| Débat | Tours | Médiane | P95 |
+|---|---:|---:|---:|
+| Accord d'emblée | 1 | 4,8 à 5,7 ms | 5,9 à 7,1 ms |
+| Faille trouvée puis corrigée | 2 | 20,6 à 22,9 ms | 25,9 à 28,6 ms |
+| Contraintes intenables, rejet | 2 | 24,1 à 25,3 ms | 28,8 à 30,8 ms |
+| dont juge Z3 | | 3,3 à 5,5 ms | 4,0 à 6,8 ms |
+
+Avec Qwen2.5-Coder-7B sur la RX 6700 XT, quatre débats d'essai : 3 à 18 s et 490 à 2 796 tokens locaux chacun. Quand il devait calculer
+la quantité, le modèle s'est trompé à chaque fois ; les règles ont corrigé là où une solution existait.
+
+Suite complète : 6 233 tests, 6 221 passés et 12 ignorés (sans `optuna` ni llama-server local), répartis sur quatre processus en
+6 min 24. Quatorze tests de durée d'autres modules, rouges sous cette charge, sont verts rejoués seuls. La compression moyenne des
+modules en squelettes, qui doit rester à 85 %, passe de 85,01 à 85,16 %.
+
+### Limites
+
+- La preuve porte sur ce que le dossier énonce. Une contrainte oubliée n'est défendue par personne.
+- Un extrait exact prouve que la source le dit, pas qu'elle dit vrai, ni que l'énoncé en découle : nombres et négation sont
+  rapprochés, le sens ne l'est pas. Une source contraire que personne ne cite n'est vue que par le modèle local, sans garantie.
+- Une contrainte qui multiplie deux incertitudes peut dépasser le délai de Z3 ; elle est alors refusée.
+- Le consensus est une convention (une objection mineure retire un demi-point), pas une mesure de qualité.
+- HMAC est symétrique : qui détient la clé peut fabriquer un acte.
+
 ## [1.67.0] — 2026-12-27 · Sas de validation humaine, reprise signée d'une action critique
 
 Étape 78, cinquième du Cycle II : **78 / 86 étapes**.

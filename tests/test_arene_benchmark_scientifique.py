@@ -387,16 +387,16 @@ def _appeler(usine, outil: str, arguments: dict):
 
 def test_mcp_outil_declare(usine):
     outils = {t.name: t for t in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 39 and usine.OUTILS[-29] == "lancer_arene_benchmark"
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 40 and usine.OUTILS[-30] == "lancer_arene_benchmark"
     outil = outils["lancer_arene_benchmark"]
     schema = getattr(outil, "input_schema", None) or getattr(outil, "inputSchema", None)
     assert set(schema["properties"]) == {"graine", "profil", "exporter", "publier"} and not schema.get("required")
     assert schema["properties"]["graine"]["default"] == GRAINE
     assert all(m in outil.description for m in ("baseline naïve", "six axes", "reranking ONNX", "Leave-One-Out",
                                                 "Z3", "HMAC", "SHA-256", "Cockpit", "non mesuré", "non tenue"))
-    assert arene.VERSION == "1.40" and usine.VERSION == "1.67"
+    assert arene.VERSION == "1.40" and usine.VERSION == "1.68"
     assert "lancer_arene_benchmark" in usine.serveur.instructions
-    assert "v1.67" in usine.serveur.instructions and "39 outils" in usine.__doc__
+    assert "v1.68" in usine.serveur.instructions and "40 outils" in usine.__doc__
 
 
 def test_mcp_lancer_arene_benchmark(usine, monkeypatch, tmp_path):

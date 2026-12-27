@@ -1095,10 +1095,10 @@ def _appeler(usine, mode, contenu="", outil="soumettre_validation_humaine") -> d
 
 def test_mcp_expose_l_outil(usine):
     outils = {outil.name: outil for outil in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 39
-    assert usine.OUTILS[-1] == "soumettre_validation_humaine" not in usine.OPERATIONS_STYMPHALE
-    assert sv.VERSION == usine.VERSION == "1.67" and "v1.67" in usine.serveur.instructions
-    assert "39 outils" in usine.__doc__ and "soumettre_validation_humaine" in usine.__doc__
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 40
+    assert usine.OUTILS[-2] == "soumettre_validation_humaine" not in usine.OPERATIONS_STYMPHALE
+    assert sv.VERSION == "1.67" and usine.VERSION == "1.68" and "v1.68" in usine.serveur.instructions
+    assert "40 outils" in usine.__doc__ and "soumettre_validation_humaine" in usine.__doc__
     assert "soumettre_validation_humaine" in usine.serveur.instructions
     assert all(f"`{mode}`" in outils["soumettre_validation_humaine"].description for mode in sv.MODES)
 
