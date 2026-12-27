@@ -1123,6 +1123,9 @@ class PasserelleMCPA2A:
             rendu = graphe.executer(ga.MissionAgent(objectif, tuple(map(ga.ActionAgent.lire, plan or ())),
                                                     tuple(attendus or ()), donnees or {},
                                                     max_iterations=max_iterations, budget_jetons=budget_jetons))
+            if rendu.suspension is not None:             # une action attend un humain (étape 78)
+                return {"statut": rendu.statut, "motif": None, "resultat": rendu.resultat,
+                        "jetons": rendu.etat.jetons, "demande": rendu.suspension.identifiant}
             return {"statut": rendu.statut, "motif": rendu.motif or None, "resultat": rendu.resultat,
                     "jetons": rendu.etat.jetons, "trace": rendu.trace.vers_dict()}
 

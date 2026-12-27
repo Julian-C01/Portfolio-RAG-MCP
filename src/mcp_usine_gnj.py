@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.66) : 38 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.67) : 39 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -120,6 +120,9 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
                     est réservé avant qu'il ne parte, si Z3 prouve qu'il tient sous le plafond, puis remplacé par la
                     dépense réelle ; à 85 % du plafond en euros, bascule sur le modèle local de la RX 6700 XT ;
                     journal signé.
+- soumettre_validation_humaine : sas des actions critiques (v1.67) ; l'action est gelée avec son contexte et décrite
+                    dans une fiche d'impact ; elle ne part que si un humain a signé cette fiche à temps, une seule fois,
+                    et si Z3 ne trouve aucun contre-exemple. L'outil ne sait pas signer.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -141,7 +144,7 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.66"
+VERSION = "1.67"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
@@ -152,7 +155,8 @@ OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_cont
           "purger_ecuries_augias", "ordonnancer_essaim_stymphale", "gerer_checkpoint_taureau",
           "confiner_agent_diomede", "sceller_passeport_hippolyte", "synchroniser_consensus_geryon",
           "forger_benchmark_hesperides", "eprouver_chaos_cerbere", "executer_agent_reflexif",
-          "router_message_a2a", "gerer_memoire_travail", "gouverner_budget_agent")
+          "router_message_a2a", "gerer_memoire_travail", "gouverner_budget_agent",
+          "soumettre_validation_humaine")
 # Outils qu'un lot ordonnancé peut lancer dans des fils : lecture et calcul seulement, rien qui publie, écrive un
 # registre, exécute une action ou purge.
 OPERATIONS_STYMPHALE = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "analyser_lacunes_prospectives",
@@ -163,7 +167,7 @@ TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": l
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.66 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.67 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -264,7 +268,11 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.66 : contexte_chirur
                     "gouverner_budget_agent quand un plafond de dépense est fixé : `ouvrir` la session, `reserver` "
                     "avant chaque appel de modèle et suivre la route rendue (cloud, ou local à 0,00 € dès 85 % du "
                     "plafond), `regulariser` après avec l'usage réel ; RESERVATION_REFUSEE veut dire que l'appel ne "
-                    "doit pas partir, `executer` fait le tout quand la route est locale.")
+                    "doit pas partir, `executer` fait le tout quand la route est locale, "
+                    "soumettre_validation_humaine avant toute action irréversible, coûteuse, qui sort du système ou "
+                    "touche des données personnelles : `soumettre` rend EXECUTION_DIRECTE_Z3, ou VALIDATION_REQUISE "
+                    "et une fiche à montrer telle quelle à l'utilisateur ; ne pas agir avant que `reprendre` rende "
+                    "REPRISE_AUTORISEE_Z3, puis lancer exactement l'action rendue, une fois.")
 
 
 def racine() -> Path:
@@ -1335,10 +1343,13 @@ def executer_agent_reflexif(mode: str = "executer", contenu_json: str | dict = "
       d'une mémoire de travail : ses valeurs connues complètent `donnees`, et la mission y est inscrite ; la relire,
       compressée et prouvée, avec gerer_memoire_travail), `budget` (nom d'une session ouverte par
       gouverner_budget_agent : chaque action y est réservée avant d'être jouée ; refusée, elle devient un échec
-      BUDGET_REFUSE et la réflexion cherche un repli).
+      BUDGET_REFUSE et la réflexion cherche un repli), `validation` ({"critiques": ["outil"], "seuil", "ttl_s"} : ces
+      outils attendent un humain ; la mission rend alors MISSION_SUSPENDUE, une `demande` et sa fiche à montrer).
       Rend `statut` MISSION_CONVERGEE_Z3 ou MISSION_ECHEC_BORNE, `motif` (ITERATIONS_EPUISEES, BUDGET_EPUISE,
       ACTION_DEJA_EN_ECHEC, AUCUNE_ALTERNATIVE, PLAN_ABSENT, PREUVE_INDECISE), `resultat` (partiel après un échec),
       `diagnostics`, `preuves` et la `trace` signée.
+    - `reprendre` : {"demande"}, et `decision` si l'humain a remis sa décision signée ; continue une mission suspendue
+      là où elle s'est arrêtée. Rejetée ou expirée, l'action devient un échec et la réflexion cherche une autre voie.
     - `prouver` : les faits d'une reprise, sans rien exécuter : `iteration`, `max_iterations`, `jetons`,
       `budget_jetons`, `reserve` (coût maximal de la suite), `plan` (actions à jouer) et `echecs` (actions déjà en
       échec). `de` et `vers` valent REFLECHIR et PLANIFIER par défaut. Rend TRANSITION_AUTORISEE_Z3 ou
@@ -1446,6 +1457,34 @@ def gouverner_budget_agent(mode: str = "etat", contenu_json: str | dict = "") ->
     from src import graphe_agent_reflexif as graphe
     try:
         return _masquer(gouverneur.gouverner_budget_agent(mode, contenu_json))
+    except (graphe.ErreurGraphe, OSError) as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def soumettre_validation_humaine(mode: str = "lister", contenu_json: str | dict = "") -> str:
+    """Sas de validation humaine : à appeler avant une action irréversible, coûteuse, qui sort du système ou touche des
+    données personnelles. L'action attend, gelée avec son contexte, qu'un humain signe sa fiche d'impact. Rend du JSON
+    compact.
+    - `soumettre` : {"action": {"outil", "arguments"}} et, au besoin, `contexte` (objet à retrouver à la reprise),
+      `objet` (pourquoi), `alternatives` (textes), `ttl_s` (3 600), `impact` ({"donnees", "reversibilite",
+      "annulation", "externe", "montant": nom du paramètre qui porte le montant, "description"}). Rend
+      EXECUTION_DIRECTE_Z3 : l'action peut partir ; ou VALIDATION_REQUISE avec `demande`, `texte` (la fiche, à montrer
+      telle quelle), `expire_le` et `commande_du_validateur`. Un outil absent de la politique de l'exploitant est
+      CRITIQUE, quoi que dise `impact`.
+    - `reprendre` : {"demande"}, et `decision` si l'humain a remis l'objet signé ; sinon celle qu'il a déposée est lue.
+      REPRISE_AUTORISEE_Z3 : lancer exactement `action`, une fois, sous `a_lancer_sous_ms`. EN_ATTENTE : revenir plus
+      tard. REPRISE_REJETEE, REPRISE_EXPIREE : ne pas agir. REPRISE_REFUSEE et `motif` : la décision ou l'état ne
+      tiennent pas (ETAT_ALTERE, FICHE_DIFFERENTE, SIGNATURE_INVALIDE, VALIDATEUR_INCONNU, DEJA_CONSOMMEE...).
+    - `fiche`, `etat` : {"demande"}. `lister` : demandes ouvertes et validateurs ; {"toutes": true} ajoute les closes.
+    - `verifier` : {"demande"} ; rejoue le dossier sans Z3. `prouver` : sans contenu, la preuve du protocole ; avec les
+      faits d'un départ, sa preuve ou son contre-exemple.
+    Aucun mode ne signe : l'humain décide dans son terminal, par sa phrase secrète. Une mission suspendue se reprend avec
+    executer_agent_reflexif. Fichiers : $USINE_SAS_DOSSIER, sinon ~/.usine-gnj/sas ; politique : $USINE_SAS_POLITIQUE."""
+    from src import graphe_agent_reflexif as graphe
+    from src import sas_validation_humaine as sas
+    try:
+        return _masquer(sas.soumettre_validation_humaine(mode, contenu_json))
     except (graphe.ErreurGraphe, OSError) as exc:
         raise ToolError(_masquer(str(exc))) from exc
 

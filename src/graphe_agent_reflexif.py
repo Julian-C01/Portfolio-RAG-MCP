@@ -89,7 +89,8 @@ VERSION = "1.63"
 SCHEMA = "usine-gnj/graphe-agent-reflexif/1"
 VARIABLE_CLE = "USINE_GRAPHE_CLE"
 VARIABLE_CLE_CHEMIN = "USINE_GRAPHE_CLE_CHEMIN"
-MODES = ("executer", "prouver", "verifier")
+SCHEMA_SUSPENSION = "usine-gnj/graphe-agent-suspendu/1"
+MODES = ("executer", "reprendre", "prouver", "verifier")
 DETERMINISTE, LOCAL = REFLEXIONS = ("deterministe", "local")
 
 NOEUDS = ("PLANIFIER", "EXECUTER", "OBSERVER", "REFLECHIR", "TERMINE", "ECHEC_BORNE")
@@ -129,15 +130,20 @@ CAUSES = {                                               # ce qu'OBSERVER peut c
     "MISSION_INCOMPLETE": "chaque action a réussi, mais des champs attendus manquent encore",
     "MISSION_INCOHERENTE": "chaque résultat tient seul, mais pas leur ensemble ; le dernier est écarté",
     "BUDGET_REFUSE": "le budget de la session ne couvre pas l'action ; elle n'a pas été jouée",
+    "VALIDATION_REJETEE": "l'humain consulté a refusé l'action ; elle n'a pas été jouée",
+    "VALIDATION_EXPIREE": "aucun humain n'a approuvé l'action à temps ; elle n'a pas été jouée",
+    "VALIDATION_IMPOSSIBLE": "l'action demande un humain et n'a pas pu lui être soumise ; elle n'a pas été jouée",
 }
 GENRES = tuple(CAUSES)
 (OUTIL_INCONNU, ARGUMENTS_INVALIDES, ERREUR_OUTIL, DELAI_DEPASSE, RESULTAT_ILLISIBLE, RESULTAT_INCOMPLET,
- RESULTAT_INCOHERENT, MISSION_INCOMPLETE, MISSION_INCOHERENTE, BUDGET_REFUSE) = GENRES
+ RESULTAT_INCOHERENT, MISSION_INCOMPLETE, MISSION_INCOHERENTE, BUDGET_REFUSE, VALIDATION_REJETEE,
+ VALIDATION_EXPIREE, VALIDATION_IMPOSSIBLE) = GENRES
 CORRECTIONS = ("NOM_CORRIGE", "ARGUMENTS_CORRIGES", "VARIANTE", "REPLI", "COUVERTURE", "MODELE_LOCAL", "HOTE",
                "AUCUNE")
 NOM_CORRIGE, ARGUMENTS_CORRIGES, VARIANTE, REPLI, COUVERTURE, MODELE_LOCAL, HOTE, AUCUNE = CORRECTIONS
 
 MISSION_CONVERGEE_Z3, MISSION_ECHEC_BORNE = "MISSION_CONVERGEE_Z3", "MISSION_ECHEC_BORNE"
+MISSION_SUSPENDUE = "MISSION_SUSPENDUE"                  # une action attend un humain (étape 78)
 MOTIFS = {ITERATION_BORNEE: "ITERATIONS_EPUISEES", BUDGET_RESPECTE: "BUDGET_EPUISE",
           AUCUNE_ACTION_REPETEE: "ACTION_DEJA_EN_ECHEC", AUCUN_CYCLE_INTERDIT: "TRANSITION_INTERDITE"}
 PLAN_ABSENT, AUCUNE_ALTERNATIVE, PREUVE_INDECISE = "PLAN_ABSENT", "AUCUNE_ALTERNATIVE", "PREUVE_INDECISE"
@@ -182,6 +188,10 @@ class EchecOutil(Exception):
 
 class BudgetRefuse(EchecOutil):
     """Le gouverneur budgétaire (étape 77) a refusé l'appel avant qu'il ne parte : rien n'a été dépensé."""
+
+
+class _Suspension(Exception):
+    """(état, demande) : une action attend un humain, l'exécution s'arrête là et `reprendre` la continuera."""
 
 
 # -------------------------------------------------------------------------------------------------------- utilitaires
@@ -531,6 +541,40 @@ class EtatAgent:
             [[r.action.signature, r.empreinte] for r in self.resultats],
             [[e.action.signature, e.genre] for e in self.echecs],
             self.constat.genre if self.constat else "", len(self.diagnostics), self.motif]))
+
+
+def _figer_etat(etat: EtatAgent) -> dict:
+    """L'état en JSON, au moment de jouer une action. `_degeler_etat` en refait un de même empreinte."""
+    mission = etat.mission
+    return {
+        "mission": {"objectif": mission.objectif, "plan": [[a.outil, a.arguments] for a in mission.plan],
+                    "attendus": list(mission.attendus), "donnees": mission.donnees,
+                    "max_iterations": mission.max_iterations, "budget_jetons": mission.budget_jetons},
+        "noeud": etat.noeud, "iteration": etat.iteration, "jetons": etat.jetons,
+        "plan": [[a.outil, a.arguments] for a in etat.plan],
+        "resultats": [[r.action.outil, r.action.arguments, r.valeur] for r in etat.resultats],
+        "echecs": [[e.action.outil, e.action.arguments, e.genre, e.acquis] for e in etat.echecs],
+        "diagnostics": [d.vers_dict() for d in etat.diagnostics], "etat_sha256": etat.empreinte}
+
+
+def _degeler_etat(brut: Mapping) -> EtatAgent:
+    try:
+        mission = brut["mission"]
+        etat = EtatAgent(
+            MissionAgent(**{**mission, "plan": tuple(ActionAgent(*action) for action in mission["plan"])}),
+            brut["noeud"], brut["iteration"], brut["jetons"], tuple(ActionAgent(*action) for action in brut["plan"]),
+            tuple(ResultatAction(ActionAgent(outil, arguments), valeur)
+                  for outil, arguments, valeur in brut["resultats"]),
+            tuple(EchecAction(ActionAgent(outil, arguments), genre, acquis)
+                  for outil, arguments, genre, acquis in brut["echecs"]),
+            diagnostics=tuple(DiagnosticReflexion(**{**d, "manquants": tuple(d["manquants"])})
+                              for d in brut["diagnostics"]))
+        fidele = etat.noeud == EXECUTER and bool(etat.plan) and etat.empreinte == brut["etat_sha256"]
+    except (KeyError, TypeError, ValueError):
+        fidele = False
+    if not fidele:
+        raise ErreurGraphe("mission suspendue illisible, ou différente de celle qui a été gelée")
+    return etat
 
 
 # ---------------------------------------------------------------------------------------------------------- preuve Z3
@@ -994,11 +1038,18 @@ class TraceAgent:
 
 @dataclass(frozen=True)
 class ResultatAgent:
+    """`suspension` : la demande qui attend un humain ; la mission n'est pas finie, elle n'a pas encore de trace.
+    `reprise` : la réponse du sas, quand la mission a été reprise."""
+
     etat: EtatAgent
-    trace: TraceAgent
+    trace: TraceAgent | None
+    suspension: object = None
+    reprise: object = None
 
     @property
     def statut(self) -> str:
+        if self.suspension is not None:
+            return MISSION_SUSPENDUE
         return MISSION_CONVERGEE_Z3 if self.etat.noeud == TERMINE else MISSION_ECHEC_BORNE
 
     @property
@@ -1043,6 +1094,9 @@ def _coherente(corps: dict) -> bool:
         if demande.vers == EXECUTER:
             planifiees.update(demande.plan)
         noeud, iteration, jetons = demande.vers, demande.iteration_suivante, demande.jetons
+    for validation in corps.get("validations", ()):     # une action modifiée par l'humain remplace celle du plan
+        if validation["verdict"] == "MODIFIE" and validation["action_proposee"] in planifiees:
+            planifiees.add(validation["action_jouee"])
     jouees = [action["signature"] for action in corps["actions"]]
     rates = {action["signature"] for action in corps["actions"] if action["genre"] != OK}
     return (noeud in TERMINAUX and corps["noeud_final"] == noeud and bool(corps["motif"]) == (noeud == ECHEC_BORNE)
@@ -1093,17 +1147,69 @@ def _quantiles(durees_ms: Iterable) -> dict:
 class _Course:
     """Une exécution : tout ce qui change vit ici, le graphe reste partageable entre fils."""
 
-    def __init__(self, graphe: GrapheAgentReflexif, mission: MissionAgent):
+    def __init__(self, graphe: GrapheAgentReflexif, mission: MissionAgent, demandee: MissionAgent | None = None):
         self.graphe, self.mission, self.outils = graphe, mission, graphe.outils
         self.maillons, self.actions, self.preuves, self.refus = [], [], [], []
         self.echec_neuf, self.motif_refus, self.tete = None, "", mission.empreinte
+        self.demandee, self.validations, self.reprise = demandee or mission, [], None
+        self.depart, self.ecoule = time.perf_counter_ns(), 0
+
+    def duree_ns(self) -> int:
+        """Temps passé à travailler : l'attente de l'humain n'en est pas."""
+        return self.ecoule + time.perf_counter_ns() - self.depart
+
+    # --- suspension
+    def figer(self, etat: EtatAgent) -> dict:
+        return {"schema": SCHEMA_SUSPENSION, "etat": _figer_etat(etat), "tete": self.tete, "maillons": self.maillons,
+                "actions": self.actions, "preuves": [[preuve.issue, preuve.duree_ms] for preuve in self.preuves],
+                "validations": self.validations, "ecoule_ns": self.duree_ns(), "hote": self.graphe.hote,
+                "demandee": _figer_etat(EtatAgent(self.demandee))["mission"]}
+
+    @classmethod
+    def degeler(cls, graphe: GrapheAgentReflexif, contexte: Mapping) -> tuple:
+        """(course, état) tels qu'ils étaient."""
+        if contexte.get("schema") != SCHEMA_SUSPENSION:
+            raise ErreurGraphe("cette demande ne suspend pas une mission")
+        etat, demandee = _degeler_etat(contexte["etat"]), contexte["demandee"]
+        course = cls(graphe, etat.mission, MissionAgent(**{
+            **demandee, "plan": tuple(ActionAgent(*action) for action in demandee["plan"])}))
+        if etat.plan[0].outil not in graphe.outils:
+            raise ErreurGraphe(f"outil absent de ce graphe : {etat.plan[0].outil}")
+        course.maillons, course.actions, course.tete = contexte["maillons"], contexte["actions"], contexte["tete"]
+        course.preuves = [types.SimpleNamespace(issue=issue, duree_ms=duree) for issue, duree in contexte["preuves"]]
+        course.validations, course.ecoule = contexte["validations"], contexte["ecoule_ns"]
+        return course, etat
+
+    def _valider(self, action: ActionAgent, etat: EtatAgent) -> Constat | None:
+        """Rien si l'action peut partir. Suspend la mission si un humain doit la voir d'abord."""
+        sas, reprise, self.reprise = self.graphe.validation, self.reprise, None
+        if reprise is not None:
+            if reprise.genre:
+                return Constat(reprise.genre, reprise.raison, action)
+            if reprise.action.signature != action.signature:
+                return Constat(VALIDATION_REJETEE, "la version modifiée par l'humain a déjà été jouée", action)
+            try:
+                reprise.franchir(action)
+            except ErreurGraphe as exc:
+                return Constat(VALIDATION_EXPIREE, _texte_sur(exc), action)
+            return None
+        if sas is None or sas.controler(action).autorisee:
+            return None
+        outil = self.outils[action.outil]
+        alternatives = [f"Outil de repli : {nom}" for nom in outil.replis if nom in self.outils]
+        alternatives += [f"Variante : {reglage}" for reglage in outil.variantes]
+        try:
+            suspendu = sas.suspendre(action, self.figer(etat), objet=self.mission.objectif, alternatives=alternatives)
+        except (ErreurGraphe, OSError) as exc:
+            return Constat(VALIDATION_IMPOSSIBLE, _texte_sur(f"{type(exc).__name__} : {exc}"), action)
+        raise _Suspension(etat, suspendu)
 
     # --- transitions
-    def derouler(self) -> EtatAgent:
+    def derouler(self, etat: EtatAgent | None = None) -> EtatAgent:
         noeuds = {PLANIFIER: self._planifier, EXECUTER: self._executer, OBSERVER: self._observer,
                   REFLECHIR: self._reflechir}
-        etat = EtatAgent(self.mission)
-        for _ in range(borne_transitions(self.mission.max_iterations)):
+        etat = etat or EtatAgent(self.mission)
+        for _ in range(borne_transitions(self.mission.max_iterations) - len(self.maillons)):
             if etat.noeud in TERMINAUX:
                 break
             depart, self.refus, self.echec_neuf, self.motif_refus = time.perf_counter_ns(), [], None, ""
@@ -1201,7 +1307,7 @@ class _Course:
             if etat.resultats and etat.jetons >= self.mission.budget_jetons:
                 break                                    # un outil a menti sur son coût : la preuve arrêtera l'agent
             depart = time.perf_counter_ns()
-            constat, valeur, jetons = self._jouer(action)
+            constat, valeur, jetons = self._jouer(action, etat)
             genre = constat.genre if constat else OK
             resultat = ResultatAction(action, valeur) if constat is None else None
             self.actions.append({"rang": len(self.actions) + 1, "iteration": etat.iteration, "outil": action.outil,
@@ -1217,13 +1323,16 @@ class _Course:
             etat = replace(etat, resultats=(*etat.resultats, resultat), plan=etat.plan[1:])
         return self._franchir(etat, OBSERVER)
 
-    def _jouer(self, action: ActionAgent) -> tuple:
+    def _jouer(self, action: ActionAgent, etat: EtatAgent) -> tuple:
         """(constat d'échec ou rien, résultat en JSON, tokens). Aucune erreur d'outil ne remonte."""
         outil = self.outils.get(action.outil)
         if outil is None:
             return Constat(OUTIL_INCONNU, f"outil inconnu : {action.outil}", action), "", 0
         if fautes := outil.fautes(action.valeurs()):
+            self.reprise = None                          # l'humain a écrit des arguments que l'outil refuse
             return Constat(ARGUMENTS_INVALIDES, _texte_sur(" ; ".join(fautes)), action), "", 0
+        if (constat := self._valider(action, etat)) is not None:
+            return constat, "", 0
         jetons = outil.cout_max
         try:
             brut = (outil.fonction(**action.valeurs()) if self.graphe.budget is None else
@@ -1299,11 +1408,15 @@ class GrapheAgentReflexif:
     chaque exécution. Le modèle local ne la voit pas.
     `budget` : une `BudgetSession` (étape 77), ou son `agent(nom)` ; chaque action et chaque appel du modèle local
     y est réservé sous preuve avant d'être joué, puis compté. Une action refusée est un échec comme un autre : la
-    réflexion cherche un repli moins cher."""
+    réflexion cherche un repli moins cher.
+    `validation` : un `SasValidation` (étape 78). Une action critique suspend la mission : `executer` rend un résultat
+    MISSION_SUSPENDUE, et `reprendre` la continue au même point, dans ce programme ou dans un autre, une fois la
+    décision de l'humain signée. `hote` : ce que l'hôte veut retrouver à la reprise, en JSON."""
 
     def __init__(self, outils: Iterable, cle: bytes, *, controle: Callable | None = None,
                  reflecteur: Callable | None = None, reflexion: str = DETERMINISTE,
-                 conseiller_local: ConseillerLocal | None = None, memoire=None, budget=None):
+                 conseiller_local: ConseillerLocal | None = None, memoire=None, budget=None, validation=None,
+                 hote: Mapping | None = None):
         if reflexion not in REFLEXIONS:
             raise ErreurGraphe(f"reflexion : {' ou '.join(REFLEXIONS)} attendu")
         outils = tuple(outils)
@@ -1315,6 +1428,7 @@ class GrapheAgentReflexif:
         self._cle, self.controle, self.verificateur = _cle_valide(cle), controle, VerifierTransitionZ3()
         self.memoire = memoire
         self.budget = budget.agent() if hasattr(budget, "agent") else budget
+        self.validation, self.hote = validation, json.loads(_charge(hote or {}, "hote"))
         self.protocole = self.verificateur.prouver_protocole()["statut"]
         if self.protocole != PROTOCOLE_CERTIFIE_Z3:
             raise ErreurGraphe("protocole non prouvé : l'agent ne démarre pas")
@@ -1326,20 +1440,52 @@ class GrapheAgentReflexif:
         self._comptes = collections.Counter()
 
     def executer(self, mission: MissionAgent) -> ResultatAgent:
-        """Mène la mission jusqu'à TERMINE ou ECHEC_BORNE. Ne lève rien pour un échec de la mission."""
+        """Mène la mission jusqu'à TERMINE ou ECHEC_BORNE, ou jusqu'à une action qui attend un humain. Ne lève rien
+        pour un échec de la mission."""
         if not isinstance(mission, MissionAgent):
             raise ErreurGraphe("MissionAgent attendue")
         demandee = mission
         if self.memoire is not None:
             mission = self.memoire.preparer(mission, self.outils)
-        depart, course = time.perf_counter_ns(), _Course(self, mission)
-        etat = course.derouler()
+        return self._mener(_Course(self, mission, demandee), EtatAgent(mission))
+
+    def reprendre(self, identifiant: str, decision=None) -> ResultatAgent:
+        """Continue une mission suspendue. `decision` : celle que l'humain a signée, sinon celle qu'il a déposée. Sans
+        décision valable, la mission reste suspendue et `reprise` dit pourquoi ; rejetée ou expirée, l'action devient
+        un échec et la réflexion cherche une autre voie."""
+        if self.validation is None:
+            raise ErreurGraphe("ce graphe n'a pas de sas de validation")
+        suspendu = self.validation.lire(identifiant)
+        course, etat = _Course.degeler(self, suspendu.contexte_valeurs())
+        if etat.plan[0] != suspendu.action:
+            raise ErreurGraphe("cette demande ne porte pas sur l'action que la mission attend")
+        reprise = self.validation.reprendre(identifiant, decision)
+        if not reprise.tranchee:
+            return ResultatAgent(etat, None, suspendu, reprise)
+        course.reprise = reprise
+        course.validations.append(reprise.ancre())
+        if reprise.autorisee and reprise.action.signature != etat.plan[0].signature:
+            jouees = {passee.action.signature for passee in (*etat.resultats, *etat.echecs)}
+            if reprise.action.signature not in jouees:   # sinon l'action du plan reste en tête, et sera refusée
+                etat = replace(etat, plan=(reprise.action, *(action for action in etat.plan[1:]
+                                                             if action.signature != reprise.action.signature)))
+        return replace(self._mener(course, etat), reprise=reprise)
+
+    def _mener(self, course: _Course, etat: EtatAgent) -> ResultatAgent:
+        mission, demandee = course.mission, course.demandee
+        try:
+            etat = course.derouler(etat)
+        except _Suspension as pause:
+            with self._verrou:
+                self._comptes["suspensions"] += 1
+            etat, suspendu = pause.args
+            return ResultatAgent(etat, None, suspendu)
         latences = collections.defaultdict(list)
         for maillon in course.maillons:
             latences[f"{maillon['de']}>{maillon['vers']}"].append(maillon["duree_ms"])
         preuves = collections.Counter(preuve.issue for preuve in course.preuves)
         metriques = {
-            "duree_ms": round((time.perf_counter_ns() - depart) / 1e6, 3), "transitions": len(course.maillons),
+            "duree_ms": round(course.duree_ns() / 1e6, 3), "transitions": len(course.maillons),
             "reflexions": etat.iteration, "preuves": {issue: preuves[issue] for issue in (UNSAT, SAT, INCONNU)},
             "duree_z3_ms": round(sum(preuve.duree_ms for preuve in course.preuves), 3),
             "latence_ms": {arete: {"nombre": len(d), "moyenne": round(statistics.fmean(d), 3), "max": max(d)}
@@ -1353,6 +1499,7 @@ class GrapheAgentReflexif:
             "actions": course.actions, "diagnostics": [d.vers_dict() for d in etat.diagnostics],
             "metriques": metriques, "protocole": self.protocole, "solveur": f"z3 {he._moteur().version}",
             **({"budget": self.budget.ancre()} if self.budget is not None else {}),
+            **({"validations": course.validations} if course.validations else {}),
             "emis_le": datetime.now(UTC).isoformat(timespec="seconds")}, self._cle)
         with self._verrou:
             for arete, durees in latences.items():
@@ -1372,6 +1519,7 @@ class GrapheAgentReflexif:
         return {"executions": executions, "convergees": comptes["convergees"], "corrigees": comptes["corrigees"],
                 "taux_convergence": round(comptes["convergees"] / executions, 4) if executions else None,
                 "reflexions_moyenne": round(comptes["reflexions"] / executions, 3) if executions else None,
+                **({"suspensions": comptes["suspensions"]} if self.validation is not None else {}),
                 "preuves": {issue: comptes[issue] for issue in (UNSAT, SAT, INCONNU)},
                 "latence_ms": {arete: _quantiles(durees) for arete, durees in sorted(latences.items())}}
 
@@ -1482,6 +1630,36 @@ def _outils_de_l_usine(operations: Mapping, reglages: Mapping) -> list:
     return outils
 
 
+_REGLAGES = ("replis", "variantes", "reflexion", "session", "budget", "validation")
+
+
+def _monter(options: Mapping, operations: Mapping) -> tuple:
+    """(graphe, mémoire, budget) d'une mission demandée au serveur MCP, ou reprise par lui."""
+    outils, memoire, budget, validation = _outils_de_l_usine(operations, options), None, None, None
+    if "session" in options:
+        from src import (
+            memoire_travail_agent,  # importé ici : ce module s'appuie sur celui-ci
+        )
+        memoire = memoire_travail_agent.session_usine(options["session"])
+    if "budget" in options:
+        from src import gouverneur_budget_agent  # idem
+        budget = gouverneur_budget_agent.session_usine(options["budget"]).agent()
+    if "validation" in options:
+        from src import sas_validation_humaine as sas  # idem
+        reglages = _objet(options["validation"], ("seuil", "critiques", "ttl_s"), "validation")
+        critiques = _noms(reglages.get("critiques", ()), "critiques")
+        if inconnus := set(critiques) - set(operations):
+            raise ErreurGraphe(f"critiques : outil inconnu {', '.join(sorted(inconnus))}")
+        profils = {nom: replace(sas.LECTURE_SEULE, niveau=sas.CRITIQUE if nom in critiques else sas.FAIBLE)
+                   for nom in operations}
+        validation = sas.sas_usine(sas.Politique(reglages.get("seuil", sas.SEUIL_DEFAUT), profils=profils),
+                                   reglages.get("ttl_s", sas.TTL_DEFAUT_S))
+    graphe = GrapheAgentReflexif(outils, charger_cle(creer=True), reflexion=options.get("reflexion", DETERMINISTE),
+                                 memoire=memoire, budget=budget, validation=validation,
+                                 hote={nom: options[nom] for nom in _REGLAGES if nom in options})
+    return graphe, memoire, budget
+
+
 def executer_agent_reflexif(mode: str = "executer", contenu_json: str | dict = "",
                             operations: Mapping | None = None) -> str:
     """Façade de l'outil MCP : JSON sur une ligne, sans espace."""
@@ -1508,26 +1686,32 @@ def executer_agent_reflexif(mode: str = "executer", contenu_json: str | dict = "
         return tc._canonique({**preuve.vers_dict(), "motif": preuve.motif or None,
                               "iteration_suivante": demande.iteration_suivante})
     champs = ("objectif", "plan", "attendus", "donnees", "max_iterations", "budget_jetons")
-    options = _objet(contenu, (*champs, "replis", "variantes", "reflexion", "trace", "session", "budget"),
+    reprise = mode == "reprendre"
+    options = _objet(contenu, ("demande", "decision", "trace") if reprise else (*champs, *_REGLAGES, "trace"),
                      "contenu_json")
-    if "objectif" not in options:
-        raise ErreurGraphe("contenu_json : `objectif` attendu")
+    if (exige := "demande" if reprise else "objectif") not in options:
+        raise ErreurGraphe(f"contenu_json : `{exige}` attendu")
     if type(avec_trace := options.get("trace", True)) is not bool:
         raise ErreurGraphe("trace : true ou false attendu")
-    mission = MissionAgent(**{nom: options[nom] for nom in champs if nom in options})
-    outils = _outils_de_l_usine(operations or {}, options)
-    memoire = None
-    if "session" in options:
-        from src import memoire_travail_agent            # importé ici : ce module s'appuie sur celui-ci
-        memoire = memoire_travail_agent.session_usine(options["session"])
-    budget = None
-    if "budget" in options:
-        from src import gouverneur_budget_agent  # idem
-
-        budget = gouverneur_budget_agent.session_usine(options["budget"]).agent()
-    graphe = GrapheAgentReflexif(outils, charger_cle(creer=True), reflexion=options.get("reflexion", DETERMINISTE),
-                                 memoire=memoire, budget=budget)
-    rendu = graphe.executer(mission)
+    if reprise:
+        from src import (
+            sas_validation_humaine,  # importé ici : ce module s'appuie sur celui-ci
+        )
+        contexte = sas_validation_humaine.sas_usine().lire(options["demande"]).contexte_valeurs()
+        if contexte.get("schema") != SCHEMA_SUSPENSION or "validation" not in contexte["hote"]:
+            raise ErreurGraphe("cette demande ne suspend pas une mission de cet outil")
+        demande, decision, options = options["demande"], options.get("decision"), contexte["hote"]
+        graphe, memoire, budget = _monter(options, operations or {})
+        rendu = graphe.reprendre(demande, decision)
+    else:
+        mission = MissionAgent(**{nom: options[nom] for nom in champs if nom in options})
+        graphe, memoire, budget = _monter(options, operations or {})
+        rendu = graphe.executer(mission)
+    if rendu.suspension is not None:
+        return tc._canonique({
+            "statut": rendu.statut, "iterations": rendu.etat.iteration, "jetons": rendu.etat.jetons,
+            "resultat": rendu.resultat, **rendu.suspension.presenter(),
+            **({"reprise": rendu.reprise.vers_dict()} if rendu.reprise is not None else {})})
     trace = rendu.trace.vers_dict()
     return tc._canonique({
         "statut": rendu.statut, "motif": rendu.motif or None, "iterations": rendu.etat.iteration,

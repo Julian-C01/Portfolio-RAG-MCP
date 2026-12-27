@@ -57,5 +57,12 @@ def _journal_ai_act_temporaire(tmp_path_factory):
     # v1.66 : la clé des journaux de budget non plus
     mp.setenv("USINE_BUDGET_CLE_CHEMIN", str(tmp_path_factory.mktemp("cle_budget") / "budget.cle"))
     mp.delenv("USINE_BUDGET_CLE", raising=False)
+    # v1.67 : ni la clé, ni les demandes, ni les validateurs du sas
+    sas = tmp_path_factory.mktemp("sas")
+    mp.setenv("USINE_SAS_CLE_CHEMIN", str(sas / "sas.cle"))
+    mp.setenv("USINE_SAS_DOSSIER", str(sas / "sas"))
+    mp.setenv("USINE_SAS_VALIDATEURS", str(sas / "validateurs.json"))
+    mp.delenv("USINE_SAS_CLE", raising=False)
+    mp.delenv("USINE_SAS_POLITIQUE", raising=False)
     yield
     mp.undo()

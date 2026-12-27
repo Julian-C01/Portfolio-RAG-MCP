@@ -3,6 +3,83 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.67.0] — 2026-12-27 · Sas de validation humaine, reprise signée d'une action critique
+
+Étape 78, cinquième du Cycle II : **78 / 86 étapes**.
+
+### Ajouté
+
+- **`src/sas_validation_humaine.py`** : une action critique est gelée avec son contexte et ne part que si un humain a signé sa
+  fiche d'impact, à temps, une seule fois. Dépendances : la bibliothèque standard, `z3-solver` et `cryptography`.
+  1. **Interception.** Chaque action reçoit un score de 0 à 100, somme de facteurs écrits en clair : niveau déclaré,
+     réversibilité, données, portée, montant. CRITIQUE, ou score au seuil (60 par défaut), elle est suspendue. Un outil sans
+     profil, ou un montant illisible, vaut le maximum ; l'agent peut décrire un outil inconnu, pas baisser son niveau.
+  2. **Gel (`EtatSuspendu`).** Action, fiche et contexte sont écrits d'un seul geste, hachés SHA-256, scellés HMAC-SHA256, avec
+     une expiration (une heure par défaut). L'état survit à un arrêt du programme ; un autre programme peut reprendre.
+  3. **Fiche (`FicheImpact`).** Identifiant, action, paramètres, risque et facteurs, impact financier et données, réversibilité,
+     alternatives. Secret masqué, valeur coupée, caractère invisible : la fiche dit ce qu'elle ne montre pas.
+  4. **Décision.** APPROUVE, REJETE ou MODIFIE, signée Ed25519. Le sas ne détient que les clés publiques : ni lui ni l'agent ne
+     peuvent fabriquer une approbation. MODIFIE signe la fiche révisée, recalculée avec les nouveaux paramètres.
+  5. **Reprise.** État relu et contrôlé, signature vérifiée, départ prouvé, demande consommée par une création de fichier
+     exclusive. Une décision fausse est refusée sans rien consommer : l'humain peut encore décider.
+- **`VerifierValidationHumaineZ3`** : face à un adversaire qui choisit la fiche présentée, l'action, le contexte, la décision et
+  l'heure, une action sensible ne part que si un humain a signé une approbation de la fiche qui la décrit, sur le contexte gelé,
+  avant l'expiration, et une seule fois. Retirer une seule des huit règles donne un contre-exemple. Chaque départ est ensuite
+  prouvé sur ses faits, pour tout instant de lancement dans une marge d'une seconde ; Python refait le contrôle.
+- **Pont avec l'étape 74** : `GrapheAgentReflexif(..., validation=sas)`. Une action critique suspend la mission en plein nœud
+  EXECUTER (`MISSION_SUSPENDUE`) ; `reprendre(demande, decision)` la continue au même point, sans rejouer ce qui était acquis.
+  Rejetée ou expirée, l'action devient un échec et la réflexion cherche un repli. La trace porte la validation.
+- **Outil MCP `soumettre_validation_humaine(mode, contenu_json)`**, le trente-neuvième : `soumettre`, `lister`, `etat`, `fiche`,
+  `reprendre`, `prouver`, `verifier`. Aucun mode ne signe. `executer_agent_reflexif` accepte `validation` et le mode `reprendre`.
+- **Commande** `python -m src.sas_validation_humaine` : `--creer-validateur`, `--lister`, `--fiche`, `--decider`, `--verifier`,
+  `--protocole`, `--demo`, `--banc`. La clé privée est chiffrée par une phrase secrète, tapée dans un terminal.
+- **`tests/test_sas_validation_humaine.py`** : 234 tests. Seize fils reprennent la même demande : un seul départ. Huit fraudes sur
+  la demande entre l'envoi et la validation, avec ou sans la clé du sas, toutes refusées. Cent cinquante octets altérés au hasard,
+  tous vus. Une mission suspendue puis reprise par un autre programme finit dans le même état, à l'empreinte près, que la mission
+  jamais interrompue. Z3 est comparé à un calcul exhaustif sur 1 500 départs. Cinquante-trois garde-fous retirés un à un :
+  cinquante font échouer un test, les trois autres sont redondants.
+
+### Modifié
+
+- `src/graphe_agent_reflexif.py` : paramètres `validation` et `hote`, méthode `reprendre`, causes d'échec `VALIDATION_REJETEE`,
+  `VALIDATION_EXPIREE` et `VALIDATION_IMPOSSIBLE`. Sans sas, rien ne change.
+- `src/passerelle_mcp_a2a.py` : un agent dont la mission est suspendue rend le numéro de la demande.
+- `src/mcp_usine_gnj.py` : version 1.67, 39 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou le rang
+  d'un outil suivent. `tests/conftest.py` : clé, demandes et validateurs temporaires.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5 ; 200 essais par ligne, six passes,
+dont trois avec d'autres programmes en cours.
+
+| Opération | Médiane | P95 |
+|---|---:|---:|
+| Reprise : de la décision reçue au feu vert, inscription synchronisée comprise | 2,8 à 3,2 ms | 4,0 à 4,8 ms |
+| Reprise avec paramètres modifiés | 3,0 à 3,5 ms | 4,3 à 4,9 ms |
+| Reprise d'une mission : de la décision à la première ligne de l'outil | 3,2 à 3,7 ms | 4,5 à 5,3 ms |
+| dont preuve Z3 | 1,0 à 1,2 ms | 1,6 à 1,9 ms |
+| Suspension : fiche, gel synchronisé et relecture | 7,2 à 8,2 ms | 10,0 à 11,3 ms |
+| Action sans risque, preuve comprise | 0,9 ms | 1,4 à 1,6 ms |
+
+Poste calme, 98 à 100 % des reprises tiennent sous 5 ms ; poste chargé, 92 à 98 %. La première reprise d'un programme charge Z3
+et `cryptography`, et dépasse ce budget.
+
+Suite complète : 5 985 tests, 5 973 passés et 12 ignorés (sans `optuna` ni llama-server local), répartis sur quatre processus.
+Dix tests de durée d'autres modules, rouges sous cette charge, sont verts rejoués seuls.
+
+### Limites
+
+- La preuve suppose Ed25519 infalsifiable, SHA-256 sans collision, et un humain qui lit la fiche.
+- Le sas arrête un agent qui agit par ses outils. Un agent qui a un terminal sous le même compte peut effacer une reprise ou
+  inscrire sa propre clé publique : donner alors les dossiers du sas à un autre compte.
+- Un départ au plus : après un arrêt brutal entre la reprise et l'action, la demande est consommée et ne repart pas.
+- Les points du score sont une convention réglable, pas une mesure ; un profil faux donne un score faux.
+- Le contexte gelé garde en clair arguments et résultats, hors du dépôt. Rien n'efface les demandes closes. Révoquer un
+  validateur rend ses anciens dossiers invérifiables.
+- La compression moyenne des modules du dépôt en squelettes, que `tests/test_economiseur_tokens_avance.py` exige à 85 %, passe de
+  85,11 à 85,01 % : le prochain gros module la fera sans doute passer dessous.
+- La saisie de la phrase secrète est simulée dans les tests ; elle n'a pas été essayée par un humain au clavier.
+
 ## [1.66.0] — 2026-12-27 · Gouverneur budgétaire d'agents, bascule sur le GPU local
 
 Étape 77, quatrième du Cycle II : **77 / 86 étapes**.
