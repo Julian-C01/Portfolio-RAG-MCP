@@ -3,6 +3,71 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.63.0] — 2026-12-27 · Graphe d'états agentique et boucle réflexive
+
+Étape 74, première du Cycle II « L'Ère des Agents IA Gouvernés & Frontière » (étapes 74 à 86) : **74 / 86 étapes**.
+
+### Ajouté
+
+- **`src/graphe_agent_reflexif.py`** : un agent qui planifie, exécute, observe, se corrige, et s'arrête. Sans modèle par
+  défaut, 0 token cloud ; dépendances : la bibliothèque standard et `z3-solver`.
+  1. **Machine à états.** `PLANIFIER → EXECUTER → OBSERVER → TERMINE`, un seul retour en arrière par `REFLECHIR`, et
+     `ECHEC_BORNE` atteignable de partout. `EtatAgent` est immuable ; arguments et résultats y sont gardés en JSON, hors
+     d'atteinte des outils.
+  2. **Boucle réflexive.** Neuf constats (outil inconnu, arguments, erreur, délai, résultat illisible, incomplet ou
+     incohérent, mission incomplète ou incohérente). `DiagnosticReflexion` dit la cause et la correction : nom ou arguments
+     corrigés sans perte, variante, repli, outil qui couvre le champ manquant. Une action réussie n'est pas rejouée.
+  3. **Modèle local, facultatif** (`reflexion="local"`, llama-server Vulkan sur 127.0.0.1:8080). Sortie contrainte aux
+     outils admis ; il ne voit jamais les résultats, et un message d'erreur qui ressemble à une consigne lui est retiré.
+     Éteint, muet ou hors budget, les règles prennent la main.
+  4. **`VerifierTransitionZ3`.** Le protocole, prouvé pour tout nombre d'itérations et tout budget : compteur borné,
+     budget tenu, mesure strictement décroissante (arrêt en 4 × max + 4 transitions au plus), aucune action en échec
+     rejouée ; chacune des cinq règles est nécessaire. Puis chaque transition, avant d'être franchie, pour tout coût entre
+     zéro et la réserve : UNSAT, aucun contre-exemple ; SAT, refus motivé. Python refait le contrôle ; un désaccord ou un
+     doute refusent.
+  5. **Trace.** Un maillon SHA-256 par transition, l'ensemble scellé SHA-256 et signé HMAC-SHA256. `verifier_trace` la
+     rejoue sans Z3 : une trace rescellée mais incohérente est refusée. Elle porte des empreintes, pas les données.
+  6. **Mesures.** Latence par transition, taux de convergence, réflexions, issues Z3 : par mission et par graphe.
+- **Outil MCP `executer_agent_reflexif(mode, contenu_json)`**, le trente-cinquième. `executer` enchaîne les treize lectures
+  de l'usine ; `prouver` dit si une reprise est permise, pour une boucle menée ailleurs ; `verifier` contrôle une trace.
+- **Commande** `python -m src.graphe_agent_reflexif` : `--demo`, `--protocole`, `--prouver`, `--verifier`, `--banc`.
+- **`tests/test_graphe_agent_reflexif.py`** : 198 tests, dont 400 transitions tirées au hasard face à un oracle indépendant,
+  160 missions aux outils capricieux qui comptent eux-mêmes leurs appels, et 27 traces retouchées puis rescellées.
+  Quarante-cinq garde-fous retirés un à un : chacun fait échouer un test.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.63, 35 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou le
+  rang d'un outil suivent. `tests/conftest.py` : clé des traces temporaire.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5 ; 200 missions par ligne, outils
+d'essai immédiats, trois passes concordantes.
+
+| Mission | Transitions | Mission, médiane | P95 | Transition, médiane | P95 |
+|---|---:|---:|---:|---:|---:|
+| Directe | 3 | 2,9 ms | 3,1 ms | 0,9 ms | 1,0 ms |
+| Corrigée une fois | 7 | 7,9 ms | 8,5 ms | 0,9 ms | 1,9 ms |
+| Arrêtée après cinq reprises | 24 | 31,6 ms | 33,2 ms | 1,0 ms | 2,3 ms |
+
+- Z3 prend un peu plus de 80 % de ce temps. Preuve du protocole : 11 ms, une fois par processus. Vérifier une trace de
+  sept transitions : 0,3 ms.
+- Modèle local réel (Qwen2.5-Coder-7B Q4 sur RX 6700 XT), trois missions d'essai : trois convergent, en 1,7 à 3,6 s. C'est
+  un essai de fonctionnement, pas un taux de réussite.
+
+Suite complète : 5 250 tests, 5 238 passés et 12 ignorés (sans `optuna` ni llama-server local), répartis sur plusieurs
+processus.
+
+### Limites
+
+- Le protocole prouvé est un modèle des règles, pas le code ; les tests relient les deux.
+- La preuve de budget suppose qu'un outil ne dépense pas plus que son `cout_max`. S'il ment, la dépense a eu lieu et l'agent
+  s'arrête à la transition suivante.
+- L'anti-boucle compare l'outil et ses arguments, valeurs par défaut comprises ; un outil peut échouer de même avec d'autres
+  arguments, et c'est alors la borne d'itérations qui arrête.
+- Un outil qui ne rend jamais la main bloque l'agent : à lui de porter son délai.
+
 ## [1.62.0] — 2026-12-25 · Cerbère
 
 Étape 73, Travail XII et dernier des 12 Travaux d'Hercule (étapes 62 à 73) : **73 / 73 étapes accomplies — Les 12

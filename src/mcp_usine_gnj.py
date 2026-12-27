@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.62) : 34 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.63) : 35 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -107,6 +107,9 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
                     chacun certifié par Z3 (cohérent, vérité conforme, verdict unique), et rapport signé d'une cible.
 - eprouver_chaos_cerbere : Cerbère (v1.62) ; jusqu'à cinq pannes provoquées dans un bac à sable (GPU, SQLite, réseau,
                     VRAM, processus), résurrection à froid prouvée par Z3 et certificat signé (RTO, RPO).
+- executer_agent_reflexif : graphe d'états agentique (v1.63) ; planifie, exécute, observe et corrige des lectures de
+                    l'usine, cinq reprises au plus, chaque transition prouvée par Z3, trace signée ; prouve aussi une
+                    reprise pour une boucle menée ailleurs.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -128,7 +131,7 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.62"
+VERSION = "1.63"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
@@ -138,7 +141,7 @@ OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_cont
           "arbitrer_conflits_hydre", "rechercher_index_biche", "dompter_flux_chaotique",
           "purger_ecuries_augias", "ordonnancer_essaim_stymphale", "gerer_checkpoint_taureau",
           "confiner_agent_diomede", "sceller_passeport_hippolyte", "synchroniser_consensus_geryon",
-          "forger_benchmark_hesperides", "eprouver_chaos_cerbere")
+          "forger_benchmark_hesperides", "eprouver_chaos_cerbere", "executer_agent_reflexif")
 # Outils qu'un lot ordonnancé peut lancer dans des fils : lecture et calcul seulement, rien qui publie, écrive un
 # registre, exécute une action ou purge.
 OPERATIONS_STYMPHALE = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "analyser_lacunes_prospectives",
@@ -149,7 +152,7 @@ TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": l
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.62 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.63 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -233,7 +236,11 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.62 : contexte_chirur
                     "note les réponses d'un agent (BENCHMARK_EVALUE), `verifier` contrôle un rapport reçu, "
                     "eprouver_chaos_cerbere pour vérifier que la reprise après panne tient vraiment : `complet` ou "
                     "`cible` provoque des pannes dans un bac à sable, relance le service à froid et rend un certificat "
-                    "(RESURRECTION_CERTIFIEE_Z3 ou RESURRECTION_REFUSEE_Z3), `verifier` contrôle un certificat reçu.")
+                    "(RESURRECTION_CERTIFIEE_Z3 ou RESURRECTION_REFUSEE_Z3), `verifier` contrôle un certificat reçu, "
+                    "executer_agent_reflexif pour enchaîner des lectures de l'usine qui se corrigent seules : `executer` "
+                    "mène le plan, cinq reprises au plus (MISSION_CONVERGEE_Z3 ou MISSION_ECHEC_BORNE), `prouver` dit "
+                    "avant de réessayer dans ta propre boucle si la reprise est permise (TRANSITION_AUTORISEE_Z3 ou "
+                    "TRANSITION_REFUSEE_Z3), `verifier` contrôle une trace reçue.")
 
 
 def racine() -> Path:
@@ -1287,6 +1294,38 @@ def eprouver_chaos_cerbere(mode: str = "complet", contenu_json: str | list | dic
     try:
         return cerbere.eprouver_chaos_cerbere(mode, contenu_json)
     except (cerbere.ErreurCerbere, OSError) as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def executer_agent_reflexif(mode: str = "executer", contenu_json: str | dict = "") -> str:
+    """Graphe d'états agentique (boucle réflexive bornée) : à appeler pour enchaîner plusieurs lectures de l'usine qui
+    se corrigent seules, ou, avant de réessayer dans ta propre boucle, pour savoir si la reprise est permise. Rend du
+    JSON compact.
+    - `executer` (défaut) : {"objectif", "plan": [{"outil", "arguments"}], ...}. Outils admis : les treize lectures
+      qu'un lot de ordonnancer_essaim_stymphale peut lancer. Facultatifs : `attendus` (champs que l'ensemble des
+      résultats doit porter), `donnees` (valeurs où puiser un argument manquant), `variantes` ({"outil": [{réglages}]})
+      et `replis` ({"outil": ["autre"]}) essayés après un échec, `max_iterations` (5 reprises, 20 au plus),
+      `budget_jetons` (20 000), `reflexion` : deterministe (défaut) ou local (modèle Vulkan sur 127.0.0.1:8080, sans
+      plan il en propose un ; éteint, les règles le remplacent), `trace` (false pour ne pas la rendre).
+      Rend `statut` MISSION_CONVERGEE_Z3 ou MISSION_ECHEC_BORNE, `motif` (ITERATIONS_EPUISEES, BUDGET_EPUISE,
+      ACTION_DEJA_EN_ECHEC, AUCUNE_ALTERNATIVE, PLAN_ABSENT, PREUVE_INDECISE), `resultat` (partiel après un échec),
+      `diagnostics`, `preuves` et la `trace` signée.
+    - `prouver` : les faits d'une reprise, sans rien exécuter : `iteration`, `max_iterations`, `jetons`,
+      `budget_jetons`, `reserve` (coût maximal de la suite), `plan` (actions à jouer) et `echecs` (actions déjà en
+      échec). `de` et `vers` valent REFLECHIR et PLANIFIER par défaut. Rend TRANSITION_AUTORISEE_Z3 ou
+      TRANSITION_REFUSEE_Z3, `issue_z3` (UNSAT : aucun contre-exemple ; SAT : `contre_exemple`) et `violations`
+      (ITERATION_BORNEE, BUDGET_RESPECTE, AUCUN_CYCLE_INTERDIT, AUCUNE_ACTION_REPETEE).
+    - `verifier` : une trace, ou {"trace": {...}, "resultat": {...}}. Rend `valide`, `verdict` (TRACE_VALIDE ou
+      TRACE_REJETEE), `motif`, et `statut` : une trace valide peut raconter un échec.
+    La même action, mêmes arguments, n'est jamais rejouée. Les tokens comptés sont estimés sur les résultats et mesurés
+    sur le modèle local. La trace porte des empreintes, pas les données. Clé hors du dépôt : $USINE_GRAPHE_CLE, sinon
+    $USINE_GRAPHE_CLE_CHEMIN, sinon ~/.usine-gnj/graphe.cle, créée à la première trace. 0 token cloud."""
+    from src import graphe_agent_reflexif as graphe
+    try:
+        return graphe.executer_agent_reflexif(mode, contenu_json,
+                                              {nom: globals()[nom] for nom in OPERATIONS_STYMPHALE})
+    except (graphe.ErreurGraphe, OSError) as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 
