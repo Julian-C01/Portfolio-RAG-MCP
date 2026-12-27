@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.70) : 42 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.71) : 43 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -132,6 +132,9 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
 - apprendre_trajectoires : une tâche réussie plusieurs fois de la même façon devient un Skill rejoué à 0 token
                     (v1.70) ; variables lues dans le but, promotion prouvée par Z3, retrait dès que le taux passe
                     sous 0,90. Outils de lecture seulement.
+- tracer_decisions_agent : trace OpenTelemetry d'une chaîne d'agents (v1.71) : contexte W3C `traceparent`, chemin
+                    critique, temps propres, coûts, preuve Z3 de quatre invariants avec les spans fautifs, exports
+                    OTLP, Mermaid, SMT-LIB et rapport HTML. Secrets masqués avant tout export.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -153,7 +156,7 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.70"
+VERSION = "1.71"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
@@ -166,7 +169,7 @@ OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_cont
           "forger_benchmark_hesperides", "eprouver_chaos_cerbere", "executer_agent_reflexif",
           "router_message_a2a", "gerer_memoire_travail", "gouverner_budget_agent",
           "soumettre_validation_humaine", "deliberer_tribunal_agents", "simuler_bac_sable_outils",
-          "apprendre_trajectoires")
+          "apprendre_trajectoires", "tracer_decisions_agent")
 # Outils qu'un lot ordonnancé peut lancer dans des fils : lecture et calcul seulement, rien qui publie, écrive un
 # registre, exécute une action ou purge.
 OPERATIONS_STYMPHALE = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "analyser_lacunes_prospectives",
@@ -177,7 +180,7 @@ TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": l
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.70 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.71 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -292,7 +295,10 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.70 : contexte_chirur
                     "IMPACT_REFUSE_Z3 et PLAN_BLOQUE disent quoi corriger ; ne pas agir après un refus, "
                     "apprendre_trajectoires avant de refaire une tâche déjà faite : `executer` avec le but rend le "
                     "résultat à 0 token si un Skill prouvé le couvre, RENVOI_LLM sinon ; une fois la tâche faite et "
-                    "jugée, `enregistrer` sa trajectoire, puis `distiller`.")
+                    "jugée, `enregistrer` sa trajectoire, puis `distiller`, "
+                    "tracer_decisions_agent pour suivre une chaîne d'agents : `propager` donne les identifiants et l'en-tête "
+                    "traceparent à transmettre, `verifier` prouve la trace ou nomme les spans fautifs, `analyser` dit quels "
+                    "spans font la latence, `exporter` la rend en OTLP, Mermaid ou HTML.")
 
 
 def racine() -> Path:
@@ -1590,6 +1596,31 @@ def apprendre_trajectoires(mode: str = "lister", contenu_json: str | dict = "") 
         return _masquer(apprentissage.apprendre_trajectoires(
             mode, contenu_json, {nom: globals()[nom] for nom in OPERATIONS_STYMPHALE}))
     except (graphe.ErreurGraphe, OSError) as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def tracer_decisions_agent(mode: str = "analyser", contenu_json: str | dict = "") -> str:
+    """Trace OpenTelemetry d'une chaîne d'agents : ce qui a été fait, dans quel ordre, à quel prix, et la preuve Z3 que la
+    trace tient debout. Rend du JSON compact, secrets masqués.
+    - `propager` : {"traceparent" (facultatif)} ; rend `trace_id`, `span_id`, `parent_span_id` et l'en-tête W3C
+      `traceparent` à transmettre à l'agent suivant. Sans en-tête, ouvre une trace.
+    - `verifier` : {"spans": [...], "plafond_tokens", "plafond_picoeuros"}. Un span : {"trace_id" (32 hexa), "span_id"
+      (16 hexa), "parent_span_id" (null pour la racine), "nom", "categorie", "debut_ns", "fin_ns", et au besoin
+      "statut" (OK, ERREUR, BLOQUE_Z3), "tokens_entree", "tokens_sortie", "picoeuros", "tokens_agreges", "attributs",
+      "effet_de_bord", "effet_ns", "gardes": [{"nom", "empreinte" (SHA-256), "verdict", "instant_ns"}]}. Rend `valide`,
+      `theoremes` (TOPOLOGIE_DAG, MONOTONIE_TEMPORELLE, CONSERVATION_FINOPS, NON_FUITE_ET_AUDIT : PROUVE, REFUTE ou
+      INDECIS) et `contre_exemples`, avec le motif et les `span_ids` fautifs. Un effet de bord sans preuve de garde-fou
+      favorable avant lui est refusé.
+    - `analyser` : la même trace, plus "reference" (traces passées, facultatif) ; rend chemin critique, temps propres,
+      tokens et coûts par catégorie, anomalies de latence (z-score, 8 mesures de même nom au moins).
+    - `exporter` : la même trace, plus "format" : `otlp`, `mermaid`, `gantt`, `smtlib`, ou `html`, seul à écrire un
+      fichier, dont il rend le chemin."""
+    from src import graphe_agent_reflexif as graphe
+    from src import traceur_decisions_agent as traceur
+    try:
+        return _masquer(traceur.tracer_decisions_agent(mode, contenu_json))
+    except (traceur.ErreurTraceur, graphe.ErreurGraphe, OSError) as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 

@@ -3,6 +3,66 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.71.0] — 2026-12-27 · Observabilité OpenTelemetry et traceur causal certifié par Z3
+
+Étape 82, neuvième du Cycle II : **82 / 86 étapes**.
+
+### Ajouté
+
+- **`src/traceur_decisions_agent.py`** : ce qu'une chaîne d'agents a fait, dans quel ordre, à quel prix, et la preuve que la trace tient
+  debout. Dépendances : la bibliothèque standard, `securite` et `z3-solver`.
+  1. **Spans (`TraceurDecisions.span`).** Identifiants et en-tête `traceparent` du W3C ; pile par `contextvars`, juste entre fils et entre
+     tâches asyncio. Une exception est inscrite et repart intacte : `ERREUR`, ou `BLOQUE_Z3` si un garde-fou a refusé. Chaque service garde
+     son fragment, `assembler` les réunit. Un en-tête invalide ouvre une trace neuve, comme le demande le W3C.
+  2. **Hygiène.** Noms, attributs, événements et messages d'exception sont nettoyés à l'inscription, puis à nouveau à l'export. Aux règles
+     de `securite` s'ajoutent les JWT, les identifiants dans une adresse, les cartes bancaires, les secrets collés à un mot, et tout attribut
+     dont le nom annonce un secret.
+  3. **Analyse.** Chemin critique (méthode de CRISP, USENIX ATC 2022), dont les segments couvrent la latence sans trou ; temps propres ;
+     tokens et coûts par catégorie ; z-score du temps propre contre les autres spans de même nom, le span jugé exclu.
+  4. **Exports.** OTLP/JSON, relu dans les tests par le protobuf officiel ; Mermaid `flowchart` et `gantt` ; SMT-LIB ; rapport HTML d'un seul
+     fichier, avec flamegraph SVG (zoom, détail, clavier), chemin critique, verdicts Z3 et dépense. Sa politique de sécurité n'autorise que
+     son propre script, par empreinte.
+- **`verifier_integrite_trace_z3`** : Z3 cherche un contre-exemple à quatre énoncés, et nomme les spans fautifs. Racine unique, aucun orphelin,
+  aucun cycle ; enfants inclus dans leur parent ; tokens et coûts égaux à la somme des feuilles et sous le plafond (le span qui le franchit est
+  désigné) ; aucun secret restant, et une preuve de garde-fou favorable avant tout effet de bord. L'ordre des spans et les sommes sont proposés
+  par Python et contrôlés par Z3 : un témoin faux donne `INDECIS`, jamais une preuve.
+- **Outil MCP `tracer_decisions_agent(mode, contenu_json)`**, le quarante-troisième : `propager`, `verifier`, `analyser`, `exporter`.
+- **Commande** `python -m src.traceur_decisions_agent --demo` (`--rapport fichier.html` écrit le rapport).
+- **`tests/test_traceur_decisions_agent.py`** : 40 tests. La preuve est comparée à un second calcul, écrit sans Z3, sur 250 traces abîmées au
+  hasard ; pendant la mise au point, la même comparaison a porté sur plus de 10 000 traces. Soixante-huit garde-fous retirés un à un :
+  chacun fait échouer un test.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.71, 43 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou le rang d'un outil
+  suivent. `tests/conftest.py` : dossier de rapports temporaire.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5 ; trois lancements.
+
+| Étape | Médiane | P95 |
+|---|---:|---:|
+| Un span complet : ouverture, quatre attributs, un événement, une consommation, clôture | 0,087 à 0,088 ms | 0,094 à 0,108 ms |
+| Preuve Z3, 6 spans | 6,8 ms | |
+| Preuve Z3, 1 000 spans (large ; emboîtés) | 473 à 497 ms ; 517 à 522 ms | |
+
+Démonstration : une mission de six spans emboîtés sur deux services. Le tribunal (étape 79), le bac à sable (étape 80) et Z3 y sont réels ;
+les deux appels de modèle sont simulés par une attente et des tokens déclarés. Sept sabotages, sept fois les spans exacts.
+
+Suite complète : 6 353 tests, 6 341 passés et 12 ignorés, répartis sur quatre processus en 4 min 05. Aucune durée n'a dépassé son budget. La
+compression moyenne des modules en squelettes, qui doit rester à 85 %, est à 85,35 %.
+
+### Limites
+
+- La preuve porte sur la trace, pas sur le monde. Une action qu'on n'a pas tracée n'y figure pas ; l'empreinte d'un garde-fou dit quel
+  certificat a été présenté, pas qu'il est authentique.
+- Une trace est un objet fini : un programme ordinaire pourrait faire ces calculs. Z3 apporte un énoncé séparé du code qui le vérifie, et
+  rejouable par un autre solveur.
+- Les horloges de deux machines diffèrent de quelques millisecondes : un fragment distant très court peut paraître déborder de son parent.
+- Un nombre n'est masqué que sur le nom de son attribut. Un numéro collé sans espace à un autre nombre n'est pas reconnu.
+- L'export est un fichier : rien n'est envoyé à un collecteur. `tracestate` n'est pas transmis.
+
 ## [1.70.0] — 2026-12-27 · Trajectoires d'agent distillées en Skills à 0 token, certifiés par Z3
 
 Étape 81, huitième du Cycle II : **81 / 86 étapes**.

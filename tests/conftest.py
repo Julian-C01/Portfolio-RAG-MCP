@@ -78,5 +78,7 @@ def _journal_ai_act_temporaire(tmp_path_factory):
     mp.setenv("USINE_TRAJECTOIRES_CLE_CHEMIN", str(trajectoires / "trajectoires.cle"))
     mp.setenv("USINE_TRAJECTOIRES_DOSSIER", str(trajectoires / "journal"))
     mp.delenv("USINE_TRAJECTOIRES_CLE", raising=False)
+    # v1.71 : ni les rapports HTML du traceur
+    mp.setenv("USINE_TRACES_DOSSIER", str(tmp_path_factory.mktemp("traces")))
     yield
     mp.undo()

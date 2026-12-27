@@ -784,10 +784,10 @@ def _lot(epoque: int = 1, noms=NOMS, etat: str = SAIN) -> dict:
 
 def test_mcp_expose_l_outil(usine):
     outils = {o.name: o for o in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 42
-    assert usine.OUTILS[-11] == "synchroniser_consensus_geryon"
-    assert ge.VERSION == "1.60" and usine.VERSION == "1.70" and "v1.70" in usine.serveur.instructions
-    assert "42 outils" in usine.__doc__ and "synchroniser_consensus_geryon" in usine.__doc__
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 43
+    assert usine.OUTILS[-12] == "synchroniser_consensus_geryon"
+    assert ge.VERSION == "1.60" and usine.VERSION == "1.71" and "v1.71" in usine.serveur.instructions
+    assert "43 outils" in usine.__doc__ and "synchroniser_consensus_geryon" in usine.__doc__
     assert "synchroniser_consensus_geryon" in usine.serveur.instructions
     assert "synchroniser_consensus_geryon" not in usine.OPERATIONS_STYMPHALE
     description = outils["synchroniser_consensus_geryon"].description

@@ -884,9 +884,9 @@ def _etapes(nombre=60) -> list:
 
 def test_mcp_expose_l_outil(usine):
     outils = {o.name: o for o in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 42 and usine.OUTILS[-6] == "gerer_memoire_travail"
-    assert mt.VERSION == "1.65" and usine.VERSION == "1.70" and "v1.70" in usine.serveur.instructions
-    assert "42 outils" in usine.__doc__ and "gerer_memoire_travail" in usine.__doc__
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 43 and usine.OUTILS[-7] == "gerer_memoire_travail"
+    assert mt.VERSION == "1.65" and usine.VERSION == "1.71" and "v1.71" in usine.serveur.instructions
+    assert "43 outils" in usine.__doc__ and "gerer_memoire_travail" in usine.__doc__
     assert "gerer_memoire_travail" in usine.serveur.instructions
     assert "gerer_memoire_travail" not in usine.OPERATIONS_STYMPHALE
     description = outils["gerer_memoire_travail"].description
