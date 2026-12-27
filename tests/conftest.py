@@ -67,5 +67,11 @@ def _journal_ai_act_temporaire(tmp_path_factory):
     # v1.68 : la clé des verdicts du tribunal non plus
     mp.setenv("USINE_TRIBUNAL_CLE_CHEMIN", str(tmp_path_factory.mktemp("cle_tribunal") / "tribunal.cle"))
     mp.delenv("USINE_TRIBUNAL_CLE", raising=False)
+    # v1.69 : ni la clé ni les transactions du bac à sable, et pas la politique du poste
+    bac = tmp_path_factory.mktemp("bac_sable")
+    mp.setenv("USINE_BAC_SABLE_CLE_CHEMIN", str(bac / "bac_sable.cle"))
+    mp.setenv("USINE_BAC_SABLE_DOSSIER", str(bac / "transactions"))
+    mp.delenv("USINE_BAC_SABLE_CLE", raising=False)
+    mp.delenv("USINE_BAC_SABLE_POLITIQUE", raising=False)
     yield
     mp.undo()

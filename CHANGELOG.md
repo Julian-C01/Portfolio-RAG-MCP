@@ -3,6 +3,70 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.69.0] — 2026-12-27 · Bac à sable d'outils réversible, certifié par Z3
+
+Étape 80, septième du Cycle II : **80 / 86 étapes**.
+
+### Ajouté
+
+- **`src/bac_sable_outils_agent.py`** : jouer à blanc, mesurer, prouver, puis seulement appliquer. Dépendances : la bibliothèque
+  standard et `z3-solver`.
+  1. **Fichiers (`VueFichiers`).** Lecture dans le périmètre, écriture en mémoire. Sont refusés avant toute ouverture : chemin qui
+     remonte, absolu, encodé ou ambigu, nom réservé de Windows, flux NTFS, lien, jonction, lien dur, `.git*`, `.env*`, clés.
+  2. **SQL (`BaseSimulee`).** SQLite en mémoire, remplie par le plan ou par la copie des octets d'une base ; SQLite n'ouvre jamais
+     la vraie. Son autorisateur dit ce qu'une requête touche ; les tables, comparées avant et après, disent ce qu'elle change,
+     cascades et déclencheurs compris. ATTACH, PRAGMA, instructions empilées, transactions et extensions sont refusés.
+  3. **API (`ApiSimulee`).** Aucun réseau. Sans réponse prévue, pas d'appel. Adresses internes, identifiants dans l'adresse et
+     secrets emportés sont refusés. Un appel qui écrit sans compensation n'est pas réversible.
+- **`prouver_impact`** : Z3 cherche un contre-exemple à cinq énoncés. Bornes, budget et autorisations sont de l'arithmétique simple ;
+  « rien de changé hors du plan » et « retour exact à l'état initial » valent pour tout fichier et après n'importe quel nombre
+  d'écritures. Un doute de Z3 est un refus.
+- **`BacSableOutils.appliquer` et `annuler`**, pour les fichiers seulement. Certificat HMAC-SHA256 lié au plan, au périmètre, à la
+  politique et à l'état ; il expire en 15 minutes et ne sert qu'une fois. Un échec en route défait tout ; une transaction
+  interrompue par un arrêt brutal s'annule ensuite. Un fichier modifié entre-temps par quelqu'un d'autre n'est pas écrasé.
+- **`Politique`** : par défaut, aucune destruction et budget nul. Les bornes de l'agent ne peuvent que la resserrer.
+- **Outil MCP `simuler_bac_sable_outils(mode, contenu_json)`**, le quarante et unième : `simuler`, `verifier`, `appliquer`, `annuler`,
+  `transactions`. Il simule partout dans le dépôt, mais n'écrit que dans l'atelier que l'humain nomme dans le fichier
+  `$USINE_BAC_SABLE_POLITIQUE` ; sans lui, `APPLICATION_FERMEE`.
+- **Commande** `python -m src.bac_sable_outils_agent` : `--demo`, `--simuler PLAN --perimetre DOSSIER`.
+- **`tests/test_bac_sable_outils_agent.py`** : 40 tests. La preuve est comparée à un calcul exhaustif sur 150 impacts tirés au hasard ;
+  40 plans au hasard sont appliqués puis annulés, et l'empreinte du dossier entier est la même. Cinquante-cinq garde-fous retirés un
+  à un : cinquante-quatre font échouer un test, le dernier double un contrôle déjà fait.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.69, 41 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou le rang d'un outil
+  suivent. `tests/conftest.py` : clé et transactions temporaires.
+- README : le badge de tête annonçait encore 42/45 étapes.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5 ; plan de huit opérations sur les trois
+domaines, 200 passes, trois lancements.
+
+| Étape | Médiane | P95 |
+|---|---:|---:|
+| Simulation, certificat compris, hors Z3 | 1,5 à 1,7 ms | 2,2 à 2,4 ms |
+| Preuve Z3 | 2,2 à 2,4 ms | 3,3 à 3,6 ms |
+
+Application de trois fichiers : 16 à 21 ms ; annulation : 14 à 17 ms (une mesure par lancement ; synchronisation du disque et relecture
+comprises).
+
+Suite complète : 6 273 tests, 6 261 passés et 12 ignorés, répartis sur quatre processus en 5 min 26. Quatre
+tests de durée, rouges sous cette charge, sont verts rejoués au repos. La compression moyenne des modules en squelettes, qui doit
+rester à 85 %, est à 85,21 %.
+
+### Limites
+
+- Un simulacre dit ce que l'auteur du plan attend d'une API, pas ce qu'elle fera. SQLite n'est pas PostgreSQL.
+- La preuve porte sur l'impact mesuré et sur l'ordre des écritures, pas sur le système de fichiers. L'annulation est donc aussi
+  vérifiée à l'exécution, empreinte par empreinte.
+- « Écrasé » est une convention : plus de la moitié des lignes perdues. Un fichier d'une seule ligne modifiée l'est toujours.
+- Remplacer un fichier perd ses flux NTFS secondaires et ses droits particuliers.
+- Le bac borne un agent. Il n'isole pas d'un programme hostile déjà présent sur le poste, qui garde une fraction de milliseconde entre
+  le dernier contrôle d'un chemin et son écriture.
+- Les octets d'avant restent dans le dossier des transactions, hors du périmètre, jusqu'à l'annulation.
+
 ## [1.68.0] — 2026-12-27 · Tribunal d'agents délibératifs, débat contradictoire tranché par Z3
 
 Étape 79, sixième du Cycle II : **79 / 86 étapes**.

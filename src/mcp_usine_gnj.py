@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.68) : 40 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.69) : 41 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -126,6 +126,9 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
 - deliberer_tribunal_agents : débat contradictoire sur une décision sous contraintes (v1.68) ; un Architecte propose, un
                     Avocat du Diable attaque, trois tours au plus, puis Z3 certifie qu'aucune objection bloquante ne
                     subsiste, ou rejette ; verdict signé.
+- simuler_bac_sable_outils : plan d'agent joué à blanc sur des copies (v1.69) : fichiers, SQL en mémoire, API
+                    simulée ; impact mesuré, bornes et retour à l'identique prouvés par Z3, certificat signé. N'écrit
+                    que dans l'atelier ouvert par l'humain, et sait tout défaire.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -147,7 +150,7 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.68"
+VERSION = "1.69"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
@@ -159,7 +162,7 @@ OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_cont
           "confiner_agent_diomede", "sceller_passeport_hippolyte", "synchroniser_consensus_geryon",
           "forger_benchmark_hesperides", "eprouver_chaos_cerbere", "executer_agent_reflexif",
           "router_message_a2a", "gerer_memoire_travail", "gouverner_budget_agent",
-          "soumettre_validation_humaine", "deliberer_tribunal_agents")
+          "soumettre_validation_humaine", "deliberer_tribunal_agents", "simuler_bac_sable_outils")
 # Outils qu'un lot ordonnancé peut lancer dans des fils : lecture et calcul seulement, rien qui publie, écrive un
 # registre, exécute une action ou purge.
 OPERATIONS_STYMPHALE = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "analyser_lacunes_prospectives",
@@ -170,7 +173,7 @@ TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": l
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.68 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.69 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -279,7 +282,10 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.68 : contexte_chirur
                     "deliberer_tribunal_agents avant d'arrêter un choix sous contraintes (quantité, budget, fournisseur, "
                     "paramètre) : contraintes en clair, valeurs admises, faits et intervalles d'incertitude ; "
                     "VERDICT_CERTIFIE_Z3 donne des décisions valables dans tous les cas permis, VERDICT_REJETE_Z3 dit "
-                    "quelle objection tient encore et dans quel cas.")
+                    "quelle objection tient encore et dans quel cas, "
+                    "simuler_bac_sable_outils avant de modifier des fichiers, de lancer un SQL qui écrit ou d'appeler une "
+                    "API : le plan est joué à blanc ; IMPACT_CERTIFIE_Z3 donne l'impact exact et un certificat, "
+                    "IMPACT_REFUSE_Z3 et PLAN_BLOQUE disent quoi corriger ; ne pas agir après un refus.")
 
 
 def racine() -> Path:
@@ -1522,6 +1528,34 @@ def deliberer_tribunal_agents(mode: str = "deliberer", contenu_json: str | dict 
     from src import tribunal_agents_deliberatifs as tribunal
     try:
         return _masquer(tribunal.deliberer_tribunal_agents(mode, contenu_json))
+    except (graphe.ErreurGraphe, OSError) as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def simuler_bac_sable_outils(mode: str = "simuler", contenu_json: str | dict = "") -> str:
+    """Bac à sable d'outils : à appeler avant de modifier des fichiers, de lancer un SQL qui écrit ou d'appeler une API
+    qui écrit. Le plan est joué sur des copies, son impact mesuré, puis prouvé par Z3. Rend du JSON compact.
+    - `simuler` : {"plan": {"operations": [...]}} et, au besoin, `perimetre` (dossier du dépôt, "." par défaut),
+      `atelier` (true : l'atelier ouvert par l'humain), `bornes` (resserre la politique, ne l'élargit pas :
+      max_fichiers, max_octets, max_lignes, max_appels, budget_centimes, ecritures_sql, autorisations). Opérations :
+      {"domaine": "fichier", "action": "lire|creer|ecrire|ajouter|remplacer|supprimer", "chemin", "contenu"}
+      (`remplacer` : `ancien`, présent une seule fois, et `nouveau`) ; {"domaine": "sql", "requete", "parametres"} sur une
+      base en mémoire, remplie par `tables` ({"commandes": {"colonnes": [...], "lignes": [[...]]}}) ou copiée de `base`
+      (fichier SQLite du périmètre, jamais ouvert) ; {"domaine": "api", "methode", "url", "corps", "compensation"} avec
+      la réponse attendue dans `simulacres` ({"POST https://hote/chemin": {"statut", "corps", "cout_centimes"}}) ; un
+      appel qui écrit doit nommer sa `compensation` ("DELETE https://..."). Rend `statut` IMPACT_CERTIFIE_Z3,
+      IMPACT_REFUSE_Z3 (voir `preuve.violations`) ou PLAN_BLOQUE (voir `refus`), `impact`, `operations` et le
+      `certificat` signé.
+    - `verifier` : {"certificat"}, et `plan` pour vérifier qu'il porte bien dessus.
+    - `appliquer` : {"plan", "certificat"} ; écrit les fichiers dans l'atelier seulement, tout ou rien ; SQL et API
+      restent simulés. Sans atelier ouvert par l'humain : APPLICATION_FERMEE. Rend une `transaction`.
+    - `annuler` : {"transaction"} ; remet octets, dates et dossiers comme avant.
+    - `transactions` : la liste et leur état ; une INTERROMPUE est à annuler."""
+    from src import bac_sable_outils_agent as bac
+    from src import graphe_agent_reflexif as graphe
+    try:
+        return _masquer(bac.simuler_bac_sable_outils(mode, contenu_json, racine()))
     except (graphe.ErreurGraphe, OSError) as exc:
         raise ToolError(_masquer(str(exc))) from exc
 

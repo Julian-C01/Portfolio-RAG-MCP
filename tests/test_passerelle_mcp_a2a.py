@@ -1013,9 +1013,9 @@ def _appeler(usine, mode, contenu=None) -> dict:
 
 def test_mcp_expose_l_outil(usine):
     outils = {o.name: o for o in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 40 and usine.OUTILS[-5] == "router_message_a2a"
-    assert pa.VERSION == "1.64" and usine.VERSION == "1.68" and "v1.68" in usine.serveur.instructions
-    assert "40 outils" in usine.__doc__ and "router_message_a2a" in usine.__doc__
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 41 and usine.OUTILS[-6] == "router_message_a2a"
+    assert pa.VERSION == "1.64" and usine.VERSION == "1.69" and "v1.69" in usine.serveur.instructions
+    assert "41 outils" in usine.__doc__ and "router_message_a2a" in usine.__doc__
     assert "router_message_a2a" in usine.serveur.instructions
     assert "router_message_a2a" not in usine.OPERATIONS_STYMPHALE       # la passerelle ne se route pas elle-même
     assert all(statut in outils["router_message_a2a"].description for statut in (
