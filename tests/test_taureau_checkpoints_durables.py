@@ -1386,9 +1386,9 @@ PLAN_MCP = {"etapes": [{"nom": "lire", "effet": A}, {"nom": "publier", "effet": 
 
 def test_mcp_expose_l_outil(usine):
     outils = {o.name: o for o in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 41 and usine.OUTILS[-13] == "gerer_checkpoint_taureau"
-    assert ta.VERSION == "1.57" and usine.VERSION == "1.69" and "v1.69" in usine.serveur.instructions
-    assert "41 outils" in usine.__doc__ and "gerer_checkpoint_taureau" in usine.__doc__
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 42 and usine.OUTILS[-14] == "gerer_checkpoint_taureau"
+    assert ta.VERSION == "1.57" and usine.VERSION == "1.70" and "v1.70" in usine.serveur.instructions
+    assert "42 outils" in usine.__doc__ and "gerer_checkpoint_taureau" in usine.__doc__
     assert "gerer_checkpoint_taureau" not in usine.OPERATIONS_STYMPHALE
     description = outils["gerer_checkpoint_taureau"].description
     assert all(mot in description for mot in (*ta.MODES, *ta.EFFETS, ta.REPRISE_CERTIFIEE_Z3, ta.EFFET_INCERTAIN))

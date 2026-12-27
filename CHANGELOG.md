@@ -3,6 +3,72 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.70.0] — 2026-12-27 · Trajectoires d'agent distillées en Skills à 0 token, certifiés par Z3
+
+Étape 81, huitième du Cycle II : **81 / 86 étapes**.
+
+### Ajouté
+
+- **`src/apprentissage_trajectoires_agent.py`** : une suite d'appels d'outils réussie plusieurs fois de la même façon devient un Skill,
+  rejoué sans modèle. Dépendances : la bibliothèque standard et `z3-solver`. `distiller_competence` (étape 48) retient des
+  conclusions ; ce module retient des procédures.
+  1. **Trajectoires (`Trajectoire`).** But, entrées, étapes (outil, arguments, résultat, latence, tokens), score, empreinte SHA-256.
+     Secret, consigne cachée et caractère invisible sont refusés à l'entrée. Une exécution ne compte qu'une fois. `depuis_mission`
+     convertit une mission de l'étape 74.
+  2. **Distillation.** Au moins deux réussites de même but, mêmes outils, mêmes formes d'arguments. Chaque argument doit avoir une
+     source vraie pour tous les exemples : constante, mot du but, entrée, résultat d'une étape précédente. S'il en a plusieurs,
+     toutes sont gardées et doivent s'accorder à l'exécution. Sans source, la tâche est refusée (`ARGUMENT_INEXPLIQUE`).
+  3. **Index.** Un but est retrouvé par ses mots fixes : une lecture de dictionnaire par disposition de variables connue.
+- **`prouver_promotion`** : Z3 cherche un contre-exemple à quatre énoncés. Taux historique d'au moins 0,90 ; aucune action interdite, ni
+  irréversible sans garde-fou, quelle que soit la réponse du garde-fou ; coût nul et inférieur au coût observé, pour tout nombre
+  d'exécutions ; aucun argument pris dans une étape à venir. Un doute de Z3 est un refus.
+- **`ApprentissageTrajectoires`** : journal signé HMAC-SHA256 et chaîné, qui fait foi ; registre des Skills signé, refait depuis le journal
+  s'il est altéré. Un échec, d'où qu'il vienne, est inscrit et retire aussitôt un Skill passé sous le seuil. Les étapes réversibles d'une
+  exécution manquée sont défaites, les autres sont signalées dans `non_defaits`.
+- **`OutilSkill`** : l'humain classe chaque outil (lecture, réversible, irréversible, interdit). Une trajectoire ne peut rien déclarer
+  là-dessus ; un outil inconnu est interdit.
+- **Outil MCP `apprendre_trajectoires(mode, contenu_json)`**, le quarante-deuxième : `enregistrer`, `distiller`, `executer`, `lister`,
+  `verifier`. Son catalogue se limite aux treize opérations de lecture du serveur.
+- **Commande** `python -m src.apprentissage_trajectoires_agent` : `--demo`, `--lister`.
+- **`tests/test_apprentissage_trajectoires_agent.py`** : 40 tests. Soixante programmes tirés au hasard produisent des exemples ; sur des
+  entrées neuves, le Skill rend le même résultat ou rend la main. La preuve est comparée à un calcul exhaustif sur 200 dossiers.
+  Cinquante-huit garde-fous retirés un à un : chacun fait échouer un test.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.70, 42 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou le rang d'un outil
+  suivent. `tests/conftest.py` : clé, journal et Skills temporaires.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5 ; Skill de trois étapes dont les outils lisent un
+dictionnaire en mémoire, 1 000 exécutions par lancement, trois lancements.
+
+| Étape | Médiane | P95 |
+|---|---:|---:|
+| Du but au résultat (`repondre`) | 0,013 à 0,014 ms | 0,017 à 0,021 ms |
+| Skill appelé par son nom (`executer`) | 0,007 ms | 0,008 à 0,014 ms |
+| Preuve Z3 d'une promotion | 1,3 ms | 1,4 à 1,5 ms |
+
+Démonstration : 1 000 tâches répétées, 1 000 résultats justes, 0 token. L'économie est de 100 % sur ces tâches et de 99,7 % en comptant les
+trois exemples d'apprentissage. Le coût du modèle (1 800 tokens par tâche) est simulé, pas mesuré ; le zéro ne l'est pas : le Skill
+n'appelle aucun modèle.
+
+Suite complète : 6 313 tests, 6 301 passés et 12 ignorés, répartis sur quatre processus en 4 min 43. Six tests de durée, rouges sous
+cette charge, sont verts rejoués au repos. La compression moyenne des modules en squelettes, qui doit rester à 85 %, est à 85,22 %.
+
+### Limites
+
+- Le score vient de celui qui enregistre. Un détenteur de la clé peut inventer des réussites ; le catalogue borne alors le dégât.
+- Une variable collée dans un texte plus long (`rapports/C-7.json`) n'est pas reconnue. Une valeur de plusieurs mots s'écrit entre
+  guillemets. Un même but dit autrement est un autre but.
+- Tout l'historique compte : après dix échecs, il faut quatre-vingt-dix réussites. Les réussites d'un Skill ne comptent pas, personne ne
+  les a jugées ; ses échecs, si.
+- Avec deux exemples, un taux de 100 % ne dit pas grand-chose. C'est le minimum demandé, pas une garantie.
+- Le journal garde arguments et résultats en clair, hors du dépôt. Qui peut écrire dans son dossier peut en couper les dernières lignes
+  sans être vu, tant qu'aucun Skill n'en a été tiré depuis.
+- Les 0,1 ms ne comprennent pas le travail des outils : une lecture de fichier ou de réseau s'y ajoute.
+
 ## [1.69.0] — 2026-12-27 · Bac à sable d'outils réversible, certifié par Z3
 
 Étape 80, septième du Cycle II : **80 / 86 étapes**.

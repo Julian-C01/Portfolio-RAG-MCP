@@ -1011,9 +1011,9 @@ def _appeler(usine, mode, contenu, outil="gouverner_budget_agent") -> dict:
 
 def test_mcp_expose_l_outil(usine):
     outils = {outil.name: outil for outil in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 41 and usine.OUTILS[-4] == "gouverner_budget_agent"
-    assert gb.VERSION == "1.66" and usine.VERSION == "1.69" and "v1.69" in usine.serveur.instructions
-    assert "41 outils" in usine.__doc__ and "gouverner_budget_agent" in usine.__doc__
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 42 and usine.OUTILS[-5] == "gouverner_budget_agent"
+    assert gb.VERSION == "1.66" and usine.VERSION == "1.70" and "v1.70" in usine.serveur.instructions
+    assert "42 outils" in usine.__doc__ and "gouverner_budget_agent" in usine.__doc__
     assert "gouverner_budget_agent" in usine.serveur.instructions
     assert "gouverner_budget_agent" not in usine.OPERATIONS_STYMPHALE
     assert all(f"`{mode}`" in outils["gouverner_budget_agent"].description for mode in gb.MODES)

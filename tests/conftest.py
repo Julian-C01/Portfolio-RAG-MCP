@@ -73,5 +73,10 @@ def _journal_ai_act_temporaire(tmp_path_factory):
     mp.setenv("USINE_BAC_SABLE_DOSSIER", str(bac / "transactions"))
     mp.delenv("USINE_BAC_SABLE_CLE", raising=False)
     mp.delenv("USINE_BAC_SABLE_POLITIQUE", raising=False)
+    # v1.70 : ni la clé, ni le journal, ni les Skills des trajectoires
+    trajectoires = tmp_path_factory.mktemp("trajectoires")
+    mp.setenv("USINE_TRAJECTOIRES_CLE_CHEMIN", str(trajectoires / "trajectoires.cle"))
+    mp.setenv("USINE_TRAJECTOIRES_DOSSIER", str(trajectoires / "journal"))
+    mp.delenv("USINE_TRAJECTOIRES_CLE", raising=False)
     yield
     mp.undo()

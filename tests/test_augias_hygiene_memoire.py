@@ -1100,14 +1100,14 @@ def _appeler(usine, **arguments) -> dict:
 
 def test_mcp_outil_declare(usine):
     outils = {t.name: t for t in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 41 and usine.OUTILS[-15] == "purger_ecuries_augias"
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 42 and usine.OUTILS[-16] == "purger_ecuries_augias"
     outil = outils["purger_ecuries_augias"]
     schema = outil.model_dump(by_alias=True)["inputSchema"]
     assert set(schema["properties"]) == {"entrees_json", "mode", "options_json"} and not schema.get("required")
     assert schema["properties"]["mode"]["default"] == "simulation"
     assert all(mot in outil.description for mot in (*au.MODES, au.PURGE_CERTIFIEE_Z3, au.PURGE_BLOQUEE_Z3))
-    assert au.VERSION == "1.55" and usine.VERSION == "1.69" and "v1.69" in usine.serveur.instructions
-    assert "41 outils" in usine.__doc__ and "purger_ecuries_augias" in usine.__doc__
+    assert au.VERSION == "1.55" and usine.VERSION == "1.70" and "v1.70" in usine.serveur.instructions
+    assert "42 outils" in usine.__doc__ and "purger_ecuries_augias" in usine.__doc__
     assert "purger_ecuries_augias" in usine.serveur.instructions
 
 

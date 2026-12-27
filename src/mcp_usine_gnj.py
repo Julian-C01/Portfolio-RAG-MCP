@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.69) : 41 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.70) : 42 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -129,6 +129,9 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
 - simuler_bac_sable_outils : plan d'agent joué à blanc sur des copies (v1.69) : fichiers, SQL en mémoire, API
                     simulée ; impact mesuré, bornes et retour à l'identique prouvés par Z3, certificat signé. N'écrit
                     que dans l'atelier ouvert par l'humain, et sait tout défaire.
+- apprendre_trajectoires : une tâche réussie plusieurs fois de la même façon devient un Skill rejoué à 0 token
+                    (v1.70) ; variables lues dans le but, promotion prouvée par Z3, retrait dès que le taux passe
+                    sous 0,90. Outils de lecture seulement.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -150,7 +153,7 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.69"
+VERSION = "1.70"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
@@ -162,7 +165,8 @@ OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_cont
           "confiner_agent_diomede", "sceller_passeport_hippolyte", "synchroniser_consensus_geryon",
           "forger_benchmark_hesperides", "eprouver_chaos_cerbere", "executer_agent_reflexif",
           "router_message_a2a", "gerer_memoire_travail", "gouverner_budget_agent",
-          "soumettre_validation_humaine", "deliberer_tribunal_agents", "simuler_bac_sable_outils")
+          "soumettre_validation_humaine", "deliberer_tribunal_agents", "simuler_bac_sable_outils",
+          "apprendre_trajectoires")
 # Outils qu'un lot ordonnancé peut lancer dans des fils : lecture et calcul seulement, rien qui publie, écrive un
 # registre, exécute une action ou purge.
 OPERATIONS_STYMPHALE = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "analyser_lacunes_prospectives",
@@ -173,7 +177,7 @@ TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": l
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.69 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.70 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -285,7 +289,10 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.69 : contexte_chirur
                     "quelle objection tient encore et dans quel cas, "
                     "simuler_bac_sable_outils avant de modifier des fichiers, de lancer un SQL qui écrit ou d'appeler une "
                     "API : le plan est joué à blanc ; IMPACT_CERTIFIE_Z3 donne l'impact exact et un certificat, "
-                    "IMPACT_REFUSE_Z3 et PLAN_BLOQUE disent quoi corriger ; ne pas agir après un refus.")
+                    "IMPACT_REFUSE_Z3 et PLAN_BLOQUE disent quoi corriger ; ne pas agir après un refus, "
+                    "apprendre_trajectoires avant de refaire une tâche déjà faite : `executer` avec le but rend le "
+                    "résultat à 0 token si un Skill prouvé le couvre, RENVOI_LLM sinon ; une fois la tâche faite et "
+                    "jugée, `enregistrer` sa trajectoire, puis `distiller`.")
 
 
 def racine() -> Path:
@@ -1556,6 +1563,32 @@ def simuler_bac_sable_outils(mode: str = "simuler", contenu_json: str | dict = "
     from src import graphe_agent_reflexif as graphe
     try:
         return _masquer(bac.simuler_bac_sable_outils(mode, contenu_json, racine()))
+    except (graphe.ErreurGraphe, OSError) as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def apprendre_trajectoires(mode: str = "lister", contenu_json: str | dict = "") -> str:
+    """Retour d'expérience : une suite d'appels d'outils réussie au moins deux fois devient un Skill rejoué sans modèle, à
+    0 token. À appeler avant de refaire une tâche répétée, et après l'avoir faite. Rend du JSON compact.
+    - `executer` : {"objectif", "entrees"} ou {"skill", "parametres"}. SKILL_EXECUTE rend `resultat` ; RENVOI_LLM : aucun
+      Skill ne couvre ce cas, faire la tâche soi-même ; ECHEC : un outil a échoué, le Skill est retiré si son taux passe
+      sous 0,90. L'objectif s'écrit comme dans les exemples, seules les valeurs changent ; une valeur de plusieurs mots
+      se met entre guillemets.
+    - `enregistrer` : {"trajectoires": [{"execution" (identifiant unique), "objectif", "score" (0 à 1, réussie dès 0,8),
+      "entrees" (facultatif, valeurs simples), "etapes": [{"outil", "arguments", "resultat", "tokens", "latence_ms",
+      "ok"}]}]}. Donner `resultat` : c'est lui qui montre qu'un argument vient de l'étape d'avant. Secret, consigne
+      cachée ou caractère invisible : REFUSE. Enregistrer aussi les échecs, ils comptent dans le taux.
+    - `distiller` : refait les Skills. `promus`, `retires`, `actifs`, et `refus` avec la raison : ARGUMENT_INEXPLIQUE (rien
+      dans le but ni dans les résultats ne dit d'où vient la valeur), ou un énoncé que Z3 n'a pas prouvé (TAUX_MINIMAL,
+      AUCUNE_ACTION_SANS_GARDE_FOU, COUT_NUL_ET_INFERIEUR, ARGUMENTS_FONDES).
+    - `lister` : les Skills signés, ceux écartés et pourquoi, les outils admis (lecture seulement).
+    - `verifier` : {"certificat"} ; signature et état d'un Skill."""
+    from src import apprentissage_trajectoires_agent as apprentissage
+    from src import graphe_agent_reflexif as graphe
+    try:
+        return _masquer(apprentissage.apprendre_trajectoires(
+            mode, contenu_json, {nom: globals()[nom] for nom in OPERATIONS_STYMPHALE}))
     except (graphe.ErreurGraphe, OSError) as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
