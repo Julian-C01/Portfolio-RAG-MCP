@@ -47,5 +47,9 @@ def _journal_ai_act_temporaire(tmp_path_factory):
     # v1.63 : la clé des traces d'agent n'est jamais créée dans le dossier personnel
     mp.setenv("USINE_GRAPHE_CLE_CHEMIN", str(tmp_path_factory.mktemp("cle_graphe") / "graphe.cle"))
     mp.delenv("USINE_GRAPHE_CLE", raising=False)
+    # v1.64 : la clé de la passerelle hors du dossier personnel, et pas de serveurs déclarés sur le poste
+    mp.setenv("USINE_A2A_CLE_CHEMIN", str(tmp_path_factory.mktemp("cle_a2a") / "a2a.cle"))
+    mp.delenv("USINE_A2A_CLE", raising=False)
+    mp.delenv("USINE_A2A_CONFIG", raising=False)
     yield
     mp.undo()

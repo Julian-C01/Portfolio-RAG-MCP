@@ -3,6 +3,81 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.64.0] — 2026-12-27 · Passerelle MCP et agent à agent signée
+
+Étape 75, deuxième du Cycle II : **75 / 86 étapes**.
+
+### Ajouté
+
+- **`src/passerelle_mcp_a2a.py`** : un agent appelle un outil MCP ou un autre agent par la même porte. Aucun modèle, 0 token
+  cloud ; dépendances : la bibliothèque standard, `z3-solver`, le SDK `mcp` et `jsonschema`, qu'il apporte.
+  1. **Registre et découverte.** Fonctions Python, serveur MCP en processus, commande stdio ou adresse HTTP, joints par le
+     client du SDK officiel. Chaque outil porte un schéma typé, une empreinte et un niveau : `lecture`, `ecriture` ou
+     `critique`. L'hôte fixe le niveau, critique s'il ne dit rien ; les annotations du serveur peuvent le durcir, jamais
+     l'adoucir. Une définition qui change suspend l'outil jusqu'à approbation, même après un retrait. Les schémas reçus
+     n'ouvrent aucune connexion, et leurs expressions régulières ne sont pas exécutées.
+  2. **Message signé.** `id_message, emetteur, destinataire, intention, charge_utile, horodatage, nonce, signature_hmac`.
+     HMAC-SHA256 sur les sept autres champs, avec une clé par agent dérivée de la clé maîtresse : aucun ne signe pour un
+     autre. `generation` révoque une clé.
+  3. **Rejets avant la preuve.** Non signé, émetteur inconnu, altéré, périmé, daté du futur, rejoué. Le nonce est retenu tant
+     que le message serait frais, avec un quota par émetteur ; il est consommé même si la preuve refuse ensuite.
+  4. **`VerifierAutorisationA2A`.** Avant tout routage : capacité détenue, destinataire sur liste blanche, risque sous le
+     plafond de la session. UNSAT, on route ; SAT, refus motivé. Python refait le contrôle ; un désaccord ou un doute
+     refusent. L'anti-rejeu est prouvé pour toute durée de vie, toute dérive et tout redémarrage ; chacune des six règles
+     est nécessaire.
+  5. **Appels en chaîne.** Un agent appelé hérite du plafond de son appelant, sans pouvoir le relever ; quatre appels
+     imbriqués au plus.
+  6. **Pont avec l'étape 74.** `outils_pour_graphe` donne à un `GrapheAgentReflexif` les outils que ses capacités permettent ;
+     `enregistrer_graphe` fait d'un graphe un agent à qui l'on confie une mission.
+  7. **Journal.** Un reçu chaîné SHA-256 et signé par message authentique, sans données. Les messages rejetés avant la preuve
+     sont comptés, pas inscrits : ils ne peuvent pas chasser les reçus.
+- **Outil MCP `router_message_a2a(mode, contenu_json)`**, le trente-sixième : `decouvrir`, `router`, `prouver`, `verifier`. Sans
+  configuration, il joint les treize lectures de l'usine ; l'hôte déclare serveurs, agents et plafond dans
+  `$USINE_A2A_CONFIG`. L'appelant peut abaisser le plafond, pas le relever.
+- **Commande** `python -m src.passerelle_mcp_a2a` : `--demo`, `--protocole`, `--prouver`, `--verifier`, `--cle-agent`, `--banc`.
+- **`tests/test_passerelle_mcp_a2a.py`** : 181 tests, dont 600 autorisations tirées au hasard face à un oracle
+  indépendant, 15 000 présentations de messages sous une horloge capricieuse, et de vrais serveurs MCP en processus, en
+  stdio et en HTTP. Cinquante et un garde-fous retirés un à un : chacun fait échouer un test.
+
+### Modifié
+
+- `src/graphe_agent_reflexif.py` : `charger_cle` accepte d'autres noms de variables et de fichier, pour servir aux deux étapes.
+- `src/mcp_usine_gnj.py` : version 1.64, 36 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou le rang
+  d'un outil suivent. `tests/conftest.py` : clé de la passerelle temporaire.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5 ; 500 essais par ligne, trois passes
+concordantes, destinataires immédiats.
+
+| Opération | Médiane | P95 |
+|---|---:|---:|
+| Recherche parmi 501 outils | 0,34 ms | 0,36 à 0,39 ms |
+| Inscription d'un serveur local d'un outil, puis retrait | 0,85 ms | 0,89 à 1,10 ms |
+| Appel d'un outil local : message, signature, preuve, reçu | 0,54 ms | 0,58 à 0,59 ms |
+| Échange entre deux agents, dont un appel imbriqué (deux routages) | 1,07 ms | 1,13 à 1,41 ms |
+| Refus par Z3 | 0,99 ms | 1,07 à 1,11 ms |
+| Rejet d'un message altéré ou rejoué, déjà lu | 0,01 ms | 0,01 ms |
+
+- Vrai serveur MCP en stdio : 1,8 ms par appel en médiane (200 appels), mais 1,6 s pour le lancer et découvrir ses outils. En
+  HTTP sur le même poste : 2,2 ms par appel (100 appels). Le budget de 2 ms vaut pour la passerelle, pas pour le serveur
+  d'en face. Aucun serveur sur une autre machine n'a été mesuré.
+
+Suite complète : 5 431 tests, 5 419 passés et 12 ignorés (sans `optuna` ni llama-server local), répartis sur plusieurs
+processus.
+
+### Limites
+
+- HMAC est symétrique : la passerelle connaît toutes les clés, doit rester chez l'hôte, et elle seule vérifie.
+- Le cache de nonces est en mémoire. Un redémarrage est couvert si l'horloge du poste ne recule pas entre-temps ; deux
+  passerelles actives sur la même clé ne partagent pas leur cache.
+- Aucune avance d'horloge n'est admise par défaut (`derive_ms=0`). En admettre une repousse d'autant le premier message accepté
+  après un démarrage : sans cela, un message daté du futur pourrait resservir.
+- Le protocole prouvé est un modèle des règles, pas le code ; les tests relient les deux.
+- Plafond et profondeur hérités suivent le fil d'exécution : un agent qui ouvre ses propres fils, ou un serveur distant, les
+  perd.
+- Un serveur HTTP qui demande une authentification se déclare en Python, par un transport du SDK, pas dans le fichier.
+
 ## [1.63.0] — 2026-12-27 · Graphe d'états agentique et boucle réflexive
 
 Étape 74, première du Cycle II « L'Ère des Agents IA Gouvernés & Frontière » (étapes 74 à 86) : **74 / 86 étapes**.

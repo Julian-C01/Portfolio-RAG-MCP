@@ -995,10 +995,10 @@ def _appeler(usine, **arguments) -> dict:
 
 def test_mcp_expose_l_outil(usine):
     outils = {o.name: o for o in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 35
-    assert usine.OUTILS[-1] == "executer_agent_reflexif"
-    assert ga.VERSION == usine.VERSION == "1.63" and "v1.63" in usine.serveur.instructions
-    assert "35 outils" in usine.__doc__ and "executer_agent_reflexif" in usine.__doc__
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 36
+    assert usine.OUTILS[-2] == "executer_agent_reflexif"
+    assert ga.VERSION == "1.63" and usine.VERSION == "1.64" and "v1.64" in usine.serveur.instructions
+    assert "36 outils" in usine.__doc__ and "executer_agent_reflexif" in usine.__doc__
     assert "executer_agent_reflexif" in usine.serveur.instructions
     assert "executer_agent_reflexif" not in usine.OPERATIONS_STYMPHALE  # un agent n'en lance pas un autre
     assert len(usine.OPERATIONS_STYMPHALE) == 13 and "treize" in outils["executer_agent_reflexif"].description

@@ -1350,12 +1350,14 @@ class GrapheAgentReflexif:
 
 
 # ------------------------------------------------------------------------------------------------- clé, banc, façade
-def charger_cle(creer: bool = False) -> bytes:
+def charger_cle(creer: bool = False, *, variable: str = VARIABLE_CLE, variable_chemin: str = VARIABLE_CLE_CHEMIN,
+                fichier: str = "graphe.cle") -> bytes:
     """Clé en hexadécimal, prise dans l'environnement, sinon dans un fichier hors du dépôt. Elle n'est créée qu'à la
-    première trace : une clé neuve à la vérification ferait passer toute trace pour un faux."""
-    brut, chemin = os.environ.get(VARIABLE_CLE), None
+    première trace : une clé neuve à la vérification ferait passer toute trace pour un faux. L'étape 75 y lit aussi la
+    sienne, sous d'autres noms."""
+    brut, chemin = os.environ.get(variable), None
     if not brut:
-        chemin = Path(os.environ.get(VARIABLE_CLE_CHEMIN) or Path.home() / ".usine-gnj" / "graphe.cle")
+        chemin = Path(os.environ.get(variable_chemin) or Path.home() / ".usine-gnj" / fichier)
         if creer and not chemin.exists():
             chemin.parent.mkdir(parents=True, exist_ok=True)
             with contextlib.suppress(FileExistsError), os.fdopen(
@@ -1367,7 +1369,7 @@ def charger_cle(creer: bool = False) -> bytes:
         try:
             brut = chemin.read_text(encoding="ascii").strip()
         except FileNotFoundError:
-            raise ErreurGraphe(f"clé de signature absente ({VARIABLE_CLE} ou {VARIABLE_CLE_CHEMIN})") from None
+            raise ErreurGraphe(f"clé de signature absente ({variable} ou {variable_chemin})") from None
         except (OSError, ValueError) as exc:
             raise ErreurGraphe(f"clé de signature illisible ({type(exc).__name__})") from None
         if not brut:
