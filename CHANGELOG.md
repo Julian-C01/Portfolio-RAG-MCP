@@ -3,6 +3,86 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.65.0] — 2026-12-27 · Mémoire de travail d'un agent, résumé certifié
+
+Étape 76, troisième du Cycle II : **76 / 86 étapes**.
+
+### Ajouté
+
+- **`src/memoire_travail_agent.py`** : une session longue tient dans un petit contexte, et Z3 prouve qu'aucun fait critique n'y
+  manque avant que le résumé ne remplace l'historique. Sans modèle par défaut, 0 token cloud ; dépendances : la
+  bibliothèque standard et `z3-solver`.
+  1. **Classement.** Une étape est `CRITIQUE` si elle porte une contrainte, une décision, un montant ou un identifiant, ou si
+     l'hôte l'a épinglée ; sinon `CONTEXTUEL`. Le fait est gardé mot pour mot : la ligne ou la phrase entière, ou l'objet JSON
+     qui le porte, nombres écrits comme à la source. Des journaux, traces de pile et code, seuls sortent les montants et les
+     identifiants précédés de leur nom.
+  2. **Fenêtre et épisodes.** Les cinq dernières étapes restent brutes, au caractère près. Les plus anciennes forment des
+     épisodes ; au-delà de trois d'un même niveau, les plus vieux fusionnent au niveau supérieur. Un fait répété n'est écrit
+     qu'une fois, avec les rangs de toutes ses étapes et qui l'a dit.
+  3. **Traçabilité.** L'empreinte SHA-256 d'un épisode couvre celles de ses étapes sources. Chaque compression adoptée rend un
+     certificat chaîné, signé HMAC-SHA256, sans contenu ; `rappeler` rend l'étape d'origine.
+  4. **`VerifierRetentionCritiqueZ3`.** Le texte final est relu, puis confronté aux étapes d'origine : tous les faits critiques
+     présents, aucun altéré ni ajouté, chaque étape couverte une seule fois, budget tenu, fenêtre comprise. UNSAT, on adopte ;
+     SAT, on refuse, le fait perdu est nommé et la mémoire garde son état d'avant. Python refait le contrôle ; un désaccord ou
+     un doute refusent.
+  5. **Modèle local, facultatif** (`resumeur="local"`, llama-server Vulkan sur 127.0.0.1:8080). Il résume le contexte sans voir
+     les faits critiques ; sa phrase est jetée si elle porte un nombre absent des lignes sources, une contrainte, une
+     décision, un montant ou un identifiant. Éteint ou infidèle, le résumé extractif reste.
+- **Pont avec l'étape 74** : `GrapheAgentReflexif(..., memoire=...)` inscrit chaque mission (objectif, actions, résultats, échecs)
+  et complète les données de la suivante par les valeurs déjà connues. Une mémoire pleine refuse avant toute action.
+- **Outil MCP `gerer_memoire_travail(mode, contenu_json)`**, le trente-septième : `compresser`, `rappeler`, `prouver` (juge aussi un
+  résumé écrit ailleurs), `verifier`, `oublier`. Les étapes viennent d'une session nommée, d'un fichier JSON Lines du dépôt ou
+  de l'appel. `executer_agent_reflexif` accepte `session` et y inscrit ses missions.
+- **Commande** `python -m src.memoire_travail_agent` : `--demo`, `--compresser`, `--banc`.
+- **`tests/test_memoire_travail_agent.py`** : 171 tests. Les faits semés dans les sessions sont relevés à l'écriture, sans passer
+  par le classement ; chaque fait retiré un à un est refusé et nommé ; 300 altérations d'un caractère au hasard sont toutes
+  refusées. Quarante-sept garde-fous retirés un à un : quarante-six font échouer un test, le dernier est redondant.
+
+### Modifié
+
+- `src/graphe_agent_reflexif.py` : paramètre `memoire` et option `session`. Sans eux, rien ne change.
+- `src/mcp_usine_gnj.py` : version 1.65, 37 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou le rang
+  d'un outil suivent. `tests/conftest.py` : clé de la mémoire temporaire.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5 ; session d'exemple de 60 étapes,
+30 essais par ligne, trois passes.
+
+| Opération | Médiane | P95 |
+|---|---:|---:|
+| Lecture et classement des 60 étapes (63 000 caractères), secrets masqués | 41,7 ms | 42,4 à 46,5 ms |
+| Première compression des étapes classées, preuve et certificat compris | 10,3 ms | 10,7 à 12,6 ms |
+| Une étape de plus, puis nouvelle compression | 5,8 ms | 6,3 à 7,5 ms |
+| Preuve Z3 seule | 4,4 ms | 4,7 à 5,8 ms |
+
+| Session de 60 étapes | Tokens estimés | Réduction | Verdict |
+|---|---:|---:|---|
+| Session d'exemple, fabriquée (contrôle de factures) | 15 874 → 2 364 | 85,1 % | certifiée |
+| Extraits réels du dépôt : code et historique Git | 40 659 → 4 321 | 89,4 % | certifiée |
+| Extraits réels du dépôt : code, historique Git et procédures internes | 33 064 → 5 084 | 84,6 % | refusée, budget dépassé de 125 tokens |
+
+- Les 85 % se comptent sur tout le contexte, fenêtre brute comprise. Compté avec le tokenizer de Qwen2.5-Coder au lieu de la
+  règle des quatre caractères, l'exemple passe de 36 354 à 5 094 tokens, soit 86,0 %.
+- Avec Qwen2.5-Coder-7B sur la RX 6700 XT pour résumer les épisodes : 10,7 s pour la première compression (un essai), les cinq
+  phrases admises, 85,4 %.
+- Un tirage au hasard de montants et d'identifiants a trouvé deux pertes silencieuses que les tests ne voyaient pas (une ligne
+  finie par « ; » prise pour du code, « réf. » prise pour une fin de phrase). Corrigées ; plus de 350 000 tirages depuis, aucune perte.
+
+Suite complète : 5 602 tests, 5 590 passés et 12 ignorés (sans `optuna` ni llama-server local ; un test de latence
+voisin, rouge sous charge, est vert rejoué seul), répartis sur plusieurs processus.
+
+### Limites
+
+- La preuve porte sur ce que le classement a jugé critique. Une consigne sans aucun mot d'obligation (« réponds en anglais »)
+  passe pour du contexte : l'épingler. Les dates seules, les chemins et les noms propres ne sont pas des faits critiques.
+- Une session dense en règles et en montants peut ne pas atteindre 85 % : la compression est alors refusée, l'historique reste
+  brut, et `plancher_jetons` dit ce qui est atteignable.
+- Aucune vraie session d'agent de plus de cinquante étapes n'a encore été mesurée : les extraits réels sont assemblés.
+- La réduction porte sur le contexte. Les étapes brutes restent en mémoire vive, et une session du serveur MCP disparaît avec
+  lui.
+- HMAC est symétrique : qui détient la clé peut sceller un faux ; les étapes d'origine le démentent.
+
 ## [1.64.0] — 2026-12-27 · Passerelle MCP et agent à agent signée
 
 Étape 75, deuxième du Cycle II : **75 / 86 étapes**.

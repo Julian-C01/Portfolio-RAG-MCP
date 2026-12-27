@@ -1281,11 +1281,13 @@ class _Course:
 class GrapheAgentReflexif:
     """L'agent. `outils` : ceux qu'il a le droit d'appeler. `cle` signe les traces. `controle(resultat)` juge
     l'ensemble des résultats. `reflecteur(etat, outils)` : la correction de l'hôte, essayée en premier.
-    `reflexion="local"` consulte ensuite le modèle local ; les règles déterministes ferment toujours la marche."""
+    `reflexion="local"` consulte ensuite le modèle local ; les règles déterministes ferment toujours la marche.
+    `memoire` : un `MemoireTravailAgent` (étape 76) ; elle fournit les valeurs déjà connues de la session, puis inscrit
+    chaque exécution. Le modèle local ne la voit pas."""
 
     def __init__(self, outils: Iterable, cle: bytes, *, controle: Callable | None = None,
                  reflecteur: Callable | None = None, reflexion: str = DETERMINISTE,
-                 conseiller_local: ConseillerLocal | None = None):
+                 conseiller_local: ConseillerLocal | None = None, memoire=None):
         if reflexion not in REFLEXIONS:
             raise ErreurGraphe(f"reflexion : {' ou '.join(REFLEXIONS)} attendu")
         outils = tuple(outils)
@@ -1295,6 +1297,7 @@ class GrapheAgentReflexif:
         if len(self.outils) != len(outils):
             raise ErreurGraphe("outils : deux outils portent le même nom")
         self._cle, self.controle, self.verificateur = _cle_valide(cle), controle, VerifierTransitionZ3()
+        self.memoire = memoire
         self.protocole = self.verificateur.prouver_protocole()["statut"]
         if self.protocole != PROTOCOLE_CERTIFIE_Z3:
             raise ErreurGraphe("protocole non prouvé : l'agent ne démarre pas")
@@ -1309,6 +1312,9 @@ class GrapheAgentReflexif:
         """Mène la mission jusqu'à TERMINE ou ECHEC_BORNE. Ne lève rien pour un échec de la mission."""
         if not isinstance(mission, MissionAgent):
             raise ErreurGraphe("MissionAgent attendue")
+        demandee = mission
+        if self.memoire is not None:
+            mission = self.memoire.preparer(mission, self.outils)
         depart, course = time.perf_counter_ns(), _Course(self, mission)
         etat = course.derouler()
         latences = collections.defaultdict(list)
@@ -1335,7 +1341,10 @@ class GrapheAgentReflexif:
                 self._latences[arete].extend(durees)
             self._comptes.update({"executions": 1, "convergees": etat.noeud == TERMINE, "reflexions": etat.iteration,
                                   "corrigees": etat.noeud == TERMINE and etat.iteration > 0, **preuves})
-        return ResultatAgent(etat, trace)
+        rendu = ResultatAgent(etat, trace)
+        if self.memoire is not None:
+            self.memoire.consigner(rendu, demandee)
+        return rendu
 
     def metriques(self) -> dict:
         """Tableau de bord depuis la création du graphe : convergence, réflexions, preuves, latence par transition."""
@@ -1481,20 +1490,26 @@ def executer_agent_reflexif(mode: str = "executer", contenu_json: str | dict = "
         return tc._canonique({**preuve.vers_dict(), "motif": preuve.motif or None,
                               "iteration_suivante": demande.iteration_suivante})
     champs = ("objectif", "plan", "attendus", "donnees", "max_iterations", "budget_jetons")
-    options = _objet(contenu, (*champs, "replis", "variantes", "reflexion", "trace"), "contenu_json")
+    options = _objet(contenu, (*champs, "replis", "variantes", "reflexion", "trace", "session"), "contenu_json")
     if "objectif" not in options:
         raise ErreurGraphe("contenu_json : `objectif` attendu")
     if type(avec_trace := options.get("trace", True)) is not bool:
         raise ErreurGraphe("trace : true ou false attendu")
     mission = MissionAgent(**{nom: options[nom] for nom in champs if nom in options})
     outils = _outils_de_l_usine(operations or {}, options)
-    graphe = GrapheAgentReflexif(outils, charger_cle(creer=True), reflexion=options.get("reflexion", DETERMINISTE))
+    memoire = None
+    if "session" in options:
+        from src import memoire_travail_agent            # importé ici : ce module s'appuie sur celui-ci
+        memoire = memoire_travail_agent.session_usine(options["session"])
+    graphe = GrapheAgentReflexif(outils, charger_cle(creer=True), reflexion=options.get("reflexion", DETERMINISTE),
+                                 memoire=memoire)
     rendu = graphe.executer(mission)
     trace = rendu.trace.vers_dict()
     return tc._canonique({
         "statut": rendu.statut, "motif": rendu.motif or None, "iterations": rendu.etat.iteration,
         "jetons": rendu.etat.jetons, "resultat": rendu.resultat, "diagnostics": trace["diagnostics"],
-        "preuves": trace["metriques"]["preuves"], **({"trace": trace} if avec_trace else {})})
+        "preuves": trace["metriques"]["preuves"], **({"trace": trace} if avec_trace else {}),
+        **({"session": {"nom": options["session"], "etapes": len(memoire)}} if memoire is not None else {})})
 
 
 def main(arguments: list | None = None) -> int:

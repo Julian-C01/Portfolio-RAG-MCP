@@ -51,5 +51,8 @@ def _journal_ai_act_temporaire(tmp_path_factory):
     mp.setenv("USINE_A2A_CLE_CHEMIN", str(tmp_path_factory.mktemp("cle_a2a") / "a2a.cle"))
     mp.delenv("USINE_A2A_CLE", raising=False)
     mp.delenv("USINE_A2A_CONFIG", raising=False)
+    # v1.65 : la clé des certificats de mémoire n'est jamais créée dans le dossier personnel
+    mp.setenv("USINE_MEMOIRE_CLE_CHEMIN", str(tmp_path_factory.mktemp("cle_memoire") / "memoire.cle"))
+    mp.delenv("USINE_MEMOIRE_CLE", raising=False)
     yield
     mp.undo()
