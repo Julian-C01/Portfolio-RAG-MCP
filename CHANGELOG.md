@@ -3,6 +3,40 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.91.0] — 2026-12-28 · Étape 101 : GNJ Venture Arena, Génération II auto-apprenante
+
+### Ajouté
+
+- **`src/generateur_ventures_gnj.py`**, classe `GenerateurVenturesGNJ` :
+  - `champions_persistants` : deux génomes au plus par niche, gardés d'une vague à l'autre. `apprendre_vague` les croise avec les survivants de
+    la vague et garde aussi ses anticorps : les plans suivent les plus stricts des cinq dernières vagues.
+  - `generer_propositions_autonomes` : des plans au format du tribunal, tirés d'un catalogue de huit offres sur quatre verticales.
+  - `enregistrer_retour_reel` : confiance, clients attendus et panier de la verticale recalculés depuis les résultats saisis.
+- **Observatoire** : `generer_propositions_autonomes` et `enregistrer_retour_reel`, servis par `/api/propositions/generer` et `/api/retour-reel`.
+  La mémoire vit dans l'état scellé ; un état écrit par la v1.90 reste lisible.
+- **Cockpit** : « Générer 3 Plans d'Action IA », « Soumettre au Tribunal Z3 » sur chaque plan, « Saisir Résultat Réel », confiance par verticale.
+- **Tests** : 55 dans `tests/test_generateur_ventures_gnj.py`.
+
+### Choix
+
+- Les règles Z3, le plancher de 75 EUR, la validation humaine et l'arrêt d'urgence ne changent pas. Un plan suit le chemin de toute proposition.
+- Le partage du capital se fait par lot : approuver tous les plans d'un même lot ne déclenche pas l'arrêt d'urgence.
+- Un résultat réel n'est accepté que pour un plan approuvé par le tribunal, et n'écrit aucun montant au grand livre.
+- Une proposition dont `cout_tokens_estime` diffère de `cout_tokens_eur` est refusée : le tribunal ne juge que le second.
+
+### Mesuré (huit vagues de 1 000 000 de vies, 12 générations, graines 42 à 49, ce poste)
+
+- Capital simulé moyen des champions, une valeur par niche, sur des vies qui n'ont servi à aucun choix : 184,8 EUR après la première vague,
+  223,1 après la deuxième, 240,2 après la sixième. Il plafonne ensuite : rien de gagné aux vagues 7 et 8.
+- Affinage d'une vague : environ 0,1 s. Génération d'un lot de plans : moins de 10 ms.
+
+### Limites
+
+- Le noyau Rust n'accepte pas de génomes de départ : la réinjection se fait après la vague, dans un affinage NumPy de 36 000 vies.
+- Prix, contacts et budgets du catalogue sont des hypothèses. Le modèle espère souvent moins d'un client par plan ; le cockpit l'affiche.
+- Trois plans de moins de 10 EUR peuvent être approuvés à la suite sans signature humaine, comme toute petite dépense depuis l'étape 99.
+- `reinitialiser_observatoire` archive aussi la mémoire génétique et repart d'une mémoire vide.
+
 ## [1.90.0] — 2026-12-28 · Cycle V, étape 100 : le cap des 100 / 100 étapes
 
 Dernière étape de la feuille de route, et fin du Cycle V. Il n'y a pas de version 1.89.

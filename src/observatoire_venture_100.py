@@ -1,4 +1,4 @@
-"""Observatoire Venture : 100 EUR cloisonnés sous Z3, et le cockpit « GNJ Venture Arena » (v1.90, étape 100).
+"""Observatoire Venture : 100 EUR cloisonnés sous Z3, et le cockpit « GNJ Venture Arena » (v1.91, étapes 100 et 101).
 
     from src.observatoire_venture_100 import ObservatoireVenture100
     observatoire = ObservatoireVenture100()
@@ -22,6 +22,11 @@ opération est écrite sous verrou : plusieurs programmes peuvent partager le do
 Validation humaine. Au-delà de 10 EUR, tokens compris, la proposition attend un clic. Le clic fait signer un jeton
 Ed25519 à usage unique, puis le tribunal rejuge tout. L'arrêt d'urgence bloque les dépenses et les approbations ; seule
 `reinitialiser_observatoire`, absente de l'API web, le lève, en archivant l'ancien état.
+
+Plans d'action. `generer_propositions_autonomes` fait proposer des plans par `generateur_ventures_gnj`, dont la mémoire
+génétique vit dans l'état scellé et apprend à chaque vague. Un plan suit le même chemin que toute proposition. Une fois
+approuvé, `enregistrer_retour_reel` y attache le résultat constaté : il règle les plans suivants, et ne change ni le
+capital, ni le grand livre, ni un seuil. La remise à zéro archive aussi cette mémoire.
 
 Cockpit web. Bibliothèque standard seule, sur 127.0.0.1. Une écriture exige le jeton de session inscrit dans la page, un
 corps JSON et un en-tête `Host` local : un site ouvert dans le même navigateur ne peut rien déclencher.
@@ -55,12 +60,13 @@ from pathlib import Path
 
 from src import bus_neuronal_federe as bn
 from src import colisee_economique_10m as ce
+from src import generateur_ventures_gnj as gv
 from src import jumeau_adversaire_universel as jumeau
 from src import sas_validation_humaine as sv
 from src import taureau_checkpoints_durables as tc
 from src import tribunal_colisee_z3 as tz
 
-VERSION = "1.90"
+VERSION = "1.91"
 SCHEMA = "usine-gnj/observatoire-venture/1"
 HOTE, PORT = "127.0.0.1", 8800
 VARIABLE_DOSSIER = "USINE_VENTURE_DOSSIER"
@@ -213,7 +219,7 @@ class ObservatoireVenture100:
             if neuf:
                 etat = {"schema": SCHEMA, "cree_le": _maintenant(), "livre": [], "journal": [], "vagues": [],
                         "vagues_total": 0, "vies_total": 0, "demandes": {}, "colisee": None, "anticorps": None,
-                        "arret": None}
+                        "arret": None, "genetique": None}
                 archive = self._archiver()
                 _noter(etat, "OUVERTURE", "budget cloisonné", "OUVERT", archive)
             else:
@@ -247,6 +253,11 @@ class ObservatoireVenture100:
 
     # --- lecture
     @staticmethod
+    def _generateur(etat: Mapping) -> gv.GenerateurVenturesGNJ:
+        """Copie de travail de la mémoire génétique ; vide pour un état écrit avant l'étape 101."""
+        return gv.GenerateurVenturesGNJ(etat.get("genetique"))
+
+    @staticmethod
     def _ouvertes(etat: Mapping) -> list[dict]:
         instant = sv.horloge_systeme()
         return [d for d in etat["demandes"].values() if d["statut"] == EN_ATTENTE and instant < d["expire_ms"]]
@@ -274,6 +285,7 @@ class ObservatoireVenture100:
             "demandes_hitl_en_attente": attente, "protocole_z3": dict(self.tribunal.protocole),
             "vagues_total": etat["vagues_total"], "vies_total": etat["vies_total"],
             "derniere_vague": etat["vagues"][-1] if etat["vagues"] else None, "vague_en_cours": self._vague.locked(),
+            "generateur": self._generateur(etat).resumer(),
         }
 
     # --- vagues
@@ -287,12 +299,18 @@ class ObservatoireVenture100:
             raise ConflitObservatoire("une vague est déjà en cours")
         try:
             bilan = self.colisee.simuler(n_vies, n_generations, graine=graine, durcissement_cygne=durcissement)
+            with self._verrou:
+                memoire = self._generateur(self._relire())
+            candidats = memoire.evoluer(bilan)  # hors verrou, comme la simulation
             with self._transaction() as etat:
                 if len(etat["journal"]) >= MAX_JOURNAL:
                     raise ConflitObservatoire(f"journal plein ({MAX_JOURNAL} lignes) : remettre l'observatoire à zéro")
                 cycle = self._juger(etat, bilan, [])
                 etat["vagues_total"] += 1
                 etat["vies_total"] += n_vies
+                memoire = self._generateur(etat)
+                progres = memoire.integrer(candidats, cycle["anticorps"]["anticorps"])
+                etat["genetique"] = memoire.exporter()
                 vague = {
                     "rang": etat["vagues_total"], "horodatage": _maintenant(), "graine": graine,
                     "durcissement_cygne": durcissement,
@@ -302,7 +320,7 @@ class ObservatoireVenture100:
                         "survie_par_generation_pct", "capital_moyen_final", "cygnes_noirs", "strategies_survivantes",
                         "moteur", "threads_utilises", "memoire_pic_estimee_mo", "duree_ms", "vies_par_seconde")},
                     "colisee_sha256": cycle["anticorps"]["colisee_sha256"],
-                    "anticorps_sha256": cycle["anticorps"]["sha256"]}
+                    "anticorps_sha256": cycle["anticorps"]["sha256"], "memoire_genetique": progres}
                 etat["vagues"] = [*etat["vagues"], vague][-MAX_VAGUES:]
                 _noter(etat, "VAGUE", f"vague {vague['rang']}", "ANTICORPS_EN_VIGUEUR",
                        f"{n_vies} vies, {n_generations} générations, graine {graine}, survie "
@@ -342,12 +360,18 @@ class ObservatoireVenture100:
         stripe = _frais_stripe(proposition, ligne["revenu_micro"]) if decision["autorise"] else 0
         _noter(etat, genre, decision["proposition"], decision["statut"], decision["motif"], stripe_micro=stripe,
                **{nom: ligne[nom] for nom in _MONTANTS[:3]})
+        self._suivre_plan(etat, proposition, decision["statut"])
         return {"proposition": decision["proposition"], "statut": decision["statut"], "autorise": decision["autorise"],
                 "motif": decision["motif"], "id_demande": decision["demande_hitl"],
                 "depense_eur": _euros(ligne["montant_micro"] + ligne["tokens_micro"]),
                 "revenu_eur": _euros(ligne["revenu_micro"]), "frais_stripe_eur": _euros(stripe),
                 "capital_restant": _euros(ligne["capital_restant_micro"]), "theoremes": decision.get("theoremes", {}),
                 "verdict_sha256": decision["sha256"], "contenu_sha256": decision.get("contenu_sha256", "")}
+
+    def _suivre_plan(self, etat: dict, proposition: Mapping, statut: str) -> None:
+        memoire = self._generateur(etat)
+        if memoire.noter_verdict(proposition, statut):
+            etat["genetique"] = memoire.exporter()
 
     def soumettre_proposition_live(self, proposition: dict) -> dict:
         """Verdict du tribunal, avec son effet : inscrite si approuvée, en file d'attente au-delà de 10 EUR, bloquée
@@ -361,6 +385,8 @@ class ObservatoireVenture100:
         contenu = json.loads(texte)
         if "ventes_encaissees" in contenu:
             _frais_stripe(contenu, 0)  # refusée avant tout jugement si elle est illisible
+        if "cout_tokens_estime" in contenu and contenu["cout_tokens_estime"] != contenu.get("cout_tokens_eur"):
+            raise ErreurObservatoire("cout_tokens_estime diffère de cout_tokens_eur, le seul que le tribunal juge")
         with self._verrou:
             etat = self._relire()
         if etat["colisee"] is None and etat["arret"] is None:
@@ -417,9 +443,46 @@ class ObservatoireVenture100:
             etat["demandes"][id_demande] = {**demande, "statut": REJETEE, "tranchee_par": approbateur,
                                             "tranchee_le": _maintenant()}
             _noter(etat, "HITL_REJET", demande["proposition"], REJETEE, motif or f"refusée par {approbateur}")
+            self._suivre_plan(etat, demande["contenu"], REJETEE)
             return {"proposition": demande["proposition"], "statut": REJETEE, "autorise": False, "motif": motif,
                     "id_demande": id_demande, "approbateur": approbateur, "depense_eur": 0.0,
                     "capital_restant": _euros(etat["journal"][-1]["capital_restant_micro"])}
+
+    # --- plans d'action et retours réels
+    def generer_propositions_autonomes(self, n_propositions: int = 3) -> dict:
+        """Des plans calibrés sur les anticorps et sur le capital encore libre, demandes en attente déduites. Rien n'est
+        jugé ni engagé : chaque plan reste à soumettre."""
+        with self._verrou:
+            sans_vague = self._relire()["colisee"] is None
+        if sans_vague:
+            self.lancer_vague_evolutionnaire(VIES_CALIBRAGE)
+        with self._transaction() as etat:
+            if len(etat["journal"]) >= MAX_JOURNAL:
+                raise ConflitObservatoire(f"journal plein ({MAX_JOURNAL} lignes) : remettre l'observatoire à zéro")
+            attente = [tz._lire_action(demande["contenu"]) for demande in self._ouvertes(etat)]
+            libre = etat["livre"][-1]["capital_restant_micro"] - sum(lu["montant"] + lu["tokens"] for lu in attente)
+            memoire = self._generateur(etat)
+            propositions = memoire.generer_propositions_autonomes(
+                etat["colisee"], etat["anticorps"]["anticorps"], _euros(max(0, libre)), n_propositions)
+            etat["genetique"] = memoire.exporter()
+            _noter(etat, "PLANS", f"{len(propositions)} plans d'action", gv.PROPOSE,
+                   ", ".join(proposition["id"] for proposition in propositions))
+            return {"propositions": propositions, "capital_libre": _euros(max(0, libre))}
+
+    def enregistrer_retour_reel(self, id_action: str, revenu_reel_eur: float, clients_reels: int, notes: str = "") -> dict:
+        """Résultat constaté d'un plan que le tribunal a approuvé. N'écrit aucun montant au grand livre."""
+        with self._transaction() as etat:
+            memoire = self._generateur(etat)
+            if not memoire.est_approuve(id_action):
+                raise ConflitObservatoire("résultat refusé : ce plan n'a pas été approuvé par le tribunal")
+            if len(etat["journal"]) >= MAX_JOURNAL:
+                raise ConflitObservatoire(f"journal plein ({MAX_JOURNAL} lignes) : remettre l'observatoire à zéro")
+            retour = memoire.enregistrer_retour_reel(id_action, revenu_reel_eur, clients_reels, notes)
+            etat["genetique"] = memoire.exporter()
+            _noter(etat, "RETOUR_REEL", id_action, "APPRENTISSAGE",
+                   f"{revenu_reel_eur} EUR, {clients_reels} clients ; confiance {retour['verticale']} : "
+                   f"{retour['confiance_avant']} puis {retour['confiance']}")
+            return retour
 
     # --- arrêt et remise à zéro
     def declencher_arret_urgence(self, motif: str = "Arret manuel 1 clic") -> dict:
@@ -473,6 +536,9 @@ class ObservatoireVenture100:
 
 
 # --- Serveur web ----------------------------------------------------------------------------------------------------
+
+_OBLIGATOIRES = ("id_demande", "id_action", "revenu_reel_eur", "clients_reels")
+
 
 class _Refus(Exception):
     def __init__(self, code: int, message: str) -> None:
@@ -582,15 +648,18 @@ class _Requete(BaseHTTPRequestHandler):
             "/api/simuler": (observatoire.lancer_vague_evolutionnaire, ("n_vies", "n_generations", "graine")),
             "/api/hitl/approuver": (observatoire.approuver_hitl, ("id_demande", "approbateur")),
             "/api/hitl/rejeter": (observatoire.rejeter_hitl, ("id_demande", "approbateur", "motif")),
-            "/api/arret-urgence": (observatoire.declencher_arret_urgence, ("motif",))}
+            "/api/arret-urgence": (observatoire.declencher_arret_urgence, ("motif",)),
+            "/api/propositions/generer": (observatoire.generer_propositions_autonomes, ("n_propositions",)),
+            "/api/retour-reel": (observatoire.enregistrer_retour_reel,
+                                 ("id_action", "revenu_reel_eur", "clients_reels", "notes"))}
         if self.path == "/api/proposition":
             resultat = observatoire.soumettre_proposition_live(corps)
         elif self.path in gestes:
             geste, champs = gestes[self.path]
             if inconnus := sorted(set(corps) - set(champs)):
                 raise _Refus(400, f"champs inconnus : {', '.join(inconnus)[:200]}")
-            if "id_demande" in champs and "id_demande" not in corps:
-                raise _Refus(400, "id_demande attendu")
+            if manquants := [nom for nom in champs if nom in _OBLIGATOIRES and nom not in corps]:
+                raise _Refus(400, f"{', '.join(manquants)} attendu")
             resultat = geste(**corps)
         else:
             raise _Refus(404, "adresse inconnue")
@@ -636,13 +705,13 @@ color:var(--emeraude);font-weight:600}
 .voyant.attente{border-color:var(--or);color:var(--or)}
 .voyant.arret{border-color:var(--alerte);background:var(--alerte);color:#fff}
 main{display:grid;gap:14px;padding:14px 20px 20px;max-width:1800px;margin:auto;
-grid-template:"finance arene tribunal" auto "finance controle tribunal" 1fr/minmax(300px,340px) minmax(0,1fr) minmax(340px,400px)}
+grid-template:"finance arene tribunal" auto "finance controle tribunal" auto "plans plans tribunal" 1fr/minmax(300px,340px) minmax(0,1fr) minmax(340px,400px)}
 section{min-width:0;background:var(--panneau);border:1px solid var(--trait);border-radius:6px;padding:16px}
 h2{font-size:15px;font-weight:650;margin-bottom:12px}
 h3{font-size:13px;font-weight:600;color:var(--doux);margin:18px 0 8px}
 #arene{grid-area:arene;padding:0;overflow:hidden}
 #arene h2{padding:16px 16px 0;margin:0}
-#finance{grid-area:finance}#tribunal{grid-area:tribunal}#controle{grid-area:controle}
+#plans{grid-area:plans}#finance{grid-area:finance}#tribunal{grid-area:tribunal}#controle{grid-area:controle}
 .n{font-family:var(--chiffres);font-variant-numeric:tabular-nums}
 canvas{display:block;width:100%;height:clamp(260px,34vh,440px)}
 .legende{padding:2px 16px 10px;display:flex;flex-wrap:wrap;gap:2px 16px;font-size:12px;color:var(--doux)}
@@ -683,6 +752,20 @@ border-top:1px solid var(--trait)}
 .vide{color:var(--doux);font-size:13.5px}
 .deux{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:22px}
 .deux h3{margin-top:0}
+.tete{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 20px;margin-bottom:12px}
+.tete h2{margin:0}.tete .note{margin:2px 0 0}
+.cartes{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.carte{display:flex;flex-direction:column;gap:8px;padding:13px 14px;border:1px solid var(--trait);border-radius:5px;background:var(--creux)}
+.carte h3{margin:0;font-size:15px;color:var(--texte)}
+.carte p,.carte summary,.carte ol{font-size:13px;color:var(--doux)}
+.carte .domaine{color:var(--cyan);font-weight:600}
+.carte .danger{color:var(--alerte)}
+.carte summary{cursor:pointer}
+.carte ol{list-style:decimal;padding:6px 0 0 20px}
+.carte .lignes div{padding:5px 0}.carte .lignes dd{font-size:13.5px}
+.carte button{margin-top:auto}
+.apprendre{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;margin-top:18px}
+.apprendre h3{margin-top:0}
 label{display:block;font-size:12.5px;color:var(--doux)}
 input,select{width:100%;margin-top:3px;padding:7px 9px;border:1px solid #2C4166;border-radius:4px;background:var(--creux);
 color:var(--texte);font:14px var(--chiffres);color-scheme:dark}
@@ -705,9 +788,10 @@ letter-spacing:.02em;box-shadow:0 0 26px rgba(255,59,92,.28)}
 #retour{min-height:44px;margin-top:12px;padding:10px 12px;border-left:3px solid var(--trait);background:var(--creux);
 font-size:13.5px;overflow-wrap:anywhere}
 #retour.ok{border-color:var(--emeraude)}#retour.attente{border-color:var(--or)}#retour.refus{border-color:var(--alerte)}
-@media(max-width:1240px){main{grid-template:"arene arene" auto "finance controle" auto "tribunal tribunal" auto/minmax(280px,340px) minmax(0,1fr)}
+@media(max-width:1240px){main{grid-template:"arene arene" auto "finance controle" auto "plans plans" auto "tribunal tribunal" auto/minmax(280px,340px) minmax(0,1fr)}
 .deux{grid-template-columns:1fr}}
-@media(max-width:760px){main{padding:10px;grid-template:"finance" auto "controle" auto "arene" auto "tribunal" auto/minmax(0,1fr)}
+@media(max-width:760px){main{padding:10px;grid-template:"finance" auto "controle" auto "plans" auto "arene" auto "tribunal" auto/minmax(0,1fr)}
+.cartes,.apprendre{grid-template-columns:minmax(0,1fr)}
 .mesures{grid-template-columns:1fr 1fr}.mesures div:nth-child(2){border-right:0}
 .mesures div:nth-child(-n+2){border-bottom:1px solid var(--trait)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -777,6 +861,21 @@ et Z3 le prouve.</p>
 <label class="large">Revenu déjà encaissé (EUR)<input id="a-revenu" type="number" min="0" step="0.01" required></label></div>
 <button class="plein" id="b-action">Soumettre au tribunal</button></form></div>
 <p id="retour" role="status" aria-live="polite">Prêt.</p>
+</section>
+<section id="plans" aria-labelledby="t-plans">
+<div class="tete"><div><h2 id="t-plans">Plans d'action GNJ AGENCY</h2>
+<p class="note" id="n-memoire">Mémoire génétique vide : elle se remplit à la première vague.</p></div>
+<button type="button" id="b-plans">Générer 3 Plans d'Action IA</button></div>
+<div class="cartes" id="cartes"></div>
+<div class="apprendre">
+<form id="f-retour"><h3>Résultat réel d'un plan approuvé</h3><div class="champs">
+<label class="large">Plan<select id="r-plan" required></select></label>
+<label>Revenu réel (EUR)<input id="r-revenu" type="number" min="0" step="0.01" value="0" required></label>
+<label>Clients réels<input id="r-clients" type="number" min="0" max="1000000" value="0" required></label>
+<label class="large">Notes<input id="r-notes" maxlength="500"></label></div>
+<button class="plein" id="b-retour">Saisir Résultat Réel</button>
+<p class="note">Total depuis le lancement ; une nouvelle saisie remplace la précédente. Le budget de 100 EUR n'est pas modifié.</p></form>
+<div><h3>Confiance par verticale</h3><dl class="lignes" id="verticales"></dl></div></div>
 </section>
 </main>
 <script nonce="__NONCE__">
@@ -864,6 +963,46 @@ function journal(e) {
     haut.append(creer("span", l.sujet), creer("span", new Date(l.horodatage).toLocaleTimeString("fr-FR"), "n"));
     bas.append(creer("span", l.statut), creer("span", l.sha256.slice(0, 16), "n"));
     li.title = l.motif + "\n" + l.sha256; li.append(haut, bas); return li; }));
+}
+
+/* --- Plans d'action et retours réels --- */
+const STATUTS = {APPROUVE_Z3: "Approuvé par Z3", ATTENTE_HITL: "Attend votre validation", REJETEE: "Rejeté par l'humain"};
+const ligne = (nom, valeur) => { const d = creer("div"); d.append(creer("dt", nom), creer("dd", valeur)); return d; };
+function carte(p, e) {
+  const bloc = creer("article", "", "carte"), chiffres = creer("dl", "", "lignes"), details = creer("details");
+  const etapes = creer("ol"), bouton = creer("button", STATUTS[p.statut] || "Soumettre au Tribunal Z3");
+  const depense = p.montant_eur + p.cout_tokens_eur;
+  chiffres.append(ligne("Dépense", exact(p.montant_eur)), ligne("Tokens LLM", exact(p.cout_tokens_eur)),
+    ligne("Panier moyen", exact(p.panier_moyen_eur)), ligne("Clients visés", nombre(p.clients_attendus)),
+    ligne("Clients espérés (modèle)", nombre(p.clients_esperes, 2)),
+    ligne("Affinité génétique", nombre(100 * p.score_fit_genetique) + " %"));
+  etapes.append(...p.etapes_execution.map(x => creer("li", x)));
+  details.append(creer("summary", `Voir les ${p.etapes_execution.length} étapes`), etapes);
+  bloc.append(creer("p", p.verticale_nom, "domaine"), creer("h3", p.titre), creer("p", p.description), chiffres, details);
+  const ouvert = !STATUTS[p.statut], court = e.capital_restant - depense < e.plancher_urgence;
+  if (ouvert && p.statut !== "PROPOSE") bloc.append(creer("p", "Dernier verdict : " + p.statut, "danger"));
+  if (ouvert && court) bloc.append(creer("p", "Le capital a baissé depuis : ce plan déclencherait l'arrêt d'urgence. Générez-en d'autres.", "danger"));
+  bouton.type = "button"; bouton.disabled = !ouvert || court || e.arret_urgence_actif;
+  bouton.onclick = async () => {
+    bouton.disabled = true;
+    const {statut, verticale_nom, ...proposition} = p;
+    if (!await agir("/api/proposition", proposition)) bouton.disabled = false;
+  };
+  bloc.append(bouton); return bloc;
+}
+function plans(e) {
+  const g = e.generateur, choisi = $("r-plan").value, dernier = g.progression[g.progression.length - 1];
+  $("cartes").replaceChildren(...(g.dernier_lot.length ? g.dernier_lot.map(p => carte(p, e))
+    : [creer("p", "Aucun plan pour l'instant.", "vide")]));
+  if (dernier) $("n-memoire").textContent = `Mémoire génétique : ${g.champions.length} champions après ${g.vagues} vague${
+    g.vagues > 1 ? "s" : ""}, capital simulé moyen par niche ${euros(dernier.moyenne_controle)}. Prix et contacts sont des hypothèses.`;
+  $("r-plan").replaceChildren(...(g.plans_approuves.length ? g.plans_approuves.slice().reverse().map(p => {
+    const o = creer("option", `${p.titre} (${p.id})${p.retour ? ", déjà saisi" : ""}`); o.value = p.id; return o; })
+    : [Object.assign(creer("option", "Aucun plan approuvé"), {value: ""})]));
+  if (g.plans_approuves.some(p => p.id === choisi)) $("r-plan").value = choisi;
+  $("b-retour").disabled = !g.plans_approuves.length;
+  $("verticales").replaceChildren(...g.verticales.map(v => ligne(
+    `${v.nom}, ${v.retours} retour${v.retours > 1 ? "s" : ""}`, nombre(100 * v.confiance) + " %")));
 }
 
 /* --- Arène : rejeu de la dernière vague, à partir de ses taux de survie réels --- */
@@ -967,7 +1106,7 @@ function afficher(e) {
   $("arret").disabled = e.arret_urgence_actif;
   $("arret").textContent = e.arret_urgence_actif ? "ARRÊT ACTIF : dépenses bloquées" : "ARRÊT D'URGENCE 1 CLIC";
   if (!change) return;
-  finances(e); anticorps(e); attente(e); journal(e);
+  finances(e); anticorps(e); attente(e); journal(e); plans(e);
   if (e.derniere_vague && (!vague || vague.horodatage !== e.derniere_vague.horodatage)) jouer(e.derniere_vague);
 }
 async function agir(chemin, corps) {
@@ -1005,6 +1144,20 @@ $("f-action").onsubmit = async evenement => {
     montant_eur: +$("a-montant").value, cout_tokens_eur: +$("a-tokens").value, panier_moyen_eur: +$("a-panier").value,
     clients_attendus: +$("a-clients").value, revenu_encaisse_eur: +$("a-revenu").value});
   $("b-action").disabled = false;
+};
+$("b-plans").onclick = async () => {
+  $("b-plans").disabled = true;
+  const r = await agir("/api/propositions/generer", {n_propositions: 3});
+  if (r) dire(`${r.propositions.length} plans proposés, calculés pour ${euros(r.capital_libre)} de capital libre. Rien n'est engagé.`, "ok");
+  $("b-plans").disabled = false;
+};
+$("f-retour").onsubmit = async evenement => {
+  evenement.preventDefault(); $("b-retour").disabled = true;
+  const r = await agir("/api/retour-reel", {id_action: $("r-plan").value, revenu_reel_eur: +$("r-revenu").value,
+    clients_reels: +$("r-clients").value, notes: $("r-notes").value});
+  if (r) dire(`Résultat enregistré. Confiance ${r.nom} : ${nombre(100 * r.confiance_avant)} % puis ${
+    nombre(100 * r.confiance)} %.`, "ok");
+  $("b-retour").disabled = false;
 };
 $("arret").onclick = async () => {
   const r = await agir("/api/arret-urgence", {});

@@ -1,6 +1,6 @@
 # Roadmap
 
-Les étapes du projet, à cocher. **100 / 100 livrées, version v1.90.0, 7 545 tests Python et 71 tests Rust.** Le détail de chaque
+Les étapes du projet, à cocher. **100 / 100 livrées, plus l'étape 101, version v1.91.0, 7 600 tests Python et 71 tests Rust.** Le détail de chaque
 étape est dans le [README](README.md), les mesures et les limites dans le [CHANGELOG](CHANGELOG.md). Les durées et volumes des étapes
 planifiées sont des objectifs, pas des mesures.
 
@@ -39,6 +39,10 @@ planifiées sont des objectifs, pas des mesures.
 - [x] 100. Observatoire Venture 100 € et cockpit « GNJ Venture Arena » (`src/observatoire_venture_100.py`) : v1.90.0
 
 **100 % achevé : 3 étapes sur 3, v1.87.0, v1.88.0 et v1.90.0.**
+
+## Au-delà des 100 étapes
+
+- [x] 101. GNJ Venture Arena, Génération II auto-apprenante (`src/generateur_ventures_gnj.py`) : v1.91.0
 
 ## Cap des 100 étapes : bilan des cinq cycles
 
