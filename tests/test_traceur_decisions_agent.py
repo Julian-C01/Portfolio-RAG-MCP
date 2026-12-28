@@ -939,3 +939,15 @@ def test_mcp_de_la_propagation_au_rapport(tmp_path, monkeypatch):
     ):
         with pytest.raises(usine.ToolError):
             usine.tracer_decisions_agent(mode, contenu)
+
+
+def test_une_empreinte_de_garde_qui_ressemble_a_un_telephone_reste_intacte():
+    """Dix chiffres en tête d'un SHA-256 passaient pour un numéro : une mission saine sur 300 perdait sa preuve."""
+    empreinte = "0692208777c2771a3f0e009dcba2eb609419db8fd920e4b7a5e056ba76c8bdf1"
+    assert tda.assainir_texte(empreinte)[1]  # le détecteur, lui, s'y trompe toujours
+    traceur = tda.TraceurDecisions("essai")
+    with traceur.span("mission", "MISSION") as span:
+        span.garde_fou("tribunal", empreinte)
+        span.effet("publication", {"chemin": "note.md"})
+    trace = traceur.trace()
+    assert trace.spans[0].gardes[0]["empreinte"] == empreinte and tda.verifier_integrite_trace_z3(trace).valide

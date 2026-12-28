@@ -402,7 +402,9 @@ class Span:
             attributs=attributs,
             evenements=tuple(evenements),
             gardes=tuple(
-                {**g, "nom": filtre.texte(g["nom"], MAX_NOM), "empreinte": filtre.texte(g["empreinte"], MAX_NOM)}
+                # Dix chiffres de suite dans une empreinte ne font pas un numéro de téléphone.
+                {**g, "nom": filtre.texte(g["nom"], MAX_NOM), "empreinte": g["empreinte"]
+                 if _RE_SHA256.fullmatch(g["empreinte"]) else filtre.texte(g["empreinte"], MAX_NOM)}
                 for g in self.gardes
             ),
             assainis=self.assainis + filtre.masques,

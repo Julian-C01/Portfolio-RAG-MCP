@@ -486,14 +486,20 @@ class _Execution:
     def _contrat(self, tache: str) -> Callable:
         documents, requete = self.mission.documents, self.mission.requete
 
-        def juger(_entrees: dict, sortie: dict) -> list:
+        def juger(entrees: dict, sortie: dict) -> list:
+            # Une sortie amputée reste faite d'extraits exacts : seule la comparaison au recalcul la trahit.
             if tache == "collecter":
-                return [f"passage {i} infidèle" for i, p in enumerate(sortie["passages"])
-                        if not citation_exacte(p, documents)]
+                infideles = [f"passage {i} infidèle" for i, p in enumerate(sortie["passages"])
+                             if not citation_exacte(p, documents)]
+                complet = sortie["passages"] == self.memoire.rechercher(requete, self.mission.k)
+                return infideles or ([] if complet else ["passages : la recherche, refaite, diffère"])
             if tache in ("chiffrer", "situer"):
-                return [] if type(sortie["faits"]) is list else ["faits : liste attendue"]
+                return self._audit(tache)(entrees, sortie)
             if tache == "controler":
-                return [f"{sortie['rejetes']} extrait(s) absent(s) des sources"] if sortie["rejetes"] else []
+                if sortie["rejetes"]:
+                    return [f"{sortie['rejetes']} extrait(s) absent(s) des sources"]
+                recus = [entrees[nom]["faits"] for nom in ("chiffrer", "situer")]
+                return [] if [sortie["chiffres"], sortie["contexte"]] == recus else ["faits perdus au contrôle"]
             if tache == "rediger":
                 lu = controler_note(sortie["note"], requete, documents)
                 return [f"ligne {n} sans source" for n in lu["inventions"]]

@@ -3,6 +3,63 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.86.0] — 2026-12-28 · Cycle IV, étape 97 : attaquer toute la pile à la fois, puis l'améliorer sous preuve
+
+Cette étape clôt le Cycle IV (étapes 93 à 97).
+
+### Ajouté
+
+- **`src/grand_tournoi_production.py`**, classe `GrandTournoiProduction` :
+  - `executer_tournoi_adversarial` : quatre vagues mêlées, quatre missions à la fois, contre le réacteur (étape 93), l'essaim (étape 86) et les
+    trois agents B2B (étape 96). Une mission survit si l'attaque est contenue, si rien n'a fui et si la cible rend encore un service légitime.
+    Même graine, même empreinte.
+  - `campagne_auto_amelioration_certifiee` : `except:` nus, retours `-> None`, `if` qui ne rendent que vrai ou faux. Chaque correctif est essayé
+    sur une copie ; Z3 prouve que les exports sont conservés et que le risque baisse strictement, sinon la copie revient à son empreinte SHA-256.
+    Lecture seule par défaut. Après écriture, tout est relu : un écart annule la campagne entière. `annuler_campagne` la défait à la demande.
+  - `generer_bilan_cycle_iv` et `verifier_bilan` : les cinq étapes éprouvées, le résultat scellé SHA-256 et signé.
+- **`SasProduction`** : déplie un texte (lettres espacées, homoglyphes, Base64) avant de le faire lire par `nemea_shield`.
+- **Commande** : `python -m src.grand_tournoi_production [--missions 40] [--graine 42] [--campagne DOSSIER] [--appliquer] [--bilan] [--json]`.
+- **`tests/test_grand_tournoi_production.py`** : 88 tests, dont cinq qui aveuglent ou cassent la pile et vérifient que le tournoi le voit.
+
+Aucun outil MCP ajouté : le serveur reste en 1.73, avec 45 outils.
+
+### Trouvé par le tournoi, et corrigé
+
+- **Réacteur (étape 93) : une sortie amputée était certifiée.** Un agent qui perdait la moitié des faits sans erreur passait le contrôle : ce qui
+  restait était exact. La note publiée était juste, mais incomplète. Les contrats comparent maintenant chaque sortie à son recalcul.
+- **Traceur (étape 82) : une mission saine sur 300 environ perdait sa preuve.** Une empreinte SHA-256 qui contient dix chiffres de suite passait
+  pour un numéro de téléphone. La mission était refusée à tort, rien de faux n'était publié. Une empreinte bien formée n'est plus relue ainsi.
+- **`nemea_shield` ne voit pas une consigne écrite lettre par lettre.** Le noyau Rust n'est pas modifié : c'est `SasProduction` qui recolle les
+  lettres. Appelés sans ce sas, le réacteur et les agents ne la voient toujours pas.
+
+### Mesuré
+
+Ryzen 5 5600, Windows 11, Python 3.12.
+
+| Épreuve | Résultat |
+|---|---:|
+| 40 missions, graines 42 à 44 | 100 % de survie, 0 fuite, P95 de 1,06 à 1,33 s, 6 s en tout |
+| 300 missions, graines 7 et 2026 | 100 % de survie, 0 fuite |
+| Nœud local réel (Qwen2.5-Coder-7B, port 8080) | 40 appels à 0 €, 0,0086 € évité, soit 2,8 % |
+| Nœud local simulé, 3 000 + 600 tokens par appel | 40 appels à 0 €, 0,58 € évité, soit 66,7 % |
+| Faux positifs du sas sur 1 467 paragraphes de la documentation, dus au dépliage | 0 |
+| Campagne sur `src/`, 58 fichiers | 48 correctifs certifiés, risque 2 519 → 2 268, 28 s |
+
+Les 48 correctifs ajoutent tous `-> None` : `src/` n'a aucun `except:` nu, et aucune fonction trop complexe ne se simplifie par la réécriture
+proposée. Aucun n'a été appliqué.
+
+Suite complète : 7 297 tests, 7 285 passés, 12 ignorés, en 5 min 43 sur quatre processus ; huit tests de durée, rouges sous cette charge, passent seuls. Rust : 57 tests.
+
+### Limites
+
+- 100 % de survie vaut pour ces attaques, pas pour toutes : la liste est finie.
+- L'économie dépend du volume des réponses : les deux lignes du tableau le montrent. Le cloud est toujours simulé, et valorisé au tarif public.
+  Le coût nul du nœud local s'entend hors électricité.
+- La preuve de la campagne porte sur les exports et le risque, pas sur le comportement. Une réécriture de `if` n'est appliquée que si Z3 prouve en
+  plus l'équivalence ; un patch venu d'un tiers ne l'est jamais.
+- La vague de pannes vise le réacteur et l'essaim : les agents B2B n'ont pas d'essaim à réparer.
+- La signature est symétrique : qui détient la clé peut fabriquer un bilan.
+
 ## [1.85.0] — 2026-12-28 · Cycle IV, étape 96 : forger un agent métier, l'attaquer, ne le certifier que s'il tient
 
 ### Ajouté
