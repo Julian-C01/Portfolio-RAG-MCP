@@ -3,6 +3,74 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.74.0] — 2026-12-28 · Délégation capacitaire cryptographique atténuée, inclusion des droits prouvée par Z3
+
+Étape 85, douzième du Cycle II : **85 / 86 étapes**.
+
+### Corrigé
+
+- **CI, « Fumée de la pile de production ».** Une exécution sur trois environ échouait, avec le même commit vert à côté. Les annotations des quatre
+  derniers échecs disent la même chose : Caddy refusé, « failed to bind host port for 0.0.0.0:443 : address already in use », réessai compris.
+  Docker lie le port 80 puis demande 443 au noyau, qui refuse : un programme de la machine GitHub le tient déjà. Refus reproduit à l'identique avec
+  Docker 28.0.4 et un port 443 occupé. La fumée écoute maintenant sur `127.0.0.1`, ports 18080 et 18443, réglages que la pile acceptait déjà. Les
+  ports par défaut, 80 et 443, sont vérifiés dans le job « Contrôles statiques », et une annotation nomme désormais le programme qui tient un port :
+  son nom n'est pas encore connu.
+
+### Ajouté
+
+- **`src/delegation_capacitaire_agents.py`** : ne transmettre à un sous-agent qu'une part de ses droits. Dépendances : la bibliothèque standard,
+  `z3-solver`, et la lecture stricte des chemins (étape 69) et du JSON (étape 70).
+  1. **Jeton (`JetonCapacitaire`, `CaveatRestricteur`).** Une chaîne de caveats à la manière des macarons : la signature HMAC-SHA256 de l'un est la
+     clé du suivant. Outils, actions, dossiers, budget, nombre d'appels, date d'expiration, délégations restantes.
+  2. **Atténuation (`attenuer_jeton`).** Hors ligne. Un droit élargi, sur une seule des sept dimensions, lève `EscaladePrivileges` et une alerte ;
+     une copie sans réduction est refusée.
+  3. **Appel (`AppelCapacitaire`).** Scellé avec la signature du jeton, qui ne voyage pas. L'action et les chemins se lisent dans la déclaration de
+     l'outil et dans les arguments scellés, et le coût vient de l'hôte : l'agent ne peut pas les annoncer à sa convenance.
+  4. **Autorité (`AutoriteCapacitaire`).** Sceau, révocation, preuve, dates, rejeu, droits, plafonds. Chaque appel admis est débité à tous les
+     maillons de la chaîne.
+  5. **Révocation (`revoquer_jeton`).** Un maillon et toute sa descendance, enfants créés hors ligne compris, dès l'appel suivant.
+  6. **Preuve (`verifier_chaine_delegation_z3`).** `DROITS_INCLUS`, `REDUCTION_STRICTE` et `RACINE_COUVRE_FEUILLE` sur la chaîne ;
+     `PLAFONDS_PARTAGES`, `REVOCATION_EN_CASCADE` et `REJEU_IMPOSSIBLE` sur le protocole, une fois par processus. Une escalade donne l'appel qui la
+     montre. Un second calcul, sans solveur, doit être d'accord, sinon la chaîne est refusée.
+- **Commande** `python -m src.delegation_capacitaire_agents` (`--repetitions`, `--json`).
+- **`tests/test_delegation_capacitaire_agents.py`** : 40 tests. 61 altérations volontaires du module, 60 repérées ; la dernière touche la moitié d'un
+  énoncé Z3 (une révocation n'atteint pas le parent) que deux tests de l'autorité vérifient directement.
+
+Aucun outil MCP ajouté : le serveur reste en 1.73, avec 45 outils.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5. Chaîne à trois maillons, 2 000 appels, médiane et P95 en ms.
+
+| Opération | P50 | P95 |
+|---|---:|---:|
+| Vérification d'un appel, chaîne déjà prouvée | 0,055 | 0,061 |
+| La même, depuis le texte JSON | 0,110 | 0,122 |
+| Refus d'un appel falsifié | 0,028 | 0,030 |
+| Signature d'un appel | 0,014 | 0,014 |
+| Atténuation | 0,029 | 0,031 |
+| Preuve Z3 d'une chaîne neuve | 3,2 | 3,4 |
+
+- La cible de 0,15 ms vaut pour la vérification d'un appel dont la chaîne est déjà prouvée. La preuve Z3 elle-même, faite au premier appel de chaque
+  chaîne, prend 3,2 ms.
+- 42 attaques sur 42 bloquées : escalades signées à la main, caveats et appels modifiés, chaînes tronquées ou permutées, rejeu, jetons révoqués.
+- 2 000 altérations d'un caractère dans le texte d'un appel : aucun appel différent de l'original n'est admis.
+- Contre une énumération complète, 200 paires de droits tirées au hasard, 3 240 appels chacune : mêmes verdicts d'inclusion et de réduction.
+- Fumée de la pile de production, en local, port 443 volontairement occupé : 25 contrôles sur 25.
+
+Suite complète : 6 473 tests, répartis sur quatre processus en 4 min 31. 6 460 passés, 12 ignorés, et 1 en échec sur son seuil de latence
+(`test_garde_fous.py::test_cache_reformulation_sous_5_ms`), machine en charge. Rejoué seul, il passe trois fois sur trois ; son module n'a pas changé.
+
+### Limites
+
+- Z3 prouve la logique, pas la cryptographie : l'infalsifiabilité repose sur HMAC-SHA256 et sur le secret des clés. Un jeton volé avec sa signature
+  sert jusqu'à sa révocation ou son expiration.
+- HMAC est symétrique : seule l'autorité vérifie, il n'y en a qu'une, et son état vit en mémoire. Un redémarrage invalide tous les jetons.
+- La révocation arrête l'appel suivant, pas celui qui est déjà parti.
+- Les liens symboliques ne sont pas suivis : ils relèvent de la cage de l'étape 69.
+- Un outil mal déclaré (écriture annoncée comme lecture) rend la preuve juste et la protection vaine.
+- Le module n'est encore branché ni sur la passerelle de l'étape 75, ni sur le gouverneur de budget de l'étape 77.
+
 ## [1.73.0] — 2026-12-28 · Planificateur hiérarchique HTN et recherche Monte-Carlo, plan prouvé par Z3 avant exécution
 
 Étape 84, onzième du Cycle II : **84 / 86 étapes**.
