@@ -1,6 +1,6 @@
 # Roadmap
 
-Les étapes du projet, à cocher. **95 / 100 livrées, version v1.84.0, 7 125 tests Python et 57 tests Rust.** Le détail de chaque
+Les étapes du projet, à cocher. **96 / 100 livrées, version v1.85.0, 7 208 tests Python et 57 tests Rust.** Le détail de chaque
 étape est dans le [README](README.md), les mesures et les limites dans le [CHANGELOG](CHANGELOG.md). Les durées et volumes des étapes
 planifiées sont des objectifs, pas des mesures.
 
@@ -27,7 +27,7 @@ planifiées sont des objectifs, pas des mesures.
 - [x] 93. Réacteur souverain unifié et auto-amélioration anti-hallucination (`src/reacteur_souverain_unifie.py`) : v1.82.0
 - [x] 94. Auditeur et réparateur de dépôt réel (`src/auditeur_repo_temps_reel.py`) : v1.83.0
 - [x] 95. Réacteur quantitatif et stress-test Rust (`src/stress_test_quant_essaim.py`) : v1.84.0
-- [ ] 96. Usine à agents B2B souverains (`src/usine_agents_b2b_souverains.py`) : v1.85.0
+- [x] 96. Usine à agents B2B souverains (`src/usine_agents_b2b_souverains.py`) : v1.85.0
 - [ ] 97. Grand tournoi adversarial et auto-amélioration finale (`src/grand_tournoi_production.py`) : v1.86.0
 
 ## Cycle V, GNJ Venture Arena : le Colisée Économique 10M Vies & Preuve Z3 (étapes 98 à 100)

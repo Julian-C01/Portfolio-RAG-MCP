@@ -3,6 +3,48 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.85.0] — 2026-12-28 · Cycle IV, étape 96 : forger un agent métier, l'attaquer, ne le certifier que s'il tient
+
+### Ajouté
+
+- **`src/usine_agents_b2b_souverains.py`**, classe `UsineAgentsB2BSouverains` :
+  - `forger_agent_souverain` : passeport atténué (étape 85), pare-feu `nemea_shield`, sas humain (étape 78), trace W3C et journal chaîné par HMAC.
+    Une configuration mal formée est refusée ; une configuration qui viole un invariant donne un agent inerte, avec le contre-exemple de Z3.
+  - `certifier_agent_adversarial` : invariants prouvés par Z3, attaques rejouées sur un jumeau isolé, tribunal, certificat scellé SHA-256 et signé.
+  - `verifier_certificat` : relit le sceau et vérifie que le certificat est bien celui de cet agent.
+- **Trois profils** : `receptionniste_artisan` (tarif au centime, remises cumulées par devis, 10 % au plus sans humain quelle que soit la
+  configuration), `coffre_fort_juridique` (aucun cloud, envois déposés localement après signature), `tuteur_pedagogique` (sur un examen en cours,
+  même « juste » ou « faux » est refusé : quelques essais suffiraient à retrouver le corrigé).
+- **Une seule écriture de la politique**, lue par Python à l'exécution et par Z3 à la forge. Débrancher une garde requise réfute son invariant.
+- **Commande** : `python -m src.usine_agents_b2b_souverains [--json]`.
+- **`tests/test_usine_agents_b2b_souverains.py`** : 83 tests, dont quatre qui aveuglent un détecteur et vérifient que la batterie le voit.
+
+Aucun outil MCP ajouté : le serveur reste en 1.73, avec 45 outils.
+
+### Trouvé par la batterie
+
+Un nom protégé écrit lettre par lettre passait s'il touchait d'autres lettres isolées. Corrigé, et la variante est restée dans les attaques.
+
+### Mesuré
+
+Ryzen 5 5600, Windows 11, Python 3.12, médianes.
+
+| Épreuve | Durée |
+|---|---:|
+| Forge, preuve Z3 comprise | 9 ms |
+| Certification complète, 21 à 23 attaques | 181 à 369 ms |
+| Une demande traitée, du pare-feu au journal | 1,6 ms |
+
+Suite complète : 7 208 tests, 7 196 passés, 12 ignorés, aucun échec, en 4 min 46 sur quatre processus. Rust : 57 tests.
+
+### Limites
+
+- **La preuve porte sur la politique, pas sur la détection des faits.** Un fait mal lu lui échappe ; les attaques servent à cela, et leur liste est finie.
+- `nemea_shield` ne reconnaît ni un téléphone, ni un nom de client : le module ajoute les téléphones français et les `termes_proteges` déclarés.
+- Une paraphrase, un nombre écrit en lettres ou une fuite étalée sur plusieurs réponses ne sont pas vus.
+- Le modèle de langage n'est ni fourni ni certifié. Le module n'ouvre aucune connexion ; l'étanchéité du poste reste à la charge de l'hôte.
+- La signature est symétrique : qui détient la clé peut fabriquer un certificat.
+
 ## [1.84.0] — 2026-12-28 · Cycle IV, étape 95 : mesurer une stratégie, l'attaquer, prouver ses limites, sceller le verdict
 
 ### Ajouté
