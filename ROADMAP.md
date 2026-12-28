@@ -1,6 +1,6 @@
 # Roadmap
 
-Les étapes du projet, à cocher. **105 étapes livrées sur 106, version v1.95.0, 8 004 tests Python et 89 tests Rust.** Le détail de chaque
+Les étapes du projet, à cocher. **106 étapes livrées sur 106, version v1.96.0, 8 097 tests Python et 89 tests Rust.** Le détail de chaque
 étape est dans le [README](README.md), les mesures et les limites dans le [CHANGELOG](CHANGELOG.md). Les durées et volumes des étapes
 planifiées sont des objectifs, pas des mesures.
 
@@ -54,7 +54,7 @@ ne descend jamais sous 75 €. Ce plancher prime : avec 100 € de capital, 25 �
 - [x] 103. Validateur de demande réelle et test de traction à 0 € (`src/validateur_demande_reelle.py`) : v1.93.0
 - [x] 104. Forge d'actifs indépendants clés en main (`src/forge_actifs_independants.py`) : v1.94.0
 - [x] 105. Grand Conseil stratégique et MCTS économique Rust (`src/conseil_strategique_elite.py`, `rust_core/src/arbre_decision_venture.rs`) : v1.95.0
-- [ ] 106. Baptême du feu « 100 EUR Indépendant Live » et console autonome dans le cockpit J.A.R.V.I.S. (port 8800) : v1.96.0. Mise en service réelle, sous les règles prouvées à l'étape 102.
+- [x] 106. Baptême du feu 100 EUR et console autonome dans le cockpit J.A.R.V.I.S., port 8800 (`src/bapteme_feu_100eur.py`) : v1.96.0
 
 ## Cap des 100 étapes : bilan des cinq cycles
 

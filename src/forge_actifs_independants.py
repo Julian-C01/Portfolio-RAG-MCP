@@ -829,6 +829,12 @@ _SECRETS = re.compile(r"\bwhsec_[A-Za-z0-9+/=]{12,}")  # secret de webhook Strip
 _TELEPHONE = re.compile(r"(?<![\w+])(?:\+33|0033|0)[ .-]?[1-9](?:[ .-]?\d{2}){4}(?!\d)")
 
 
+# Identifiants tirés ou calculés par la chaîne, jamais publiés : leur hexadécimal ressemble parfois à un téléphone ou à un IBAN.
+_TRACE, _SHA256 = re.compile(r"00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]"), re.compile(r"[0-9a-f]{64}")
+_IDENTIFIANTS = {".traceparent": _TRACE, ".certificat_smoke.traceparent": _TRACE, ".empreinte": _SHA256,
+                 ".certificat_smoke.empreinte": _SHA256, ".certificat_smoke.signature": _SHA256}
+
+
 class _Lecture(HTMLParser):
     """Texte visible et éléments à contrôler d'une page."""
 
@@ -879,6 +885,8 @@ def scanner_package(package: Mapping) -> list[dict]:
     publiques = " ".join(str(v) for v in (package.get("vendeur") or {}).values())
     trouvees = {}
     for chemin, texte in _feuilles(package):
+        if chemin in _IDENTIFIANTS and _IDENTIFIANTS[chemin].fullmatch(texte):
+            continue
         vues = [texte, html.unescape(texte), unicodedata.normalize("NFKC", texte)]
         if "<" in texte:
             vues.append(_Lecture(texte).texte)
@@ -1067,6 +1075,10 @@ class ForgeActifsIndependants:
         _exiger(self._feu_vert(opportunite, certificat_smoke), f"certificat {vd.FEU_VERT} exigé, intact et délivré pour cette idée")
         _exiger(langue in _TEXTES, "langue : fr ou en")
         _exiger(opportunite["marche"] == langue.upper(), f"le test a validé le marché {opportunite['marche']}, pas {langue.upper()}")
+        return self._assembler(opportunite, certificat_smoke, langue, parent)
+
+    def _assembler(self, opportunite: Mapping, certificat_smoke: Mapping, langue: str, parent=None) -> PackageActifForge:
+        """Le package lui-même. Sans certificat valable pour ce marché, l'audit le refuse : la duplication (étape 106) s'en sert."""
         motifs = en.motifs_de_rejet(opportunite)
         _exiger(not motifs, "opportunité écartée : " + ", ".join(motifs))
         _exiger(isinstance(opportunite.get("id"), str) and opportunite["id"].strip(), "id : un texte")

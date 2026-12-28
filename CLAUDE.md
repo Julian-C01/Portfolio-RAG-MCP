@@ -19,3 +19,4 @@ Commande : `/mode-eco`.
   prime : avec 100 €, 25 € au plus sont engageables.
 - Noyaux Rust : 8 fils et 15 Mo au plus, repli Python identique au bit près. Compiler par `maturin develop --release` dans `.venv`.
 - Étape 105 : `src/conseil_strategique_elite.py` et `rust_core/src/arbre_decision_venture.rs`, en ASCII strict.
+- Étape 106 (cycle clos) : `src/bapteme_feu_100eur.py`, en ASCII strict. Sans mesures réelles ni `vendeur.json`, répétition générale : 0 € autorisé.

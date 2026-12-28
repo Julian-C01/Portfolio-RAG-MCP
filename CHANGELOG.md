@@ -3,6 +3,34 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.96.0] — 2026-12-28 · Étape 106 : clôture du Cycle VI « L'Incubateur Autonome : Le Maître des 100 € »
+
+### Ajouté
+- `src/bapteme_feu_100eur.py` : `executer_bapteme_feu_100eur` enchaîne niche FR ou EN, test à 0 €, forge, cascade hors échantillon,
+  Grand Conseil et certification Z3. Chaque étape est une ligne d'un grand livre chaîné SHA-256 ; une étape refusée arrête la chaîne.
+- `entrainer_cascade_milliardaire_oos` : trois paliers de plus en plus hostiles, 15 % de sang neuf, puis épreuve dans trois mondes
+  jamais vus. Mode complet : 930 millions de vies en 29,6 s sur ce poste. Mode rapide : 1,2 million de vies en moins d'une seconde.
+- `dupliquer_actif_clonal_fr_en` : au-delà d'un ROI net de 2,0, refait la page, les mentions et le tunnel Stripe dans l'autre langue.
+- Cockpit (port 8800) : panneau « Mode Déploiement Réel 100 EUR », route `POST /api/bapteme-feu`, clé `bapteme_feu` dans
+  `GET /api/etat`. Le grand livre s'affiche pendant l'exécution.
+- Huit théorèmes Z3, et la preuve que chacune des dix obligations est nécessaire. 92 tests.
+
+### Corrigé
+- Forge (étape 104) : le pare-feu lisait les identifiants de trace et les empreintes, dont l'hexadécimal ressemble parfois à un
+  téléphone ou à un IBAN. Environ un passeport sur 400 était refusé au hasard. Ces champs, jamais publiés, sont exclus s'ils ont
+  exactement la forme attendue.
+
+### Choix
+- `BAPTEME_FEU_CERTIFIE_Z3` exige des mesures de demande déclarées et un vendeur identifié (`vendeur.json`). Avec des valeurs inventées,
+  le verdict est `REPETITION_GENERALE_Z3` et 0 € est autorisé.
+- `simuler_colisee_10m_rust` est un nom Python pour le noyau existant `simuler_colisee_streaming` : aucun code Rust n'a changé.
+- Un clone n'est certifié qu'après son propre test à 0 € et avec son propre Payment Link. Sinon il est forgé et mis en attente.
+
+### Limites
+- Rien n'est payé, publié ni créé chez Stripe. L'observatoire garde sa règle : validation humaine au-delà de 10 €.
+- Mesures et ventes sont déclarées : Z3 prouve le respect des règles, pas la vérité des faits.
+- Une stratégie robuste l'est dans le modèle du Colisée ; elle ne prédit pas les ventes de l'actif forgé.
+
 ## [1.95.0] — 2026-12-28 · Étape 105 : Grand Conseil stratégique et MCTS économique Rust
 
 ### Ajouté

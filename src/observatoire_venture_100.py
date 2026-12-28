@@ -28,6 +28,10 @@ génétique vit dans l'état scellé et apprend à chaque vague. Un plan suit le
 approuvé, `enregistrer_retour_reel` y attache le résultat constaté : il règle les plans suivants, et ne change ni le
 capital, ni le grand livre, ni un seuil. La remise à zéro archive aussi cette mémoire.
 
+Baptême du feu. `executer_bapteme_feu` joue la chaîne de l'étape 106 avec le capital du grand livre et garde le dernier
+rapport dans l'état scellé. Il ne dépense rien. Le vendeur réel se décrit dans `vendeur.json`, à côté de l'état ; sans ce
+fichier ou sans mesures de demande, le verdict reste une répétition générale.
+
 Cockpit web. Bibliothèque standard seule, sur 127.0.0.1. Une écriture exige le jeton de session inscrit dans la page, un
 corps JSON et un en-tête `Host` local : un site ouvert dans le même navigateur ne peut rien déclencher.
 
@@ -58,6 +62,7 @@ from fractions import Fraction
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from src import bapteme_feu_100eur as bf
 from src import bus_neuronal_federe as bn
 from src import colisee_economique_10m as ce
 from src import conseil_strategique_elite as cs
@@ -77,6 +82,7 @@ DURCISSEMENT = 0.005  # ajouté à chaque génération à la probabilité mensue
 TTL_HITL_S, MAX_JOURNAL, MAX_VAGUES = 86_400, 5_000, 20
 MAX_PROPOSITION, MAX_CORPS = 16_000, 64_000
 NOM_ETAT, NOM_CLE, NOM_RESUME = "etat.json", "observatoire.key", "observatoire_venture_resume.json"
+NOM_VENDEUR = "vendeur.json"
 
 BLOQUE = "BLOQUE_ARRET_URGENCE"
 EN_ATTENTE, APPROUVEE, REJETEE = "EN_ATTENTE", "APPROUVEE", "REJETEE"
@@ -172,6 +178,7 @@ class ObservatoireVenture100:
                                     {nom: v.cle_publique for nom, v in self._validateurs.items()}, ttl_s=ttl_hitl_s)
         self.tribunal = tz.TribunalColiseeZ3(self.sas)
         self.colisee = ce.ColiseeEconomique10M(moteur)
+        self._bapteme: list[dict] | None = None  # lignes du bapteme en cours ; None au repos
         self._etat: dict | None = None
         self._vu: tuple | None = None
         if not self.fichier.exists():
@@ -287,7 +294,16 @@ class ObservatoireVenture100:
             "vagues_total": etat["vagues_total"], "vies_total": etat["vies_total"],
             "derniere_vague": etat["vagues"][-1] if etat["vagues"] else None, "vague_en_cours": self._vague.locked(),
             "generateur": self._generateur(etat).resumer(),
+            "bapteme_feu": self._console_bapteme(etat),
         }
+
+    def _console_bapteme(self, etat: Mapping) -> dict:
+        """Telemetrie du panneau : bornes, grand livre en cours d'ecriture, dernier rapport."""
+        lignes = self._bapteme
+        return {"coffre_sacre_eur": cs.SACRE / 100, "plafond_autonome_eur": cs.PLAFOND_AUTONOME / 100,
+                "plancher_eur": cs.PLANCHER / 100, "en_cours": lignes is not None, "grand_livre_en_cours": list(lignes or ()),
+                "vendeur_renseigne": (self.dossier / NOM_VENDEUR).is_file(), "niches": bf.niches_forgeables(),
+                "dernier": etat.get("bapteme")}
 
     # --- vagues
     def lancer_vague_evolutionnaire(self, n_vies: int = VIES, n_generations: int = GENERATIONS, graine: int = GRAINE,
@@ -515,6 +531,59 @@ class ObservatoireVenture100:
                    f"verdict {verdict['empreinte']} ; {'; '.join(verdict['motifs']) or 'aucune objection'}")
             return verdict
 
+    # --- bapteme du feu
+    def _vendeur(self) -> dict | None:
+        fichier = self.dossier / NOM_VENDEUR
+        if not fichier.is_file():
+            return None
+        try:
+            vendeur = json.loads(fichier.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise ErreurObservatoire(f"{NOM_VENDEUR} illisible") from None
+        if not isinstance(vendeur, dict):
+            raise ErreurObservatoire(f"{NOM_VENDEUR} : un objet JSON attendu")
+        return vendeur
+
+    def executer_bapteme_feu(self, niche: str | None = None, visiteurs_uniques: int | None = None, clics_cta: int | None = None,
+                             inscriptions: int | None = None, cout_eur: float | None = None, mode: str = "rapide",
+                             graine: int = bf.GRAINE) -> dict:
+        """Joue la chaine de l'etape 106 et inscrit son verdict au journal. Aucune depense : un lancement certifie reste a
+        soumettre par `soumettre_proposition_live`, dont les regles s'appliquent en plus. Hors verrou, comme les vagues."""
+        mesures = {"visiteurs_uniques": visiteurs_uniques, "clics_cta": clics_cta, "inscriptions": inscriptions}
+        if any(v is not None for v in mesures.values()) and None in mesures.values():
+            raise ErreurObservatoire("mesures : visiteurs_uniques, clics_cta et inscriptions vont ensemble")
+        metriques = None if visiteurs_uniques is None else {**mesures, "cout_eur": cout_eur}
+
+        def capital(etat: Mapping) -> int:
+            return etat["livre"][-1]["capital_restant_micro"] if etat["livre"] else tz.CAPITAL_MAX
+
+        if not self._vague.acquire(blocking=False):
+            raise ConflitObservatoire("une vague ou un bapteme est deja en cours")
+        try:
+            with self._verrou:
+                etat = self._relire()
+            depart = capital(etat)
+            if etat["arret"] is None:
+                self._bapteme = lignes = []
+                rapport = bf.executer_bapteme_feu_100eur(
+                    metriques, niche=niche, vendeur=self._vendeur(), capital_eur=depart // 10_000 / 100, mode=mode, graine=graine,
+                    cle=self._cle, suivi=lignes.append)
+            with self._transaction() as etat:
+                if etat["arret"] is not None:
+                    return self._bloquer(etat, "BAPTEME_FEU", niche or "sans niche")
+                if capital(etat) != depart:
+                    raise ConflitObservatoire("le capital a change pendant le bapteme : le relancer")
+                if len(etat["journal"]) >= MAX_JOURNAL:
+                    raise ConflitObservatoire(f"journal plein ({MAX_JOURNAL} lignes) : remettre l'observatoire a zero")
+                rapport = {nom: valeur for nom, valeur in rapport.items() if nom != "livrables"}
+                etat["bapteme"] = {**rapport, "horodatage": _maintenant()}
+                _noter(etat, "BAPTEME_FEU", f"bapteme du feu : {rapport['niche']}", rapport["statut"],
+                       f"rapport {rapport['empreinte']} ; {'; '.join(rapport['motifs']) or 'aucune objection'}")
+                return etat["bapteme"]
+        finally:
+            self._bapteme = None
+            self._vague.release()
+
     # --- arrêt et remise à zéro
     def declencher_arret_urgence(self, motif: str = "Arret manuel 1 clic") -> dict:
         """Bloque toute dépense, tout de suite et pour tous les programmes qui partagent le dossier. Le premier motif
@@ -682,7 +751,9 @@ class _Requete(BaseHTTPRequestHandler):
             "/api/arret-urgence": (observatoire.declencher_arret_urgence, ("motif",)),
             "/api/propositions/generer": (observatoire.generer_propositions_autonomes, ("n_propositions",)),
             "/api/retour-reel": (observatoire.enregistrer_retour_reel,
-                                 ("id_action", "revenu_reel_eur", "clients_reels", "notes"))}
+                                 ("id_action", "revenu_reel_eur", "clients_reels", "notes")),
+            "/api/bapteme-feu": (observatoire.executer_bapteme_feu, ("niche", "visiteurs_uniques", "clics_cta", "inscriptions",
+                                                                     "cout_eur", "mode", "graine"))}
         if self.path == "/api/proposition":
             resultat = observatoire.soumettre_proposition_live(corps)
         elif self.path in gestes:
@@ -736,12 +807,24 @@ color:var(--emeraude);font-weight:600}
 .voyant.attente{border-color:var(--or);color:var(--or)}
 .voyant.arret{border-color:var(--alerte);background:var(--alerte);color:#fff}
 main{display:grid;gap:14px;padding:14px 20px 20px;max-width:1800px;margin:auto;
-grid-template:"finance arene tribunal" auto "finance controle tribunal" auto "plans plans tribunal" 1fr/minmax(300px,340px) minmax(0,1fr) minmax(340px,400px)}
+grid-template:"bapteme bapteme bapteme" auto "finance arene tribunal" auto "finance controle tribunal" auto "plans plans tribunal" 1fr/minmax(300px,340px) minmax(0,1fr) minmax(340px,400px)}
 section{min-width:0;background:var(--panneau);border:1px solid var(--trait);border-radius:6px;padding:16px}
 h2{font-size:15px;font-weight:650;margin-bottom:12px}
 h3{font-size:13px;font-weight:600;color:var(--doux);margin:18px 0 8px}
 #arene{grid-area:arene;padding:0;overflow:hidden}
 #arene h2{padding:16px 16px 0;margin:0}
+#bapteme{grid-area:bapteme;border-color:#2C4166}
+.bornes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-block:1px solid var(--trait)}
+.bornes div{padding:10px 14px;border-right:1px solid var(--trait)}
+.bornes div:last-child{border:0}
+.bornes dt{font-size:12.5px;color:var(--doux)}
+.bornes dd{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.bornes dd.n{font-size:21px;font-weight:400;white-space:nowrap}
+.bornes .ok{color:var(--emeraude)}.bornes .attente{color:var(--or)}.bornes .refus{color:var(--alerte)}
+#bapteme .deux{margin-top:16px}
+#bapteme .journal{max-height:330px}
+#bapteme .champs{grid-template-columns:repeat(4,minmax(0,1fr))}
+#bapteme .champs .demi{grid-column:span 2}
 #plans{grid-area:plans}#finance{grid-area:finance}#tribunal{grid-area:tribunal}#controle{grid-area:controle}
 .n{font-family:var(--chiffres);font-variant-numeric:tabular-nums}
 canvas{display:block;width:100%;height:clamp(260px,34vh,440px)}
@@ -775,7 +858,7 @@ border-top:1px solid var(--trait)}
 .demande p{font-size:13px;color:var(--doux);overflow-wrap:anywhere}
 .demande .danger{color:var(--alerte)}
 .rang{display:flex;gap:8px;margin-top:9px}
-.journal{max-height:420px;overflow:auto;font-size:12.5px;border-top:1px solid var(--trait)}
+.journal{max-height:420px;overflow:auto;color-scheme:dark;font-size:12.5px;border-top:1px solid var(--trait)}
 .journal li{padding:7px 0;border-bottom:1px solid var(--trait)}
 .journal div{display:flex;justify-content:space-between;gap:10px}
 .journal span{overflow-wrap:anywhere}
@@ -819,10 +902,11 @@ letter-spacing:.02em;box-shadow:0 0 26px rgba(255,59,92,.28)}
 #retour{min-height:44px;margin-top:12px;padding:10px 12px;border-left:3px solid var(--trait);background:var(--creux);
 font-size:13.5px;overflow-wrap:anywhere}
 #retour.ok{border-color:var(--emeraude)}#retour.attente{border-color:var(--or)}#retour.refus{border-color:var(--alerte)}
-@media(max-width:1240px){main{grid-template:"arene arene" auto "finance controle" auto "plans plans" auto "tribunal tribunal" auto/minmax(280px,340px) minmax(0,1fr)}
+@media(max-width:1240px){main{grid-template:"bapteme bapteme" auto "arene arene" auto "finance controle" auto "plans plans" auto "tribunal tribunal" auto/minmax(280px,340px) minmax(0,1fr)}
 .deux{grid-template-columns:1fr}}
-@media(max-width:760px){main{padding:10px;grid-template:"finance" auto "controle" auto "plans" auto "arene" auto "tribunal" auto/minmax(0,1fr)}
+@media(max-width:760px){main{padding:10px;grid-template:"bapteme" auto "finance" auto "controle" auto "plans" auto "arene" auto "tribunal" auto/minmax(0,1fr)}
 .cartes,.apprendre{grid-template-columns:minmax(0,1fr)}
+.bornes,#bapteme .champs{grid-template-columns:1fr 1fr}.bornes div{border-bottom:1px solid var(--trait)}
 .mesures{grid-template-columns:1fr 1fr}.mesures div:nth-child(2){border-right:0}
 .mesures div:nth-child(-n+2){border-bottom:1px solid var(--trait)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -835,6 +919,30 @@ font-size:13.5px;overflow-wrap:anywhere}
 <div class="voyant" id="voyant" role="status">Connexion</div>
 </header>
 <main>
+<section id="bapteme" aria-labelledby="t-bapteme">
+<div class="tete"><div><h2 id="t-bapteme">Mode Déploiement Réel 100 EUR</h2>
+<p class="note" id="b-verdict">Aucun Baptême du Feu pour l'instant.</p></div></div>
+<dl class="bornes">
+<div><dt>Coffre Sacré</dt><dd class="n" id="b-coffre">-</dd></div>
+<div><dt>Plafond autonome Z3</dt><dd class="n" id="b-plafond">-</dd></div>
+<div><dt>Plancher de sécurité</dt><dd class="n" id="b-plancher">-</dd></div>
+<div><dt>Smoke-Test 0 EUR</dt><dd id="b-smoke">-</dd></div>
+<div><dt>Grand Conseil MCTS</dt><dd id="b-conseil">-</dd></div>
+<div><dt>Duplication clonale FR &harr; EN</dt><dd id="b-clone">-</dd></div></dl>
+<div class="deux">
+<form id="f-bapteme"><h3>Mesures du Smoke-Test</h3><div class="champs">
+<label class="demi">Niche testée<select id="b-niche"><option value="">Choix de l'explorateur</option></select></label>
+<label class="demi">Cascade Out-of-Sample<select id="b-mode"><option value="rapide">Rapide (moins d'une seconde)</option>
+<option value="complet">Complète (3 x 10 s)</option></select></label>
+<label>Visiteurs<input id="b-visiteurs" type="number" min="0" max="10000000"></label>
+<label>Clics<input id="b-clics" type="number" min="0" max="10000000"></label>
+<label>Inscriptions<input id="b-inscriptions" type="number" min="0" max="10000000"></label>
+<label>Coût (EUR)<input id="b-cout" type="number" min="0" max="100" step="0.01" value="0"></label></div>
+<button class="plein" id="b-bapteme">Exécuter le Baptême du Feu</button>
+<p class="note" id="b-note"></p></form>
+<div><h3 id="t-livre">Grand livre SHA-256 du Baptême</h3>
+<ol class="journal" id="b-livre" tabindex="0" aria-labelledby="t-livre"></ol></div></div>
+</section>
 <section id="arene" aria-labelledby="t-arene">
 <h2 id="t-arene">Arène centrale holographique</h2>
 <div class="scene"><canvas id="scene" role="img" aria-label="Rejeu animé de la dernière vague du Colisée"></canvas>
@@ -1036,6 +1144,42 @@ function plans(e) {
     `${v.nom}, ${v.retours} retour${v.retours > 1 ? "s" : ""}`, nombre(100 * v.confiance) + " %")));
 }
 
+/* --- Baptême du Feu --- */
+const VERDICTS = {
+  BAPTEME_FEU_CERTIFIE_Z3: ["Baptême du Feu certifié par Z3", "ok"],
+  REPETITION_GENERALE_Z3: ["Répétition générale réussie, aucune dépense autorisée", "attente"],
+  BAPTEME_FEU_REFUSE_Z3: ["Baptême du Feu refusé par Z3", "refus"],
+  FEU_VERT_BUDGET_30EUR: ["Feu vert", "ok"], COUP_STRATEGIQUE_CERTIFIE_Z3: ["Coup certifié", "ok"], VETO_Z3: ["Veto", "refus"],
+  EN_ATTENTE_ROI_REEL: ["En attente d'un ROI réel au-dessus de 2,0", "attente"], CLONE_CERTIFIE_Z3: ["Clone certifié", "ok"],
+  CLONE_FORGE_EN_ATTENTE: ["Clone forgé, en attente", "attente"], DUPLICATION_REFUSEE_ROI: ["Refusée : ROI trop bas", "refus"]};
+const COUPS = {tester_prix: "tester un prix", lancer_ab_test: "lancer un test A/B", scaler_acquisition: "accroître l'acquisition",
+  dupliquer_fr_en: "dupliquer FR et EN", securiser_profits: "sécuriser les profits", pause_preventive: "pause préventive"};
+function bapteme(e) {
+  const b = e.bapteme_feu, d = b.dernier, dire_etat = (id, statut, suite = "") => {
+    const [texte, genre] = VERDICTS[statut] || [statut || "Non lancé", ""];
+    $(id).textContent = texte + suite; $(id).className = genre; };
+  $("b-coffre").textContent = euros(b.coffre_sacre_eur); $("b-plafond").textContent = euros(b.plafond_autonome_eur);
+  $("b-plancher").textContent = euros(b.plancher_eur);
+  if ($("b-niche").length === 1) $("b-niche").append(...b.niches.map(n => {
+    const o = creer("option", `${n.marche} : ${n.titre}`); o.value = n.id; return o; }));
+  const smoke = d && d.smoke_test, conseil = d && d.conseil;
+  dire_etat("b-smoke", smoke && smoke.statut, smoke && smoke.origine === "INVENTEES" ? " (mesures de démonstration)" : "");
+  if (smoke && smoke.origine === "INVENTEES") $("b-smoke").className = "attente";
+  dire_etat("b-conseil", conseil && conseil.statut, conseil ? " : " + (COUPS[conseil.coup] || conseil.coup) : "");
+  dire_etat("b-clone", d ? d.duplication.statut : "EN_ATTENTE_ROI_REEL");
+  $("b-verdict").textContent = b.en_cours ? "Baptême du Feu en cours." : !d ? "Aucun Baptême du Feu pour l'instant."
+    : `${(VERDICTS[d.statut] || [d.statut])[0]}. Dépense projetée ${euros(d.depense_projetee_eur)}, autorisée ${euros(d.depense_autorisee_eur)}.`;
+  $("b-note").textContent = "Sans mesures saisies, la chaîne tourne sur des valeurs inventées : c'est une répétition. "
+    + (b.vendeur_renseigne ? "Vendeur lu dans vendeur.json." : "Vendeur fictif : ajoutez vendeur.json au dossier de l'observatoire.");
+  $("b-bapteme").disabled = b.en_cours || occupe || e.arret_urgence_actif;
+  const lignes = b.en_cours ? b.grand_livre_en_cours : d ? d.grand_livre : [];
+  $("b-livre").replaceChildren(...(lignes.length ? lignes.map(l => {
+    const li = creer("li"), haut = creer("div"), bas = creer("div");
+    haut.append(creer("span", l.statut), creer("span", l.sha256.slice(0, 16), "n"));
+    bas.append(creer("span", l.detail), creer("span", euros(l.capital_projete_centimes / 100), "n"));
+    li.title = l.sha256; li.append(haut, bas); return li; }) : [creer("li", "Vide : exécutez le Baptême du Feu.", "vide")]));
+}
+
 /* --- Arène : rejeu de la dernière vague, à partir de ses taux de survie réels --- */
 const toile = $("scene"), ctx = toile.getContext("2d"), POINTS = 460;
 let vague = null, generation = -1, debut = 0, duree = 1000, points = [], fini = true, L = 0, H = 0;
@@ -1136,6 +1280,7 @@ function afficher(e) {
   voyant.className = "voyant" + (e.arret_urgence_actif ? " arret" : n ? " attente" : "");
   $("arret").disabled = e.arret_urgence_actif;
   $("arret").textContent = e.arret_urgence_actif ? "ARRÊT ACTIF : dépenses bloquées" : "ARRÊT D'URGENCE 1 CLIC";
+  if (change || e.bapteme_feu.en_cours) bapteme(e);
   if (!change) return;
   finances(e); anticorps(e); attente(e); journal(e); plans(e);
   if (e.derniere_vague && (!vague || vague.horodatage !== e.derniere_vague.horodatage)) jouer(e.derniere_vague);
@@ -1143,7 +1288,7 @@ function afficher(e) {
 async function agir(chemin, corps) {
   try {
     const {resultat: r, etat: e} = await appeler(chemin, corps); afficher(e);
-    if (r.statut) dire(`${r.proposition} : ${r.statut}${r.motif ? ", " + r.motif : ""}. Capital restant ${
+    if (r.statut && r.proposition !== undefined) dire(`${r.proposition} : ${r.statut}${r.motif ? ", " + r.motif : ""}. Capital restant ${
       exact(r.capital_restant)}.`, r.autorise ? "ok" : r.statut === "ATTENTE_HITL" ? "attente" : "refus");
     return r;
   } catch (erreur) { dire("Échec : " + erreur.message, "refus"); return null; }
@@ -1168,6 +1313,23 @@ $("f-vague").onsubmit = async evenement => {
   if (r) dire(`Vague ${r.rang} : ${nombre(r.vies_simulees)} vies en ${nombre(r.duree_ms)} ms, survie ${
     nombre(r.taux_survie_pct, 2)} %. Nouveaux anticorps en vigueur.`, "ok");
   occupe = $("b-vague").disabled = false;
+};
+$("f-bapteme").onsubmit = async evenement => {
+  evenement.preventDefault(); if (occupe) return;
+  const saisis = {visiteurs_uniques: $("b-visiteurs").value, clics_cta: $("b-clics").value, inscriptions: $("b-inscriptions").value};
+  const corps = {mode: $("b-mode").value};
+  if ($("b-niche").value) corps.niche = $("b-niche").value;
+  if (Object.values(saisis).some(v => v !== "")) {
+    for (const [nom, v] of Object.entries(saisis)) if (v !== "") corps[nom] = +v;
+    if ($("b-cout").value !== "") corps.cout_eur = +$("b-cout").value;
+  }
+  occupe = $("b-bapteme").disabled = $("b-vague").disabled = true; dire("Baptême du Feu en cours.");
+  const suivi = setInterval(() => appeler("/api/etat").then(e => { if (occupe) afficher(e); }).catch(() => {}), 300);
+  const r = await agir("/api/bapteme-feu", corps);
+  clearInterval(suivi); occupe = $("b-vague").disabled = false;
+  if (r && r.grand_livre) dire(`${(VERDICTS[r.statut] || [r.statut])[0]}. Sceau ${r.empreinte.slice(0, 16)}.`,
+    (VERDICTS[r.statut] || ["", "refus"])[1]);
+  if (etat) bapteme(etat);
 };
 $("f-action").onsubmit = async evenement => {
   evenement.preventDefault(); $("b-action").disabled = true;

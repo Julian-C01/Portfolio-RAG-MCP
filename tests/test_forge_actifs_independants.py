@@ -509,3 +509,13 @@ def test_la_demonstration_s_affiche_en_cp1252():
     sortie = subprocess.run([sys.executable, "-m", "src.forge_actifs_independants"], cwd=RACINE, capture_output=True, timeout=180,
                             env={**os.environ, "PYTHONIOENCODING": "cp1252"}, check=True).stdout.decode("cp1252")
     assert sortie.isascii() and sortie.count(fo.PRET) == sortie.count(fo.REJET) == 3
+
+
+def test_identifiants_aleatoires_sans_fausse_alerte():
+    """Un identifiant de trace sur mille environ ressemble à un numéro de téléphone : le passeport était alors refusé au hasard."""
+    trace, sceau = f"00-0612345678{'a' * 22}-{'b' * 16}-01", "0612345678" + "a" * 54
+    identifiants = {"traceparent": trace, "empreinte": sceau}
+    assert fo.scanner_package({**identifiants, "certificat_smoke": {**identifiants, "signature": sceau}}) == []
+    for ailleurs in ({"titre": trace}, {"traceparent": "0612345678"}, {"empreinte": sceau + " 06 12 34 56 78"},
+                     {"certificat_smoke": {"titre": sceau}}, {"livrable": {"traceparent": trace}}):
+        assert [a["categorie"] for a in fo.scanner_package(ailleurs)] == ["telephone"], ailleurs
