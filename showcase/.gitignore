@@ -1,0 +1,4 @@
+# Produits par generer_showcase_anthropic.py
+.cache/
+*.mp4
+*.mp3

@@ -1,0 +1,136 @@
+{
+  "capture_utc": "2026-12-28T14:39:42+00:00",
+  "version": "v1.81.0",
+  "commit": "495e1aa",
+  "depot": "github.com/Julian-C01/Portfolio-RAG-MCP",
+  "chiffres": {
+    "guerison": {
+      "gueries": 320,
+      "missions": 320,
+      "moyenne_ms": 19.08,
+      "preuve_z3_ms": 3.4,
+      "escalades": 15,
+      "sans_remede": 15
+    },
+    "epreuves": [
+      {
+        "nom": "Recherche vectorielle int8",
+        "volume": "100 000 x 384, top 10",
+        "textes": [
+          "876 ms",
+          "5.71 ms",
+          "0.60 ms"
+        ],
+        "ms": [
+          876.0,
+          5.71,
+          0.6
+        ],
+        "x_pur": 1460.6,
+        "x_numpy": 9.5,
+        "resultats": "identiques"
+      },
+      {
+        "nom": "Pare-feu secrets, PII, injections",
+        "volume": "100 000 caractères",
+        "textes": [
+          "33.25 ms",
+          "-",
+          "0.22 ms"
+        ],
+        "ms": [
+          33.25,
+          null,
+          0.22
+        ],
+        "x_pur": 152.4,
+        "x_numpy": null,
+        "resultats": "identiques"
+      },
+      {
+        "nom": "Découpage par entropie",
+        "volume": "10 Mo",
+        "textes": [
+          "945 ms",
+          "-",
+          "4.16 ms"
+        ],
+        "ms": [
+          945.0,
+          null,
+          4.16
+        ],
+        "x_pur": 227.0,
+        "x_numpy": null,
+        "resultats": "identiques"
+      },
+      {
+        "nom": "Bootstrap du Sharpe",
+        "volume": "100 000 tirages de 250",
+        "textes": [
+          "9.54 s",
+          "240 ms",
+          "4.22 ms"
+        ],
+        "ms": [
+          9540.0,
+          240.0,
+          4.22
+        ],
+        "x_pur": 2261.8,
+        "x_numpy": 56.9,
+        "resultats": "identiques"
+      },
+      {
+        "nom": "Monte-Carlo du repli maximal",
+        "volume": "100 000 trajectoires de 250",
+        "textes": [
+          "10.05 s",
+          "243 ms",
+          "4.40 ms"
+        ],
+        "ms": [
+          10050.0,
+          243.0,
+          4.4
+        ],
+        "x_pur": 2282.8,
+        "x_numpy": 55.2,
+        "resultats": "identiques"
+      }
+    ],
+    "machine": "AMD64 Family 25 Model 33 · 12 logical CPUs · Python 3.12.16 · NumPy 2.5.5",
+    "tests_rust": {
+      "reussis": 57,
+      "echoues": 0
+    },
+    "tests_python_collectes": 6766,
+    "jalons": [
+      92,
+      92
+    ]
+  },
+  "commandes": {
+    "python -m src.cicatrisation_essaim_causal": {
+      "code": 0,
+      "duree_s": 20.75,
+      "sortie": "Famille de pannes          guéries  cause exacte  conservé   P50 ms   P95 ms\nCRASH_OUTIL                 40/40         40/40    100.0 %     5.82     10.9\nDEPASSEMENT_BUDGET          40/40         40/40    100.0 %     7.85    15.54\nDERIVE_QUALITE              40/40         40/40    100.0 %     5.44     9.75\nVIOLATION_CONTRAT           40/40         40/40    100.0 %      5.7    10.22\nLATENCE_HORS_SEUIL          40/40         40/40    100.0 %    94.61   176.72\nCORRUPTION_SILENCIEUSE      40/40         40/40     68.7 %    11.85    28.57\nDEUX_PANNES                 40/40         40/40     92.2 %     4.32    12.56\nFACULTATIF_PERDU            40/40         40/40     87.5 %    22.48    30.83\nTOTAL                      320/320       320/320    91.9 %     6.81    95.11\n\nGuérison en vol : 100.0 %, dont 40 en mode dégradé (nœud facultatif isolé). Résultats faux publiés : 0\nTemps moyen de cicatrisation : 19.08 ms ; preuve Z3 : 3.4 ms en médiane\nStratégies adoptées : BASCULE_SECOURS 287, DECOUPAGE_TACHE 6, ISOLATION_NOEUD 40, REALLOCATION_BUDGET 27\nSans remontée causale, mêmes corruptions : 0 guéries sur 40\nPannes sans remède : 15 escalades sur 15, rien de faux publié\nAngle mort (montants permutés, qu'aucun contrôle ne voit) : 7 résultats faux publiés sur 10\n\nUne cicatrisation : juge : VIOLATION_CONTRAT (écarts [3021, 0])\n   BASCULE_SECOURS (INTERVENTION) marge : controleur -> secours-distant\n   TOPOLOGIE_CERTIFIEE_Z3 : ACYCLIQUE PROUVE, DROITS_INCLUS PROUVE, PLAFOND_GLOBAL PROUVE, REJEU_EXACT PROUVE, EFFET_UNIQUE PROUVE, AGENTS_SAINS PROUVE, STRUCTURE_PRESERVEE PROUVE\n   rejeu : marge, juge, rapport, publication\n   dépensé 11000 + engagé 8000 <= plafond 100000 ; empreinte ded5296ecbf9b1b5\nTout est conforme."
+    },
+    "python -m src.arene_python_vs_rust": {
+      "code": 0,
+      "duree_s": 34.63,
+      "sortie": "Épreuve                           Volume                           Python pur     NumPy      Rust    x pur  x NumPy  Résultats\n------------------------------------------------------------------------------------------------------------------------------\nRecherche vectorielle int8        100 000 x 384, top 10                876 ms   5.71 ms   0.60 ms   1460.6      9.5  identiques\nPare-feu secrets, PII, injections 100 000 caractères                 33.25 ms         -   0.22 ms    152.4        -  identiques\nDécoupage par entropie            10 Mo                                945 ms         -   4.16 ms    227.0        -  identiques\nBootstrap du Sharpe               100 000 tirages de 250               9.54 s    240 ms   4.22 ms   2261.8     56.9  identiques\nMonte-Carlo du repli maximal      100 000 trajectoires de 250         10.05 s    243 ms   4.40 ms   2282.8     55.2  identiques\n\nAMD64 Family 25 Model 33 Stepping 2, AuthenticAMD, 12 processeurs logiques ; Python 3.12.16, NumPy 2.5.5 ; extension gnj_rust_core 0.1.0 chargée"
+    },
+    "cargo test --release": {
+      "code": 0,
+      "duree_s": 0.46,
+      "sortie": "    Finished `release` profile [optimized] target(s) in 0.06s\n     Running unittests src\\lib.rs (target\\release\\build\\gnj_rust_core/8ab39f2c3a7e3d62\\out\\gnj_rust_core-8ab39f2c3a7e3d62.exe)\n\nrunning 56 tests\ntest alea::tests::flux_en_blocs_disjoints ... ok\ntest alea::tests::vecteurs_de_reference ... ok\ntest biche_simd::tests::codes_bruts_et_moins_128 ... ok\ntest biche_simd::tests::quantification_a_un_demi_pas_pres ... ok\ntest biche_simd::tests::quantification_symetrique_et_cas_limites ... ok\ntest biche_simd::tests::avx2_identique_au_portable ... ok\ntest nemea_shield::tests::emails ... ok\ntest nemea_shield::tests::cle_pem_entiere_ou_tronquee ... ok\ntest nemea_shield::tests::cartes_verifiees_par_reseau_et_luhn ... ok\ntest biche_simd::tests::entrees_invalides_refusees ... ok\ntest nemea_shield::tests::faux_secrets_ignores ... ok\ntest nemea_shield::tests::iban_verifie_par_pays_et_par_cle ... ok\ntest nemea_shield::tests::injections_detectees ... ok\ntest nemea_shield::tests::rapport_borne_mais_comptes_exacts ... ok\ntest nemea_shield::tests::nir_verifie_par_cle ... ok\ntest nemea_shield::tests::secrets_detectes ... ok\ntest nemea_shield::tests::textes_benins ... ok\ntest nemea_shield::tests::luhn_conforme_a_une_reference ... ok\ntest biche_simd::tests::rappel_face_aux_flottants ... ok\ntest biche_simd::tests::egalites_departagees_par_indice ... ok\ntest quant_replay::tests::drawdown_conforme_a_une_simulation_naive ... ok\ntest quant_replay::tests::drawdown_de_trajectoires_connues ... ok\ntest quant_replay::tests::dispersion_nulle_conforme_a_la_theorie ... ok\ntest quant_replay::tests::dsr_identique_a_la_reference_python ... ok\ntest biche_simd::tests::un_vecteur_se_retrouve_lui_meme ... ok\ntest quant_replay::tests::entrees_invalides_refusees ... ok\ntest quant_replay::tests::gain_total_nul_compte_comme_une_perte ... ok\ntest quant_replay::tests::indices_uniformes_et_dans_les_bornes ... ok\ntest nemea_shield::tests::robuste_au_hasard ... ok\ntest quant_replay::tests::moins_de_vingt_trades_jamais_eligible ... ok\ntest quant_replay::tests::loi_normale_de_reference ... ok\ntest quant_replay::tests::strategie_robuste_validee ... ok\ntest quant_replay::tests::invariants_du_bootstrap ... ok\ntest quant_replay::tests::dsr_baisse_avec_les_essais_l_asymetrie_et_les_queues ... ok\ntest sanglier_stream::tests::entropie_de_reference ... ok\ntest quant_replay::tests::drawdown_croit_avec_le_risque_par_trade ... ok\ntest sanglier_stream::tests::formats_devines ... ok\ntest quant_replay::tests::strategie_sur_apprise_rejetee ... ok\ntest sanglier_stream::tests::blocs_de_code_preserves ... ok\ntest sanglier_stream::tests::reglages_controles ... ok\ntest sanglier_stream::tests::longues_lignes_coupees_aux_phrases_puis_aux_mots ... ok\ntest quant_replay::tests::bootstrap_conforme_a_la_theorie_asymptotique ... ok\ntest sanglier_stream::tests::rupture_d_entropie_sans_frontiere_visuelle ... ok\ntest sanglier_stream::tests::rupture_normalisee ... ok\ntest quant_replay::tests::bootstrap_conforme_a_l_enumeration_exacte ... ok\ntest sanglier_stream::tests::titres_et_paragraphes_ouvrent_les_segments ... ok\ntest biche_simd::tests::recherche_identique_a_la_reference ... ok\ntest quant_replay::tests::probabilite_du_coupe_circuit_exacte ... ok\ntest quant_replay::tests::banc_100_000_tirages ... ok\ntest sanglier_stream::tests::json_coupe_entre_les_elements ... ok\ntest quant_replay::tests::reproductible_par_graine_et_quel_que_soit_le_nombre_de_fils ... ok\ntest nemea_shield::tests::temps_lineaire_sur_entree_hostile ... ok\ntest sanglier_stream::tests::etat_exact_au_debut_des_blocs ... ok\ntest sanglier_stream::tests::resultat_independant_du_nombre_de_fils ... ok\ntest quant_replay::tests::faux_positifs_rares_sur_des_strategies_sans_avantage ... ok\ntest sanglier_stream::tests::robuste_au_hasard_et_lineaire ... ok\n\ntest result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s\n\n     Running tests\\zero_allocation.rs (target\\release\\build\\gnj_rust_core/dbf6baf9da97a728\\out\\zero_allocation-dbf6baf9da97a728.exe)\n\nrunning 1 test\ntest scanner_sans_allocation ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n   Doc-tests gnj_rust_core\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+    },
+    "python -m pytest --collect-only -q": {
+      "code": 0,
+      "duree_s": 5.28,
+      "sortie": "6766 tests collected in 3.29s",
+      "note": "dernière ligne seulement"
+    }
+  }
+}
