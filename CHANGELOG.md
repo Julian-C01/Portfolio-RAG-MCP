@@ -3,6 +3,28 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.93.0] — 2026-12-28 · Étape 103 : validateur de demande réelle, test de traction à 0 €
+
+### Ajouté
+- `src/validateur_demande_reelle.py` : réunit les signaux FR et EN par besoin et les note sur 100, prépare un test à 0,00 € (pages
+  d'inscription A/B, canaux gratuits, cibles), puis certifie le résultat par Z3 : `FEU_VERT_BUDGET_30EUR`, `PROLONGER_SMOKE_TEST`
+  ou `TUER_IDEE_ZERO_PERTE`. Certificat scellé SHA-256, signé HMAC-SHA256 si une clé est donnée, et trace W3C par opération.
+- La règle de décision est prouvée pour tout coût, échantillon, seuil et capital. La preuve échoue si l'on retire l'une des quatre
+  obligations du feu vert.
+- 102 tests Python. Aucun changement côté Rust.
+
+### Choix
+- Un taux au-dessus du seuil ne suffit pas : il doit aussi se distinguer du hasard (test binomial exact, au plus 5 % de feux verts à
+  tort). Sinon, le test est prolongé. Un premier jet fondé sur une approximation laissait passer jusqu'à 19 % d'erreurs.
+- Un coût inconnu ou non nul interdit le feu vert.
+
+### Limites
+- Avec 100 € de capital, le feu vert ouvre 25 €, pas 30 € : le plancher de 75 € prime. Il faut 105 € pour en ouvrir 30.
+- Signaux et mesures sont fournis par l'appelant. Le certificat prouve le raisonnement, pas la véracité des chiffres.
+- Le seuil garde des hypothèses : tables de l'explorateur et un achat pour cinq inscriptions, faute de ventes mesurées.
+- La page reste à héberger et à compléter : identité du responsable, contact, collecte des adresses.
+- `ExplorateurNiches100EUR.engager` ne réclame pas encore ce certificat.
+
 ## [1.92.0] — 2026-12-28 · Étape 102 : explorateur de niches vierges FR/EN, ouverture du Cycle VI
 
 ### Ajouté

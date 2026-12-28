@@ -1,6 +1,6 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Version v1.92.0](https://img.shields.io/badge/version-v1.92.0-blue) ![Roadmap Ingénieur IA : 102 étapes complétées sur 106](https://img.shields.io/badge/roadmap-102%2F106%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 7 694](https://img.shields.io/badge/tests-7%20694-brightgreen)
+![Version v1.93.0](https://img.shields.io/badge/version-v1.93.0-blue) ![Roadmap Ingénieur IA : 103 étapes complétées sur 106](https://img.shields.io/badge/roadmap-103%2F106%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 7 796](https://img.shields.io/badge/tests-7%20796-brightgreen)
 
 **v1.31** : auto-réparation locale sécurisée (worktree isolé, serveur Vulkan local, Tribunal des 3 Juges, quarantaine Obsidian), voir [v1.31](#v131--auto-réparation-locale-sécurisée-phase-6). **v1.30** : sonde AST « Rayons X » (rayon d'explosion, sous-graphe d'impact borné en tokens, -99 % de contexte mesuré) et pont Obsidian automatique par hooks Git, voir [v1.30](#v130--sonde-ast--rayons-x--et-pont-obsidian-automatique-phase-6). Phase 5 close à 40/40 avec la [v1.29](#v129--banc-dessai-reproductible-et-article-de-synthèse-clôture--4040-étapes).
 
@@ -1523,7 +1523,7 @@ python -m src.arene_python_vs_rust                    # comparaison complète, e
 
 ## Feuille de route : Cycle VI, l'Incubateur Autonome : le Maître des 100 EUR & Moteurs Rust (étapes 102 à 106)
 
-**1 étape livrée sur 5 : v1.92.0 — 7 694 tests Python et 79 tests Rust.** `python -m src.explorateur_niches_100eur` lance la simulation et affiche les tranches.
+**2 étapes livrées sur 5 : v1.93.0 — 7 796 tests Python et 79 tests Rust.** `python -m src.explorateur_niches_100eur` lance la simulation et affiche les tranches ; `python -m src.validateur_demande_reelle` montre le radar et les trois verdicts sur des signaux inventés.
 
 Les agents n'exploitent aucun projet existant : ils partent de zéro, sur les marchés FR et EN, avec 100 € cloisonnés et sans tâche
 humaine d'exploitation. Une dépense part seule jusqu'à 30 € si la certitude Z3 est de 100 % ; sinon, un humain valide. Le capital
@@ -1532,7 +1532,7 @@ ne descend jamais sous 75 €. Ce plancher prime : avec 100 € de capital, 25 �
 | Étape | Titre | Contenu |
 |---:|---|---|
 | 102 | Explorateur de niches vierges FR/EN et simulateur d'attribution Rust (`src/explorateur_niches_100eur.py`) | **Livrée (v1.92).** Cinq millions de lancements de 90 jours simulés en 45 ms (8 fils au plus, mesure de ce poste), pour six archétypes automatisables sur deux marchés. La valeur est attribuée aux cinq canaux par Shapley, en entiers, et Thompson répartit l'enveloppe par tranches de 30 € au plus. Un repli numpy rend le même résultat au bit près. Une idée qui demande une tâche humaine ou touche à un projet existant est écartée. Z3 prouve les quatre règles de dépense pour tout montant et tout capital. La certitude Z3 porte sur ces règles, pas sur le succès commercial, et les tables de marché restent des hypothèses. |
-| 103 | Validateur de demande réelle | Planifiée (v1.93.0). Preuve de traction avant toute dépense ; les hypothèses de l'étape 102 y sont remplacées par des mesures. |
+| 103 | Validateur de demande réelle et test de traction à 0 € (`src/validateur_demande_reelle.py`) | **Livrée (v1.93).** Les signaux FR et EN d'un même besoin sont réunis et notés sur 100 : volume récurrent, urgence, absence de solution simple, capacité à payer. Une tâche humaine écarte le besoin. Le protocole de test ne prévoit que des dépenses nulles : pages d'inscription A/B, canaux gratuits, cibles fixées d'avance. Z3 juge ensuite quatre obligations : coût de 0,00 €, au moins 50 visiteurs uniques, taux d'intention au-dessus du seuil de rentabilité tiré de l'explorateur, aucune tâche humaine. Verdict : feu vert, prolongation ou abandon, dans un certificat scellé SHA-256. Avec 100 €, le feu vert ouvre 25 €, car le plancher de 75 € prime. Les signaux et les mesures sont fournis par l'appelant : le module ne collecte rien, ne publie rien et ne prouve pas que les chiffres reçus sont vrais. |
 | 104 | Forge d'actifs indépendants clés en main | Planifiée (v1.94.0). Produit, page de vente et tunnel Stripe générés à coût quasi nul. |
 | 105 | Grand Conseil stratégique et MCTS économique Rust | Planifiée (v1.95.0). Objectif : 1 million de trajectoires sur 90 jours en moins de 200 ms. |
 | 106 | Baptême du feu « 100 EUR Indépendant Live » et console autonome dans le cockpit J.A.R.V.I.S. (port 8800) | Planifiée (v1.96.0). Mise en service réelle, sous les règles prouvées à l'étape 102. |

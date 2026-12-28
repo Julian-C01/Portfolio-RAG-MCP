@@ -1,6 +1,6 @@
 # Roadmap
 
-Les étapes du projet, à cocher. **102 étapes livrées sur 106, version v1.92.0, 7 694 tests Python et 79 tests Rust.** Le détail de chaque
+Les étapes du projet, à cocher. **103 étapes livrées sur 106, version v1.93.0, 7 796 tests Python et 79 tests Rust.** Le détail de chaque
 étape est dans le [README](README.md), les mesures et les limites dans le [CHANGELOG](CHANGELOG.md). Les durées et volumes des étapes
 planifiées sont des objectifs, pas des mesures.
 
@@ -51,7 +51,7 @@ humaine d'exploitation. Une dépense part seule jusqu'à 30 € si la certitude 
 ne descend jamais sous 75 €. Ce plancher prime : avec 100 € de capital, 25 € au plus sont engageables.
 
 - [x] 102. Explorateur de niches vierges FR/EN et simulateur d'attribution Rust (`src/explorateur_niches_100eur.py`, `rust_core/src/jumeau_marche_rust.rs`) : v1.92.0
-- [ ] 103. Validateur de demande réelle : v1.93.0. Preuve de traction avant toute dépense ; les hypothèses de l'étape 102 y sont remplacées par des mesures.
+- [x] 103. Validateur de demande réelle et test de traction à 0 € (`src/validateur_demande_reelle.py`) : v1.93.0
 - [ ] 104. Forge d'actifs indépendants clés en main : v1.94.0. Produit, page de vente et tunnel Stripe générés à coût quasi nul.
 - [ ] 105. Grand Conseil stratégique et MCTS économique Rust : v1.95.0. Objectif : 1 million de trajectoires sur 90 jours en moins de 200 ms.
 - [ ] 106. Baptême du feu « 100 EUR Indépendant Live » et console autonome dans le cockpit J.A.R.V.I.S. (port 8800) : v1.96.0. Mise en service réelle, sous les règles prouvées à l'étape 102.
