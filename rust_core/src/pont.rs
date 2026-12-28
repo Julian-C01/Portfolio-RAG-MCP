@@ -344,5 +344,6 @@ fn gnj_rust_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(simuler_bootstrap_sharpe, module)?)?;
     module.add_function(wrap_pyfunction!(calculer_dsr_rapide, module)?)?;
     module.add_function(wrap_pyfunction!(simuler_monte_carlo_drawdown, module)?)?;
+    module.add_function(wrap_pyfunction!(crate::colisee_economique::python::simuler_colisee_streaming, module)?)?;
     Ok(())
 }

@@ -1,6 +1,6 @@
 # gnj_rust_core
 
-Noyaux natifs du Cycle III (étapes 87 à 91), en Rust, avec un pont Python (PyO3, une seule roue pour Python ≥ 3.11).
+Noyaux natifs du Cycle III (étapes 87 à 91) et du Colisée économique (étape 98), en Rust, avec un pont Python (PyO3, une seule roue pour Python ≥ 3.11).
 
 | Module | Étape | Rôle |
 |---|---|---|
@@ -8,6 +8,7 @@ Noyaux natifs du Cycle III (étapes 87 à 91), en Rust, avec un pont Python (PyO
 | `nemea_shield` | 89 | secrets, IBAN, NIR, cartes, emails et injections en une passe, sans allocation, en temps linéaire |
 | `sanglier_stream` | 90 | découpage parallèle de texte, Markdown et JSON, par frontières et rupture d'entropie |
 | `quant_replay` | 91 | bootstrap du Sharpe, Deflated Sharpe Ratio et Monte-Carlo du repli, reproductibles par graine |
+| `colisee_economique` | 98 | vies économiques simulées en flux, 8 fils au plus, mémoire indépendante du nombre de vies |
 
 ## Commandes
 

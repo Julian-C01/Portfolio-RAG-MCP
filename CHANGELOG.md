@@ -3,6 +3,37 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.87.0] — 2026-12-28 · Cycle V, étape 98 : dix millions de vies économiques sous plafond matériel
+
+Cette étape ouvre le Cycle V (étapes 98 à 100).
+
+### Ajouté
+
+- **`rust_core/src/colisee_economique.rs`**, exposé à Python par `gnj_rust_core.simuler_colisee_streaming` :
+  - Gouverneur : 8 fils au plus quel que soit `max_threads`, une simulation à la fois dans le processus, lots de 50 000 vies dont seuls les
+    totaux et les 64 meilleures stratégies sont gardés.
+  - Une vie : douze mois, 100 EUR au départ, tokens et charges payés d'avance, frais Stripe (1,5 % + 0,25 EUR), demande chaotique, Cygnes Noirs
+    (demande en chute ou tokens six fois plus chers pendant trois mois). Aucune dette : une vie qui ne peut plus payer s'arrête.
+  - Générations : croisement et mutation des vies les plus riches, 10 % de stratégies neuves. Les cinq meilleures sont rejouées sur 1 000 vies neuves.
+  - 13 tests Rust, 70 au total.
+- **`src/colisee_economique_10m.py`**, classe `ColiseeEconomique10M` : choix du moteur, entrées contrôlées, repli NumPy identique au bit près.
+- **Commande** : `python -m src.colisee_economique_10m [--vies N] [--generations G] [--graine S] [--moteur M] [--threads T]`.
+- **`tests/test_colisee_economique_10m.py`** : 60 tests, dont dix millions de vies et la mémoire réelle relevée dans un processus neuf.
+
+### Mesuré (8 fils, 20 générations, graine 98)
+
+- 10 000 000 de vies en 363 à 368 ms, soit 27 millions de vies par seconde ; 5,9 millions sur un fil ; 1,2 million pour le repli.
+- Mémoire : 2,75 Mo estimés, 0,7 à 1,0 Mo relevés au-dessus de l'occupation du processus.
+- Survie : 21,0 % à la première génération, 50,9 % à la dernière, avec un sommet à 60,5 % à la deuxième.
+
+### Limites
+
+- Marchés, prix des tokens, charges et météo sont des hypothèses. Le Colisée compare des stratégies, il ne prédit aucun revenu.
+- La sélection sur le capital final favorise le risque et la chance : c'est pourquoi la survie recule après la deuxième génération.
+- Le gouverneur ne lit aucune sonde de température : il limite les fils et la mémoire.
+
+Aucun outil MCP ajouté : le serveur reste en 1.73, avec 45 outils.
+
 ## [1.86.0] — 2026-12-28 · Cycle IV, étape 97 : attaquer toute la pile à la fois, puis l'améliorer sous preuve
 
 Cette étape clôt le Cycle IV (étapes 93 à 97).
