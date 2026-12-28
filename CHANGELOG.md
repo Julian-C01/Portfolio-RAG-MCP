@@ -3,6 +3,60 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.81.0] — 2026-12-28 · Cycle III : quatre noyaux Rust, un repli Python au résultat identique
+
+Étapes 87 à 92, livrées ensemble : **92 / 92 étapes, Cycle III « Les Noyaux d'Acier Hybrides Rust / PyO3 » achevé**.
+
+### Ajouté
+
+- **`rust_core/`** (crate `gnj_rust_core` 0.1.0, PyO3) : `biche_simd` (étape 88), `nemea_shield` (89), `sanglier_stream` (90) et `quant_replay` (91).
+  57 tests Rust, qui se lancent sans Python.
+- **`src/noyau_rust_hybride.py`** (étape 87) : le pont. `MOTEUR_ACTIF` vaut `rust_simd` ou `python_fallback`.
+  1. **Détection.** L'extension est prise si elle se charge, expose les huit fonctions du contrat et porte la version attendue. Une extension périmée
+     est écartée : elle pourrait rendre autre chose que le repli sans prévenir. `GNJ_MOTEUR_NOYAU` impose un moteur.
+  2. **Repli.** Les quatre noyaux réécrits en Python et NumPy : mêmes positions, mêmes frontières, mêmes tirages Xoshiro256**, sommes faites dans le
+     même ordre. `sum` de Python 3.12 et `np.sum` n'arrondissent pas comme une boucle : aucun des deux n'est employé là où cela compte.
+  3. **Entrées communes.** Types, tailles et bornes sont contrôlés avant le choix du moteur ; les erreurs ont le même type et le même message.
+- **`src/arene_python_vs_rust.py`** (étape 92) : `python -m src.arene_python_vs_rust` (`--echelle`, `--repetitions`, `--graine`, `--sans-python-pur`,
+  `--json`). Code de sortie 1 si les colonnes ne rendent pas la même chose.
+- **`tests/test_noyau_rust_hybride.py`** : 199 tests. Sans extension compilée, ceux qui comparent les deux moteurs sont ignorés ; des valeurs relevées
+  sur le noyau Rust contrôlent encore le repli.
+
+Aucun outil MCP ajouté : le serveur reste en 1.73, avec 45 outils.
+
+### Mesuré
+
+Ryzen 5 5600 (6 cœurs, AVX2), Windows 11, Python 3.12, NumPy 2.5.5, graine 92, conversions du pont comprises. Médianes de 3 passages.
+
+| Épreuve | Python pur | NumPy | Rust | Gain sur Python pur | Gain sur NumPy |
+|---|---:|---:|---:|---:|---:|
+| Recherche int8, 100 000 vecteurs de 384 dimensions, 10 voisins | 886 ms | 5,3 ms | 0,76 ms | × 1 160 | × 7,0 |
+| Pare-feu, 100 000 caractères | 47 ms | — | 0,26 ms | × 180 | — |
+| Découpage par entropie, 10 Mo de Markdown | 1,5 s | — | 5,9 ms | × 250 | — |
+| Bootstrap du Sharpe, 100 000 tirages de 250 trades | 15,2 s | 337 ms | 6,5 ms | × 2 340 | × 52 |
+| Monte-Carlo du repli, 100 000 trajectoires de 250 trades | 15,0 s | 371 ms | 6,9 ms | × 2 180 | × 54 |
+
+- **Le gain utile est celui sur NumPy.** Celui sur Python pur compare Rust à des boucles interprétées qu'on n'écrirait pas pour ces calculs. Le
+  pare-feu et le découpage n'ont pas de colonne NumPy : leur repli est du Python pur.
+- Une partie du gain vient des cœurs : Rust les utilise tous, NumPy un seul, hors BLAS.
+- Machine partagée : d'autres programmes occupaient de 15 à 51 % du processeur. D'un passage à l'autre, une médiane bouge jusqu'à un facteur 2 ;
+  ne pas lire ces gains à la décimale.
+- Parité : environ 55 000 comparaisons sur des entrées tirées au hasard (petites entrées hostiles, octets abîmés, valeurs extrêmes) et 202 flux de 0,3 à
+  0,9 Mo, sans aucun écart, messages d'erreur compris. Tous les points de code Unicode ont été passés au lecteur d'adresses email.
+- Rust reconnaît 24 004 lettres que `str.isalnum` ignore en Python 3.12 (signes combinants, écritures récentes) : le repli embarque la différence.
+
+Suite complète : 6 766 tests, répartis sur quatre processus en 6 min 56, avant les dernières retouches de documentation. 6 740 passés, 12 ignorés et 14 en
+échec, machine en charge : seuils de latence, et un banc de missions à durée limitée. Rejoués seuls, les 14 passent ; leurs modules n'ont pas changé.
+
+### Limites
+
+- Rien n'appelle encore ces noyaux en production : `biche_index_subms.py`, `securite.py` et `sanglier_ingestion_chaotique.py` sont inchangés.
+- La CI ne compile pas l'extension : la parité se vérifie sur un poste où elle est installée.
+- L'index du repli occupe quatre fois plus de mémoire que celui de Rust, ses codes étant tenus en float32 pour BLAS.
+- Le DSR passe par l'exponentielle de la bibliothèque C : sa dernière décimale peut changer d'un système à l'autre.
+- Sur Python 3.11, une adresse email écrite dans un alphabet ajouté depuis peut ne pas être vue par le repli.
+- Les limites propres à chaque noyau sont dans [`rust_core/README.md`](rust_core/README.md).
+
 ## [1.75.0] — 2026-12-28 · Essaim multi-agents réparé en vol : cause remontée, topologie mutée et prouvée par Z3
 
 Étape 86, treizième et dernière du Cycle II : **86 / 86 étapes, Cycle II achevé**.

@@ -16,6 +16,7 @@ cargo test --release                                  # Rust pur : ni Python ni 
 cargo clippy --all-targets                            # noyaux
 cargo clippy --all-targets --features extension-module   # noyaux et pont
 cargo run --release --example banc                    # latences ; code 1 si un budget est dépassé
+maturin develop --release                             # compile et installe dans le venv actif
 maturin build --release                               # roue Python
 python verifier_pont.py                               # pont, une fois la roue installée (numpy requis)
 ```
@@ -24,6 +25,10 @@ PyO3 est derrière la feature `extension-module`, que maturin active : les tests
 qu'un binaire de test lié à `python3.dll` ne démarrerait pas si cette DLL est hors du `PATH`.
 
 ## Python
+
+Dans le dépôt, passer par `src/noyau_rust_hybride.py` : mêmes fonctions, entrées contrôlées, et un repli Python au résultat
+identique si l'extension manque. Toute modification d'un résultat ici doit être portée dans ce repli et changer la version
+mineure du crate (`CONTRAT`). `python -m src.arene_python_vs_rust` compare les deux. Appel direct :
 
 ```python
 import gnj_rust_core as gnj
