@@ -1,6 +1,6 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Version v1.81.0](https://img.shields.io/badge/version-v1.81.0-blue) ![Roadmap Ingénieur IA : 92/92 étapes complétées](https://img.shields.io/badge/roadmap-92%2F92%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 6 766](https://img.shields.io/badge/tests-6%20766-brightgreen)
+![Version v1.81.0](https://img.shields.io/badge/version-v1.81.0-blue) ![Roadmap Ingénieur IA : 92/100 étapes complétées](https://img.shields.io/badge/roadmap-92%2F100%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 6 766](https://img.shields.io/badge/tests-6%20766-brightgreen)
 
 **v1.31** : auto-réparation locale sécurisée (worktree isolé, serveur Vulkan local, Tribunal des 3 Juges, quarantaine Obsidian), voir [v1.31](#v131--auto-réparation-locale-sécurisée-phase-6). **v1.30** : sonde AST « Rayons X » (rayon d'explosion, sous-graphe d'impact borné en tokens, -99 % de contexte mesuré) et pont Obsidian automatique par hooks Git, voir [v1.30](#v130--sonde-ast--rayons-x--et-pont-obsidian-automatique-phase-6). Phase 5 close à 40/40 avec la [v1.29](#v129--banc-dessai-reproductible-et-article-de-synthèse-clôture--4040-étapes).
 
@@ -1486,6 +1486,28 @@ python -m src.noyau_rust_hybride                      # moteur actif et raison
 python -m src.arene_python_vs_rust                    # comparaison complète, environ 45 s
 ```
 
+## Feuille de route : Cycle IV, l'Épreuve du Feu : l'Essaim Souverain & Auto-Amélioration Anti-Hallucination (étapes 93 à 97)
+
+**Planifié, v1.82.0 à v1.86.0.** Rien de ce cycle n'est encore livré : les durées et les volumes ci-dessous sont des objectifs, pas des mesures.
+
+| Étape | Titre | Contenu |
+|---:|---|---|
+| 93 | Réacteur souverain unifié et auto-amélioration anti-hallucination (`src/reacteur_souverain_unifie.py`) | **[ ] Planifiée (v1.82.0).** Câblage complet de Python et des noyaux Rust (`nemea_shield`, `sanglier_stream`, `biche_simd`) avec le planificateur HTN / MCTS prouvé par Z3, la délégation capacitaire, le tribunal et l'auto-cicatrisation. Boucle d'optimisation structurelle sous preuve Z3, avec rollback SHA-256. |
+| 94 | Auditeur et réparateur de dépôt réel (`src/auditeur_repo_temps_reel.py`) | **[ ] Planifiée (v1.83.0).** Scan AST et Rust en moins de 2 s, détection des failles et de la dette technique, correctifs certifiés en bac à sable réversible. |
+| 95 | Réacteur quantitatif et stress-test Rust (`src/stress_test_quant_essaim.py`) | **[ ] Planifiée (v1.84.0).** Orchestration de l'essaim et de `quant_replay` : 100 000 trajectoires Monte-Carlo / DSR en moins de 8 ms, sous axiomes constitutionnels Z3. |
+| 96 | Usine à agents B2B souverains (`src/usine_agents_b2b_souverains.py`) | **[ ] Planifiée (v1.85.0).** Génération, durcissement adversarial et certification d'agents métiers clés en main : réceptionniste pour artisan, coffre-fort local pour cabinet d'avocat, tuteur pédagogique. |
+| 97 | Grand tournoi adversarial et auto-amélioration finale (`src/grand_tournoi_production.py`) | **[ ] Planifiée (v1.86.0).** Stress-test simultané en conditions hostiles, puis campagne globale d'optimisation structurelle prouvée par Z3 sur l'ensemble du dépôt. |
+
+## Feuille de route : Cycle V, GNJ Venture Arena : le Colisée Économique 10M Vies & Preuve Z3 (étapes 98 à 100)
+
+**Planifié, v1.87.0 à v1.90.0 : le cap des 100 / 100 étapes.** Mêmes réserves : objectifs, pas mesures.
+
+| Étape | Titre | Contenu |
+|---:|---|---|
+| 98 | Colisée Rust 10 millions de vies et gouverneur thermique (`rust_core/src/colisee_economique.rs`) | **[ ] Planifiée (v1.87.0).** Simulation évolutionnaire par vagues : moins de 15 Mo de RAM, plafond de 8 threads CPU pour préserver le matériel. Météo économique chaotique (Cygnes Noirs) et hybridation génétique des stratégies rentables. |
+| 99 | Tribunal Z3 et anticorps économiques (`src/tribunal_colisee_z3.py`) | **[ ] Planifiée (v1.88.0).** Extraction des anticorps anti-faillite de la colonie et preuve formelle Z3 anti-ruine sur un capital cloisonné de 100 €. |
+| 100 | Observatoire Venture, 100 € cloisonnés, et intégration au Cockpit (`src/observatoire_venture_100.py`) | **[ ] Planifiée (v1.90.0).** Supervision en temps réel du capital et des tokens consommés, bouton d'arrêt d'urgence relié au Cockpit Spatial Unifié (port 8799). |
+
 ## English summary
 
 **Hybrid document RAG + MCP server, evaluated and containerised.** Reliable search over an SME's internal documentation (policies, pricing, SLAs, GDPR procedures) without hallucination-prone guessing.
@@ -1513,6 +1535,6 @@ python -m src.arene_python_vs_rust                    # comparaison complète, e
 - **Reproducible end-to-end benchmark (v1.29, roadmap 40/40):** `bench_architecture_complete.py` measures the real code of six links, fully offline (network connections are blocked and counted: 0), with P50/P95/P99, throughput, memory and success rate per operation: PII/injection guardrails (P50 0.092 ms for the full pipeline), tenant-partitioned semantic cache (hit 0.050 ms, miss 0.036 ms, 0 cross-tenant leaks in 500 attempts), AST-compiled procedural memory (0.143 ms, 0 LLM calls), GBNF (18/18 valid on first try via the deterministic fallback, 18/18 SQL injections rejected), Z3 pre-execution check (2.643 ms, 7.843 ms with a risk scenario) and the SHA-256 audit chain (full verification of 56 rows in 0.801 ms; tampering and deletion detected). The JSON separates a byte-for-byte deterministic block (SHA-256 fingerprint) from machine-dependent timings. Run `python bench_architecture_complete.py --iterations 50 --sortie donnees/rapport_bench_v1_29.json`; the engineering write-up is in `docs/ARTICLE_SYNTHESE_ARCHITECTURE.md`; 23 tests in CI.
 - **AST "X-ray" probe and automatic Obsidian bridge (v1.30, Phase 6):** `src/sonde_ast_rayons_x.py` indexes Python (ast), JS/TS and SQL plus the Obsidian notes into SQLite FTS5 with an incremental SHA-256 cache (12.7 ms warm refresh), computes each symbol's blast radius (direct/indirect callers, LOW/MODERATE/CRITICAL) and serves a token-bounded impact subgraph instead of whole files (-99.4 % tokens on `masquer_pii`, -99.0 % on the five most exposed functions); `src/pont_obsidian_auto.py` installs zero-LLM Git hooks that block plaintext secrets, syntax errors and untested CRITICAL changes, and journal significant commits into the Obsidian vault.
 - **Secure local self-repair (v1.31, Phase 6):** `src/auto_reparation_locale.py` runs nightly repair/optimisation in a throwaway `git worktree` on `auto-amelioration/YYYY-MM-DD` (never `main`), with a strict blacklist (constitutional core, SQL migrations, `.env`, `CLAUDE.md`, CI workflows, tests) and a 40-line / 2-file mutation budget. pytest failures are compressed to at most 5 lines and sent to a loopback-only Vulkan `llama-server` (Qwen2.5-Coder-7B) under a strict JSON schema, with a deterministic offline fallback. Every mutation faces three judges (AST/security, Z3 mutation contract plus the v1.28 RBAC/risk proofs replayed on the mutated code, targeted pytest + an auto-generated API test + a `perf_counter` benchmark); any failure triggers an atomic rollback (0.58 ms median). Winners are only written to an Obsidian quarantine note for human review; 69 tests in CI.
-- **Rust / PyO3 kernels (v1.81, roadmap 92/92):** `rust_core/` ships four native kernels (int8 vector search, secret/PII/injection scanner, entropy-based chunker, Sharpe bootstrap and drawdown Monte-Carlo) behind `src/noyau_rust_hybride.py`, which falls back to a Python implementation with identical results when the extension is not built. `src/arene_python_vs_rust.py` times pure Python, NumPy and Rust side by side and fails if their outputs differ.
+- **Rust / PyO3 kernels (v1.81, roadmap 92/100):** `rust_core/` ships four native kernels (int8 vector search, secret/PII/injection scanner, entropy-based chunker, Sharpe bootstrap and drawdown Monte-Carlo) behind `src/noyau_rust_hybride.py`, which falls back to a Python implementation with identical results when the extension is not built. `src/arene_python_vs_rust.py` times pure Python, NumPy and Rust side by side and fails if their outputs differ.
 
 *All company data in `data_demo/` is fictional and for demonstration only.*
