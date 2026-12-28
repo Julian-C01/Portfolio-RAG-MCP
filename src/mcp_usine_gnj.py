@@ -1,4 +1,4 @@
-"""Point d'entrée MCP léger de l'Usine GNJ (v1.72) : 44 outils natifs, sans aller-retour shell.
+"""Point d'entrée MCP léger de l'Usine GNJ (v1.73) : 45 outils natifs, sans aller-retour shell.
 
 Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans .mcp.json)
 
@@ -138,6 +138,9 @@ Lancer : python -m src.mcp_usine_gnj   (stdio ; déclaré pour Claude Code dans 
 - executer_arene_agents_autonomes : banc de cinquante missions hors ligne à la manière de GAIA et de SWE-bench
                     (v1.72) : code, questions, outils, pièges, décisions ; cinq critères par mission, verdict prouvé
                     par Z3, rapport signé. Score maison, sans rapport avec les classements publics.
+- planifier_mission_certifiee : plan d'une mission cherché avant la première action (v1.73) : décomposition HTN,
+                    recherche Monte-Carlo UCB1 à graine fixe, puis preuve Z3 sur tous les ordres d'exécution permis
+                    (aucun cycle, préconditions, plafonds, aucune impasse) et certificat SHA-256. N'exécute rien.
 
 Démarrage léger : seuls `mcp` et la bibliothèque standard sont importés au lancement ; chaque outil charge son
 module au premier appel. Les sorties textuelles sont masquées (secrets) avant envoi ; les chemins hors dépôt
@@ -159,7 +162,7 @@ if str(RACINE_PROJET) not in sys.path:  # lancement direct « python src/mcp_usi
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-VERSION = "1.72"
+VERSION = "1.73"
 OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_contrat", "reparer_local",
           "tester_immunite", "distiller_competence", "synthetiser_hypothese", "publier_evenement_federe",
           "lire_bus_federe", "lancer_arene_benchmark", "analyser_lacunes_prospectives", "decouper_fractal",
@@ -172,7 +175,8 @@ OUTILS = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "verifier_cont
           "forger_benchmark_hesperides", "eprouver_chaos_cerbere", "executer_agent_reflexif",
           "router_message_a2a", "gerer_memoire_travail", "gouverner_budget_agent",
           "soumettre_validation_humaine", "deliberer_tribunal_agents", "simuler_bac_sable_outils",
-          "apprendre_trajectoires", "tracer_decisions_agent", "executer_arene_agents_autonomes")
+          "apprendre_trajectoires", "tracer_decisions_agent", "executer_arene_agents_autonomes",
+          "planifier_mission_certifiee")
 # Outils qu'un lot ordonnancé peut lancer dans des fils : lecture et calcul seulement, rien qui publie, écrive un
 # registre, exécute une action ou purge.
 OPERATIONS_STYMPHALE = ("contexte_chirurgical", "rayons_x", "chercher_cerveau", "analyser_lacunes_prospectives",
@@ -183,7 +187,7 @@ TYPES_CONTRAT = {"int": int, "float": float, "str": str, "bool": bool, "list": l
                  "none": type(None)}
 _RE_CHEMIN_INTERDIT = re.compile(r"(^|[\\/])\.\.([\\/]|$)|^[A-Za-z]:|^[\\/]")
 
-serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.72 : contexte_chirurgical (ou rayons_x) avant toute "
+serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.73 : contexte_chirurgical (ou rayons_x) avant toute "
                     "lecture de code, chercher_cerveau pour la mémoire, verifier_contrat, reparer_local et "
                     "tester_immunite avant livraison, distiller_competence pour consolider un raisonnement "
                     "récurrent en fonction à 0 token, synthetiser_hypothese pour prouver (Z3), éprouver "
@@ -303,7 +307,10 @@ serveur = MCPServer("usine-gnj", instructions="Usine GNJ v1.72 : contexte_chirur
                     "traceparent à transmettre, `verifier` prouve la trace ou nomme les spans fautifs, `analyser` dit quels "
                     "spans font la latence, `exporter` la rend en OTLP, Mermaid ou HTML, "
                     "executer_arene_agents_autonomes après un changement dans une brique d'agent : cinquante missions "
-                    "notées en une minute au plus, missions manquées nommées, verdict Z3 ; `verifier` relit un rapport.")
+                    "notées en une minute au plus, missions manquées nommées, verdict Z3 ; `verifier` relit un rapport, "
+                    "planifier_mission_certifiee avant une mission à étapes qui détruisent ou consomment quelque chose : "
+                    "donner tâches, méthodes, faits et plafonds (`exemple` en montre un), lire `statut`, n'exécuter que "
+                    "sous PLAN_CERTIFIE_Z3 ; `verifier` relit un certificat.")
 
 
 def racine() -> Path:
@@ -1647,6 +1654,29 @@ def executer_arene_agents_autonomes(mode: str = "executer", contenu_json: str | 
     try:
         return _masquer(arene.executer_arene_agents_autonomes(mode, contenu_json))
     except (graphe.ErreurGraphe, graphe.EchecOutil, OSError) as exc:
+        raise ToolError(_masquer(str(exc))) from exc
+
+
+@serveur.tool()
+def planifier_mission_certifiee(mode: str = "planifier", contenu_json: str | dict = "") -> str:
+    """Cherche le plan d'une mission et le prouve avant la première action. N'exécute rien, n'écrit rien. JSON compact.
+    - `exemple` : {} ; un problème complet, à prendre pour modèle.
+    - `decomposer` : {"domaine", "objectif"} ; l'arbre des façons de faire, coût minimal et confiance maximale compris.
+    - `planifier` : {"domaine": {"taches": [{"nom", "preconditions", "postconditions", "retire", "cout", "latence_ms",
+      "risque" (FAIBLE, MODERE, ELEVE, CRITIQUE)}], "methodes": [{"nom", "tache", "sous_taches", "preconditions",
+      "ordre" (paires de rangs ; absent, les sous-tâches se suivent)}]}, "objectifs", "faits", "but", "plafonds":
+      {"cout", "latence_ms", "cout_simulation", "seuil_approche"}, "graine", "iterations", "exploration",
+      "seuil_confiance" (null : chercher le meilleur plan), "poids"}. Rend `statut`, `arret`, `optimal`, `etapes`,
+      `arbre`, `trace_causale` et `certificat`. PLAN_CERTIFIE_Z3 : prouvé sur tous les ordres permis.
+      PLAN_VERIFIE_SANS_Z3 : solveur absent, pas une preuve. AUCUN_PLAN_POSSIBLE : tout a été vu, `blocages` dit où.
+      AUCUN_PLAN_TROUVE : la recherche s'est arrêtée avant de conclure.
+    - `verifier` : {"certificat", "domaine"} ; empreinte et preuve refaites ; avec le domaine, décisions rejouées.
+    La preuve porte sur les tâches décrites : un effet oublié ou un coût sous-estimé donne un plan prouvé et faux."""
+    from src import graphe_agent_reflexif as graphe
+    from src import planificateur_mcts_z3 as planificateur
+    try:
+        return _masquer(planificateur.planifier_mission_certifiee(mode, contenu_json))
+    except graphe.ErreurGraphe as exc:
         raise ToolError(_masquer(str(exc))) from exc
 
 

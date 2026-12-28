@@ -3,6 +3,78 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.73.0] — 2026-12-28 · Planificateur hiérarchique HTN et recherche Monte-Carlo, plan prouvé par Z3 avant exécution
+
+Étape 84, onzième du Cycle II : **84 / 86 étapes**.
+
+### Ajouté
+
+- **`src/planificateur_mcts_z3.py`** : chercher le plan entier et le prouver avant la première action. Dépendances : la bibliothèque standard et
+  `z3-solver`.
+  1. **Décomposition (`MethodesHTN`, `MethodeHTN`, `TacheAtomique`).** Méthodes en suite ou en ordre partiel, préconditions, faits détruits, coût,
+     latence, niveau de risque. `decomposer` rend l'arbre des possibles avec ses minima ; `rejouer` reconstruit un plan décision par décision et
+     refuse toute entorse au domaine.
+  2. **Recherche (`PlanificateurMCTSZ3`).** UCB1, expansion, simulation tirée d'une graine, rétropropagation. Trois raisons de fermer une branche :
+     elle est entièrement vue, un état équivalent a été atteint sans payer plus, ou sa borne ne bat plus le plan retenu. Racine fermée : plan
+     optimal, ou `AUCUN_PLAN_POSSIBLE`. Sinon `optimal` reste faux. Arrêts anticipés : seuil de confiance, plafond FinOps approché, itérations.
+  3. **Graphe (`GraphePlan`).** Seuls les ordres nécessaires sont gardés : méthode, producteur vers consommateur, destructeur tenu à l'écart.
+     Trace causale, arbre retenu, export Mermaid.
+  4. **Preuve (`certifier_plan_z3`).** Quatre énoncés, sur tous les ordres d'exécution permis : `ORDRE_SANS_CYCLE`, `PRECONDITIONS_TENUES`,
+     `PLAFONDS_TENUS`, `AUCUNE_IMPASSE`. Chaque réfutation donne un scénario, rejoué pas à pas. Un second vérificateur, sans solveur (critère de
+     Chapman et exploration des états), refait le calcul ; un désaccord refuse le plan.
+  5. **Certificat** SHA-256, relu par `verifier_certificat` : empreinte, preuve refaite, décisions rejouées si le domaine est donné.
+- **`Plafonds.depuis_session`** : le plafond de tokens vient de ce qui reste à une `BudgetSession` (étape 77).
+- **Outil MCP `planifier_mission_certifiee(mode, contenu_json)`**, le quarante-cinquième : `planifier`, `decomposer`, `verifier`, `exemple`.
+- **Commande** `python -m src.planificateur_mcts_z3` (`--graine`, `--repetitions`, `--json`, `--mermaid`).
+- **`tests/test_planificateur_mcts_z3.py`** : 40 tests. 51 altérations volontaires du module, toutes repérées ; onze ont demandé de compléter les
+  tests.
+
+### Modifié
+
+- `src/mcp_usine_gnj.py` : version 1.73, 45 outils. Les tests qui fixent la version du serveur, le nombre d'outils ou le rang d'un outil suivent.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5.
+
+Exemple fourni : livrer un correctif qui change le schéma d'une base, plafonds de 3 200 tokens et 90 s.
+
+| Planificateur | Issue | Tokens | Latence, étapes à la suite | Confiance | Itérations |
+|---|---|---:|---:|---:|---:|
+| Glouton, sans retour en arrière | IMPASSE, production déjà modifiée | 950 engagés | — | — | — |
+| HTN + MCTS + Z3, premier plan de confiance 0,85 | PLAN_CERTIFIE_Z3 | 2 900 | 63 s | 0,859 | 3 |
+| HTN + MCTS + Z3, meilleur coût d'objectif | PLAN_CERTIFIE_Z3, optimal | 2 400 | 43 s | 0,753 | 30 |
+
+- Recherche et preuve, 200 graines : P50 3,9 ms et P95 4,7 ms jusqu'au seuil de confiance ; P50 3,8 ms et P95 4,3 ms jusqu'à
+  l'optimum. Le premier appel d'un fil charge Z3 en plus.
+- 2 000 exécutions des deux plans certifiés, étapes tirées au hasard parmi celles que le graphe permet : aucune impasse.
+- Contre une énumération complète : 8 643 problèmes tirés au hasard (2 577 avec plan, 6 066 sans), même optimum ou même absence de plan ; 3 000
+  plans tirés au hasard, souvent faux ou cycliques, mêmes verdicts pour Z3, pour le second vérificateur et pour l'énumération.
+- Grand domaine (14 phases à trois méthodes, 28 étapes, trop grand pour être vu en entier en 500 itérations), 40 graines neuves :
+
+| Méthode | Problèmes résolus | Écart médian au meilleur plan connu (18 graines, problèmes résolus) |
+|---|---:|---:|
+| Glouton | 0 / 40 | — |
+| Simulations au hasard, sans arbre | 37 / 40 | 9,4 % |
+| MCTS | 39 / 40 | 4,4 % |
+
+  Une planification y prend 36 ms en médiane, preuve comprise : la cible de 15 ms vaut pour l'exemple, pas pour cette taille. Avec la
+  première constante d'exploration (0,7), l'arbre ne faisait pas mieux que le hasard ; elle a été ramenée à 0,1 sur d'autres graines (0 à 47).
+- Preuve seule : 12 à 15 ms pour 64 étapes en chaîne ou en branches ; 0,1 s pour 40 étapes et 0,4 à 0,5 s pour 64 quand toutes se disputent un verrou.
+
+Suite complète : 6 433 tests, répartis sur quatre processus en 4 min 41. 6 420 passés, 12 ignorés, et 1 en échec sur son seuil de latence
+(`test_augias_hygiene_memoire.py`), machine en charge. Rejoué seul, il passe trois fois sur trois ; son module n'a pas changé.
+
+### Limites
+
+- La preuve porte sur le modèle : un effet oublié ou un coût sous-estimé donne un plan prouvé et faux.
+- La confiance est le produit de probabilités conventionnelles par niveau de risque. Elle n'est ni mesurée ni prouvée.
+- « Optimal » s'entend pour les poids donnés. Sur un grand domaine, la recherche s'arrête avant de le savoir, et l'écart au meilleur plan connu
+  n'est pas l'écart à l'optimum.
+- Sur un petit domaine comme l'exemple, une recherche exhaustive éviterait aussi l'impasse. Le glouton est un témoin naïf, pas l'état de l'art.
+- Le module planifie ; il n'exécute rien et n'est pas encore branché sur le graphe d'agent de l'étape 74.
+- L'empreinte SHA-256 dit que rien n'a changé, pas qui a émis le certificat.
+
 ## [1.72.0] — 2026-12-27 · Banc d'épreuve GAIA / SWE-Bench souverain, cinquante missions, verdict certifié par Z3
 
 Étape 83, dixième du Cycle II : **83 / 86 étapes**.

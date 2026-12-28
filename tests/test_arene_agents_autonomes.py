@@ -501,10 +501,10 @@ def test_commande_demo_reproduit_le_banc_dans_un_autre_processus(rapport, tmp_pa
 def test_mcp_expose_l_outil():
     usine = pytest.importorskip("src.mcp_usine_gnj")
     outils = {outil.name: outil for outil in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 44
-    assert usine.OUTILS[-1] == "executer_arene_agents_autonomes" not in usine.OPERATIONS_STYMPHALE
-    assert aa.VERSION == usine.VERSION == "1.72" and "v1.72" in usine.serveur.instructions
-    assert "44 outils" in usine.__doc__ and "executer_arene_agents_autonomes" in usine.__doc__
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 45
+    assert usine.OUTILS[-2] == "executer_arene_agents_autonomes" not in usine.OPERATIONS_STYMPHALE
+    assert aa.VERSION == "1.72" and usine.VERSION == "1.73" and "v1.73" in usine.serveur.instructions
+    assert "45 outils" in usine.__doc__ and "executer_arene_agents_autonomes" in usine.__doc__
     description = outils["executer_arene_agents_autonomes"].description
     assert all(f"`{mode}`" in description for mode in aa.MODES) and all(f in description for f in aa.FAMILLES)
     assert "executer_arene_agents_autonomes" in usine.serveur.instructions

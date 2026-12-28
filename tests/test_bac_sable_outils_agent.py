@@ -891,10 +891,10 @@ def test_retour_a_l_identique_sur_des_plans_tires_au_hasard(monter, racine):
 def test_mcp_expose_l_outil():
     usine = pytest.importorskip("src.mcp_usine_gnj")
     outils = {outil.name: outil for outil in asyncio.run(usine.serveur.list_tools())}
-    assert set(outils) == set(usine.OUTILS) and len(outils) == 44
-    assert usine.OUTILS[-4] == "simuler_bac_sable_outils" not in usine.OPERATIONS_STYMPHALE
-    assert bs.VERSION == "1.69" and usine.VERSION == "1.72" and "v1.72" in usine.serveur.instructions
-    assert "44 outils" in usine.__doc__ and "simuler_bac_sable_outils" in usine.__doc__
+    assert set(outils) == set(usine.OUTILS) and len(outils) == 45
+    assert usine.OUTILS[-5] == "simuler_bac_sable_outils" not in usine.OPERATIONS_STYMPHALE
+    assert bs.VERSION == "1.69" and usine.VERSION == "1.73" and "v1.73" in usine.serveur.instructions
+    assert "45 outils" in usine.__doc__ and "simuler_bac_sable_outils" in usine.__doc__
     assert "simuler_bac_sable_outils" in usine.serveur.instructions
     assert all(f"`{mode}`" in outils["simuler_bac_sable_outils"].description for mode in bs.MODES)
 
