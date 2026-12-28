@@ -60,6 +60,7 @@ from pathlib import Path
 
 from src import bus_neuronal_federe as bn
 from src import colisee_economique_10m as ce
+from src import conseil_strategique_elite as cs
 from src import generateur_ventures_gnj as gv
 from src import jumeau_adversaire_universel as jumeau
 from src import sas_validation_humaine as sv
@@ -483,6 +484,36 @@ class ObservatoireVenture100:
                    f"{revenu_reel_eur} EUR, {clients_reels} clients ; confiance {retour['verticale']} : "
                    f"{retour['confiance_avant']} puis {retour['confiance']}")
             return retour
+
+    # --- conseil stratégique
+    def executer_cycle_strategique(self, opportunite: Mapping, certificat_demande: Mapping | None = None, *,
+                                   mesures_cro: tuple | None = None, sequences: int | None = None,
+                                   graine: int = cs.GRAINE) -> dict:
+        """Le Grand Conseil (étape 105) cherche le prochain coup avec le capital du grand livre, et le journal garde son
+        verdict. Aucune dépense : un coup certifié reste à soumettre par `soumettre_proposition_live`, dont les règles
+        s'appliquent en plus. La recherche se fait hors verrou, comme les vagues."""
+        nom = str(opportunite.get("id") or "sans nom") if isinstance(opportunite, Mapping) else "sans nom"
+
+        def capital(etat: Mapping) -> int:
+            return etat["livre"][-1]["capital_restant_micro"] if etat["livre"] else tz.CAPITAL_MAX
+
+        with self._verrou:
+            etat = self._relire()
+        depart = capital(etat)
+        if etat["arret"] is None:
+            coffre = cs.GestionnaireCompounding100Eur(depart // 10_000 / 100)  # au centime inférieur
+            verdict = cs.GrandConseilStrategique(coffre, cle=self._cle).deliberer(
+                opportunite, certificat_demande, mesures_cro=mesures_cro, sequences=sequences, graine=graine)
+        with self._transaction() as etat:
+            if etat["arret"] is not None:
+                return self._bloquer(etat, "CONSEIL", nom)
+            if capital(etat) != depart:
+                raise ConflitObservatoire("le capital a changé pendant la délibération : relancer le cycle")
+            if len(etat["journal"]) >= MAX_JOURNAL:
+                raise ConflitObservatoire(f"journal plein ({MAX_JOURNAL} lignes) : remettre l'observatoire à zéro")
+            _noter(etat, "CONSEIL", f"{verdict['coup']} : {nom}", verdict["statut"],
+                   f"verdict {verdict['empreinte']} ; {'; '.join(verdict['motifs']) or 'aucune objection'}")
+            return verdict
 
     # --- arrêt et remise à zéro
     def declencher_arret_urgence(self, motif: str = "Arret manuel 1 clic") -> dict:

@@ -6,9 +6,11 @@
 //! - [`quant_replay`] (étape 91) : bootstrap du Sharpe, Deflated Sharpe Ratio et Monte-Carlo du repli.
 //! - [`colisee_economique`] (étape 98) : vies économiques simulées en flux, sous plafond de fils et de mémoire.
 //! - [`jumeau_marche_rust`] (étape 102) : lancements simulés sur les marchés FR et EN, Shapley et Thompson.
+//! - [`arbre_decision_venture`] (étape 105) : MCTS sur 90 jours et test A/B bayésien exact.
 
 #[doc(hidden)]
 pub mod alea;
+pub mod arbre_decision_venture;
 pub mod biche_simd;
 pub mod colisee_economique;
 pub mod jumeau_marche_rust;

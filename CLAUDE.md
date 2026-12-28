@@ -11,3 +11,11 @@
 - **Sorties courtes** : résumer les journaux de commandes au lieu de les recopier.
 
 Commande : `/mode-eco`.
+
+## Cycle VI : règles immuables (étapes 102 à 106)
+
+- 100 € cloisonnés, projets indépendants, marchés FR et EN, `autonomie_humaine_requise == False`.
+- Dépense autonome : 30 € au plus, certitude Z3 de 100 % et demande réelle prouvée. Capital sous 75 € : arrêt d'urgence. Ce plancher
+  prime : avec 100 €, 25 € au plus sont engageables.
+- Noyaux Rust : 8 fils et 15 Mo au plus, repli Python identique au bit près. Compiler par `maturin develop --release` dans `.venv`.
+- Étape 105 : `src/conseil_strategique_elite.py` et `rust_core/src/arbre_decision_venture.rs`, en ASCII strict.

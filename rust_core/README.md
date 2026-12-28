@@ -9,6 +9,7 @@ Noyaux natifs du Cycle III (étapes 87 à 91) et du Colisée économique (étape
 | `sanglier_stream` | 90 | découpage parallèle de texte, Markdown et JSON, par frontières et rupture d'entropie |
 | `quant_replay` | 91 | bootstrap du Sharpe, Deflated Sharpe Ratio et Monte-Carlo du repli, reproductibles par graine |
 | `colisee_economique` | 98 | vies économiques simulées en flux, 8 fils au plus, mémoire indépendante du nombre de vies |
+| `arbre_decision_venture` | 105 | MCTS (UCB1) sur 90 jours, 8 fils au plus, et test A/B bayésien exact |
 
 ## Commandes
 

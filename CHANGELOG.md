@@ -3,6 +3,32 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.95.0] — 2026-12-28 · Étape 105 : Grand Conseil stratégique et MCTS économique Rust
+
+### Ajouté
+- `rust_core/src/arbre_decision_venture.rs` : `simuler_mcts_venture_rust` explore 1 000 000 de séquences de neuf décisions (une par
+  décade, 90 jours) en 65 ms sur ce poste, 8 fils au plus et moins de 15 Mo mesurés. `evaluer_ab_test_bayesien_rust` calcule la
+  probabilité de supériorité et les pertes attendues par une somme exacte, en 1 µs environ pour 1 000 visiteurs par variante.
+- `src/conseil_strategique_elite.py` : pont et repli Python identique au bit près, `GestionnaireCompounding100Eur` (coffre et journal
+  chaîné SHA-256) et `GrandConseilStrategique`, qui rend `COUP_STRATEGIQUE_CERTIFIE_Z3` ou `VETO_Z3`.
+- Neuf théorèmes Z3 pour tout montant et tout capital ; la preuve échoue si l'on retire l'une des sept obligations de dépense.
+- `ObservatoireVenture100.executer_cycle_strategique` : verdict inscrit au journal. Les routes du cockpit (port 8800) sont inchangées.
+- 10 tests Rust, et des tests Python qui comparent le calcul bayésien à des fractions exactes et mesurent fils et mémoire.
+
+### Choix
+- Le montant protégé vaut 75 € plus les bénéfices nets encaissés, jusqu'à 100 €, et ne baisse jamais. Il est mis à l'abri dès
+  l'encaissement : l'action `securiser_profits` ne sert donc qu'à l'intérieur de la simulation.
+- La certitude Z3 du conseil est la part des obligations démontrées. Un fait inconnu suffit pour un veto.
+- Les quatre rôles sont des règles déterministes : aucun modèle de langage n'est appelé.
+- Sans l'extension, le repli joue 20 000 séquences par défaut au lieu d'un million ; le résultat l'indique.
+
+### Limites
+- Coûts, effets des actions, audience et imprévus sont des hypothèses. Le classement des coups en dépend, et les montants simulés ne
+  sont pas des prévisions.
+- Z3 prouve le respect des règles à partir des faits fournis, pas la vérité de ces faits.
+- Le conseil autorise un coup, il ne l'exécute pas. L'observatoire garde sa propre règle, plus stricte : validation humaine au-delà
+  de 10 €. Son capital ne reçoit pas les revenus : l'effet boule de neige ne vit que dans le gestionnaire.
+
 ## [1.94.0] — 2026-12-28 · Étape 104 : forge d'actifs indépendants clés en main
 
 ### Ajouté
