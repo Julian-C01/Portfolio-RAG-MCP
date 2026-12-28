@@ -1,6 +1,6 @@
 # Roadmap
 
-Les étapes du projet, à cocher. **98 / 100 livrées, version v1.87.0, 7 357 tests Python et 70 tests Rust.** Le détail de chaque
+Les étapes du projet, à cocher. **99 / 100 livrées, version v1.88.0, 7 456 tests Python et 70 tests Rust.** Le détail de chaque
 étape est dans le [README](README.md), les mesures et les limites dans le [CHANGELOG](CHANGELOG.md). Les durées et volumes des étapes
 planifiées sont des objectifs, pas des mesures.
 
@@ -35,5 +35,5 @@ planifiées sont des objectifs, pas des mesures.
 ## Cycle V, GNJ Venture Arena : le Colisée Économique 10M Vies & Preuve Z3 (étapes 98 à 100)
 
 - [x] 98. Colisée Rust 10 millions de vies et gouverneur thermique (`rust_core/src/colisee_economique.rs`) : v1.87.0
-- [ ] 99. Tribunal Z3 et anticorps économiques (`src/tribunal_colisee_z3.py`) : v1.88.0
+- [x] 99. Tribunal Z3 et anticorps économiques (`src/tribunal_colisee_z3.py`) : v1.88.0
 - [ ] 100. Observatoire Venture, 100 € cloisonnés, et intégration au Cockpit (`src/observatoire_venture_100.py`) : v1.90.0

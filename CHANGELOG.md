@@ -3,6 +3,41 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.88.0] — 2026-12-28 · Cycle V, étape 99 : les faillites du Colisée deviennent des règles prouvées
+
+### Ajouté
+
+- **`src/tribunal_colisee_z3.py`**, classe `TribunalColiseeZ3` :
+  - `extraire_anticorps_economiques` : trois seuils tirés du bilan du Colisée, scellés SHA-256 (coût d'acquisition sur panier, tokens sur revenu,
+    réserve contre les Cygnes Noirs), avec le décompte des faillites après ou sans Cygne Noir. Une base retouchée bloque tout jugement.
+  - `verifier_proposition_venture_z3` : verdict sans effet. `REJET_ETHIQUE_Z3`, `REJET_CAPITAL_CLOISONNE`, `ARRET_URGENCE_CAPITAL`,
+    `REJET_ANTICORPS_Z3`, `ATTENTE_HITL` ou `APPROUVE_Z3` ; un doute de Z3 vaut refus.
+  - `executer_cycle_gouvernance_venture` : grand livre chaîné SHA-256, trace W3C, arrêt d'urgence définitif. `livre_precedent` poursuit un budget
+    d'un cycle à l'autre.
+  - `prouver_protocole` : perte de 25 EUR au plus, plancher, humain au-delà de 10 EUR, éthique, pour toute dépense ; chaque règle retirée fait
+    tomber au moins un énoncé.
+- **Commande** : `python -m src.tribunal_colisee_z3 [--vies N] [--graine S]`, démonstration avec des clés jetables.
+- **`tests/test_tribunal_colisee_z3.py`** : 99 tests.
+
+### Choix
+
+- La validation humaine est un jeton Ed25519 du sas de l'étape 78, à usage unique et lié au contenu exact. Le champ `validation_humaine_valide`
+  écrit dans une proposition est ignoré : un agent ne peut pas s'approuver lui-même.
+- Le seuil de 10 EUR et le plancher de 75 EUR comptent les tokens. Les revenus encaissés sont inscrits, jamais réinjectés dans le capital.
+
+### Mesuré (10 000 000 de vies, 20 générations, graine 98)
+
+- Coût d'acquisition : 35,53 % du panier au plus. Tokens : 51,55 % du revenu au plus. Réserve : 27,64 EUR, déjà couverte par le plancher.
+
+### Limites
+
+- Le module décide et inscrit ; il ne paie rien. Les seuils viennent d'un marché simulé et ne promettent aucun gain.
+- `clients_attendus` est une prévision de l'agent. La liste des tournures interdites est finie. Des dépenses de 10 EUR ou moins peuvent se suivre
+  sans humain, jusqu'au plancher.
+- Le SHA-256 chaîné révèle une retouche, pas la réécriture complète du livre : conserver `sceau_livre` à part.
+
+Aucun outil MCP ajouté : le serveur reste en 1.73, avec 45 outils. Aucun changement en Rust.
+
 ## [1.87.0] — 2026-12-28 · Cycle V, étape 98 : dix millions de vies économiques sous plafond matériel
 
 Cette étape ouvre le Cycle V (étapes 98 à 100).
