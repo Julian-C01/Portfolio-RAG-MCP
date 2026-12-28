@@ -207,6 +207,31 @@ def test_repli_identique_au_noyau_rust(vies, generations, graine, capital, proba
     assert logique(rust) == logique(python)
 
 
+@rust_requis
+@pytest.mark.parametrize("vies, generations, graine, pas", [(30_011, 5, 3, 0.02), (20_000, 7, 11, 0.4), (999, 1, 1, 1.0)])
+def test_durcissement_identique_sur_les_deux_moteurs(vies, generations, graine, pas):
+    rust, python = (simuler(m, vies, generations, graine, durcissement_cygne=pas) for m in (noyau.RUST, noyau.PYTHON))
+    assert logique(rust) == logique(python)
+    assert (rust["moteur"], python["moteur"]) == (noyau.RUST, noyau.PYTHON)
+
+
+@pytest.mark.parametrize("moteur", MOTEURS)
+def test_durcissement_nul_neutre_et_borne(moteur):
+    assert logique(simuler(moteur, durcissement_cygne=0.0)) == logique(simuler(moteur))
+    assert simuler(moteur, durcissement_cygne=0.05)["cygnes_noirs"] > simuler(moteur)["cygnes_noirs"]
+    assert ce.probabilites_cygne(3, 0.5, 0.3) == [0.5, 0.8, 1.0]
+    for pas in (-0.1, 1.1, float("nan")):
+        with pytest.raises(ValueError, match="durcissement_cygne"):
+            simuler(moteur, durcissement_cygne=pas)
+
+
+def test_durcissement_par_le_repli_si_extension_anterieure(monkeypatch):
+    colisee = ce.ColiseeEconomique10M(noyau.PYTHON)
+    monkeypatch.setattr(colisee, "moteur", noyau.RUST)
+    monkeypatch.setattr(colisee, "_simuler", lambda *_, **__: pytest.fail("extension sans durcissement appelée"))
+    assert colisee.simuler(2_000, 2, durcissement_cygne=0.1)["moteur"] == noyau.PYTHON
+
+
 def test_repli_un_seul_fil_et_memoire_tenue():
     colisee = ce.ColiseeEconomique10M(noyau.PYTHON)
     colisee.simuler(100, 1)

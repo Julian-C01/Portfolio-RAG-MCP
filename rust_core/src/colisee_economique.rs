@@ -547,7 +547,32 @@ pub fn simuler(
     graine: u64,
     proba_cygne: f64,
 ) -> Result<Bilan, Erreur> {
+    simuler_durci(n_vies, n_generations, capital_initial, max_threads, graine, proba_cygne, 0.0)
+}
+
+/// Probabilité mensuelle d'un Cygne Noir à une génération donnée : elle monte d'un pas fixe, sans dépasser 1.
+fn proba_generation(proba_cygne: f64, durcissement: f64, generation: usize) -> f64 {
+    (proba_cygne + durcissement * generation as f64).min(1.0)
+}
+
+/// Comme [`simuler`], dans un marché qui durcit : chaque génération ajoute `durcissement` à la probabilité d'un Cygne
+/// Noir. Les stratégies retenues sont rejouées dans le marché de la dernière génération, le plus dur.
+///
+/// # Errors
+/// Paramètre hors bornes, ou fils impossibles à créer.
+pub fn simuler_durci(
+    n_vies: usize,
+    n_generations: usize,
+    capital_initial: f64,
+    max_threads: usize,
+    graine: u64,
+    proba_cygne: f64,
+    durcissement: f64,
+) -> Result<Bilan, Erreur> {
     valider(n_vies, n_generations, capital_initial, max_threads, proba_cygne)?;
+    if !(0.0..=1.0).contains(&durcissement) {
+        return Err(Erreur("durcissement_cygne doit être dans [0, 1]".to_owned()));
+    }
     let _tour = GOUVERNEUR.lock().unwrap_or_else(PoisonError::into_inner);
     let depart = Instant::now();
     let threads = plafonner_threads(max_threads);
@@ -565,6 +590,7 @@ pub fn simuler(
     for generation in 0..n_generations {
         let vies = n_vies / n_generations + usize::from(generation < n_vies % n_generations);
         let clef = clef_generation(graine, generation as u64);
+        let proba = proba_generation(proba_cygne, durcissement, generation);
         let lots = vies.div_ceil(TAILLE_LOT);
         let mut cumul = Cumul::default();
         for premier in (0..lots).step_by(vague) {
@@ -574,7 +600,7 @@ pub fn simuler(
                     .with_max_len(1)
                     .map(|lot| {
                         let (debut, fin) = (lot * TAILLE_LOT, vies.min((lot + 1) * TAILLE_LOT));
-                        simuler_lot(clef, debut as u64, fin as u64, &elites, capital_initial, proba_cygne)
+                        simuler_lot(clef, debut as u64, fin as u64, &elites, capital_initial, proba)
                     })
                     .collect()
             });
@@ -590,7 +616,8 @@ pub fn simuler(
         total.fusionner(&cumul);
     }
     let clef = clef_generation(graine, n_generations as u64);
-    let strategies = fils.install(|| rejouer(clef, &elites, capital_initial, proba_cygne));
+    let proba = proba_generation(proba_cygne, durcissement, n_generations - 1);
+    let strategies = fils.install(|| rejouer(clef, &elites, capital_initial, proba));
 
     Ok(Bilan {
         vies: total.vies,
@@ -623,14 +650,16 @@ pub mod python {
     use pyo3::prelude::*;
     use pyo3::types::{PyDict, PyList};
 
-    use super::{simuler, PROBA_CYGNE};
+    use super::{simuler_durci, PROBA_CYGNE};
 
     /// Simule `n_vies` vies économiques en flux (8 fils au plus) et rend un dictionnaire ; le GIL est relâché.
     ///
     /// # Errors
     /// `ValueError` si un paramètre est hors bornes.
     #[pyfunction]
-    #[pyo3(signature = (n_vies, n_generations, capital_initial, max_threads, graine, *, proba_cygne = PROBA_CYGNE))]
+    #[pyo3(signature = (n_vies, n_generations, capital_initial, max_threads, graine, *, proba_cygne = PROBA_CYGNE,
+                        durcissement_cygne = 0.0))]
+    #[allow(clippy::too_many_arguments)] // les mêmes que le repli Python
     pub fn simuler_colisee_streaming<'py>(
         py: Python<'py>,
         n_vies: usize,
@@ -639,9 +668,20 @@ pub mod python {
         max_threads: usize,
         graine: u64,
         proba_cygne: f64,
+        durcissement_cygne: f64,
     ) -> PyResult<Bound<'py, PyDict>> {
         let b = py
-            .detach(|| simuler(n_vies, n_generations, capital_initial, max_threads, graine, proba_cygne))
+            .detach(|| {
+                simuler_durci(
+                    n_vies,
+                    n_generations,
+                    capital_initial,
+                    max_threads,
+                    graine,
+                    proba_cygne,
+                    durcissement_cygne,
+                )
+            })
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
         let strategies = PyList::empty(py);
         for s in &b.strategies {
@@ -758,6 +798,21 @@ mod tests {
         assert!(agite.taux_survie_pct < calme.taux_survie_pct);
         assert!(agite.capital_moyen_final < calme.capital_moyen_final);
         assert!(agite.frappees_survivantes > 0);
+    }
+
+    #[test]
+    fn le_marche_durcit_a_chaque_generation() {
+        let durci = |pas: f64| simuler_durci(300_000, 6, 100.0, 8, 21, PROBA_CYGNE, pas);
+        let (stable, dur) = (durci(0.0).expect("valide"), durci(0.03).expect("valide"));
+        assert_eq!(logique(&stable), logique(&jouer(300_000, 6, 8, 21, PROBA_CYGNE)));
+        // Même première génération ; ensuite, plus de Cygnes Noirs et moins de survivantes.
+        assert_eq!(stable.survie_par_generation_pct[0], dur.survie_par_generation_pct[0]);
+        assert!(dur.cygnes_noirs > 2 * stable.cygnes_noirs);
+        assert!(dur.survie_par_generation_pct[5] < stable.survie_par_generation_pct[5]);
+        assert!((proba_generation(0.5, 0.2, 9) - 1.0).abs() < f64::EPSILON);
+        for pas in [-0.01, 1.01, f64::NAN] {
+            assert!(durci(pas).is_err());
+        }
     }
 
     #[test]

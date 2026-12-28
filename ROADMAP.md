@@ -1,6 +1,6 @@
 # Roadmap
 
-Les étapes du projet, à cocher. **99 / 100 livrées, version v1.88.0, 7 456 tests Python et 70 tests Rust.** Le détail de chaque
+Les étapes du projet, à cocher. **100 / 100 livrées, version v1.90.0, 7 545 tests Python et 71 tests Rust.** Le détail de chaque
 étape est dans le [README](README.md), les mesures et les limites dans le [CHANGELOG](CHANGELOG.md). Les durées et volumes des étapes
 planifiées sont des objectifs, pas des mesures.
 
@@ -36,4 +36,18 @@ planifiées sont des objectifs, pas des mesures.
 
 - [x] 98. Colisée Rust 10 millions de vies et gouverneur thermique (`rust_core/src/colisee_economique.rs`) : v1.87.0
 - [x] 99. Tribunal Z3 et anticorps économiques (`src/tribunal_colisee_z3.py`) : v1.88.0
-- [ ] 100. Observatoire Venture, 100 € cloisonnés, et intégration au Cockpit (`src/observatoire_venture_100.py`) : v1.90.0
+- [x] 100. Observatoire Venture 100 € et cockpit « GNJ Venture Arena » (`src/observatoire_venture_100.py`) : v1.90.0
+
+**100 % achevé : 3 étapes sur 3, v1.87.0, v1.88.0 et v1.90.0.**
+
+## Cap des 100 étapes : bilan des cinq cycles
+
+| Cycle | Étapes | Ce qu'il a livré |
+|---|---|---|
+| I. Socle et Travaux | 1 à 73 | RAG hybride évalué, serveur MCP, agents et banc d'essai, Symphonies N°4 à N°6, 12 Travaux d'Hercule |
+| II. Agents gouvernés | 74 à 86 | Budgets, sas de validation humaine, tribunal d'agents, traces W3C prouvées par Z3 |
+| III. Noyaux d'acier | 87 à 92 | Quatre noyaux Rust / PyO3, avec un repli Python au résultat identique |
+| IV. Épreuve du feu | 93 à 97 | Réacteur souverain, auditeur de dépôt, stress-test quantitatif, agents B2B, tournoi adversarial |
+| V. Venture Arena | 98 à 100 | Colisée de 10 millions de vies, tribunal Z3 sur 100 €, observatoire et cockpit web |
+
+Reste à faire hors feuille de route : afficher la télémétrie de l'étape 100 dans le Cockpit du port 8799 (dépôt Cerveau2).

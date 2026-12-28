@@ -3,6 +3,46 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.90.0] — 2026-12-28 · Cycle V, étape 100 : le cap des 100 / 100 étapes
+
+Dernière étape de la feuille de route, et fin du Cycle V. Il n'y a pas de version 1.89.
+
+### Ajouté
+
+- **`src/observatoire_venture_100.py`**, classe `ObservatoireVenture100` :
+  - `lancer_vague_evolutionnaire` : une vague du Colisée dans un marché qui durcit, puis ses anticorps mis en vigueur.
+  - `soumettre_proposition_live`, `approuver_hitl`, `rejeter_hitl` : jugement par le tribunal de l'étape 99, file d'attente au-delà de 10 EUR
+    (tokens compris), jeton Ed25519 signé au clic et utilisable une fois.
+  - `declencher_arret_urgence` : bloque dépenses et approbations, pour tous les programmes qui partagent l'état et après un redémarrage.
+  - `reinitialiser_observatoire` : archive l'ancien état et repart de 100 EUR. Volontairement absente de l'API web.
+  - `exporter_telemetrie_cockpit_unifie` : résumé scellé au format des exports du Cockpit (port 8799).
+- **Cockpit web « GNJ Venture Arena »** sur http://127.0.0.1:8800, sans dépendance ni ressource externe : arène animée d'après les taux de survie
+  réels de la dernière vague, compteur financier, tribunal et validation humaine, panneau de contrôle avec arrêt en un clic.
+- **Colisée** : paramètre `durcissement_cygne` dans le noyau Rust et le repli NumPy, à résultats identiques. À 0, sa valeur par défaut, rien ne
+  change. Une extension compilée avant cette version reste utilisable : seul un appel avec durcissement passe par le repli.
+- **Tests** : 83 dans `tests/test_observatoire_venture_100.py`, 6 de plus pour le Colisée, 1 de plus en Rust.
+
+### Choix
+
+- Le grand livre du tribunal fait foi ; un journal chaîné y ajoute vagues, clics, arrêts et frais Stripe. Les deux sont recoupés à chaque relecture.
+- Une écriture web exige un jeton de session, un corps JSON et un hôte local. Seule la télémétrie est lisible depuis la page du port 8799.
+
+### Mesuré (10 000 000 de vies, 12 générations, graine 42, ce poste)
+
+- Vague en 0,28 à 0,35 s, soit 29 à 36 millions de vies par seconde. La survie passe de 20,9 % à 53,9 % grâce à la sélection, puis recule à 41,4 %
+  quand le risque mensuel de Cygne Noir monte de 1,5 % à 7 %.
+- Environ 20 ms par proposition jugée et 4 ms pour l'arrêt d'urgence, par HTTP.
+
+### Limites
+
+- Rien n'est payé. Les revenus sont déclarés par l'agent, pas lus chez Stripe.
+- Un programme lancé sous le même compte peut lire la page et cliquer à la place de l'humain ; le nom de l'approbateur est déclaré.
+- Le durcissement suit un barème fixe : le marché ne réagit pas aux stratégies.
+- Le retour à une ancienne copie complète de l'état n'est pas détecté.
+- Le Cockpit du port 8799 (dépôt Cerveau2) n'affiche pas encore cette télémétrie : il reste à lui faire lire le résumé.
+
+Aucun outil MCP ajouté : le serveur reste en 1.73, avec 45 outils.
+
 ## [1.88.0] — 2026-12-28 · Cycle V, étape 99 : les faillites du Colisée deviennent des règles prouvées
 
 ### Ajouté

@@ -10,6 +10,8 @@ verse les frais Stripe (1,5 % + 0,25 EUR par vente). Elle s'arrête quand elle n
 exécution. Une météo chaotique fait varier la demande ; des Cygnes Noirs la font chuter, ou multiplient par six le
 prix des tokens, pendant trois mois. Les `n_vies` sont réparties entre les générations ; chacune croise et mute les
 64 vies les plus riches de la précédente. Les cinq stratégies rendues sont classées après rejeu sur 1 000 vies neuves.
+`durcissement_cygne` (0 par défaut) s'ajoute à la probabilité d'un Cygne Noir à chaque génération : le marché durcit
+pendant que les stratégies s'adaptent, et le rejeu se fait dans le marché le plus dur.
 
 Moteurs. Le noyau Rust (`rust_core/src/colisee_economique.rs`) sert dès que l'extension `gnj_rust_core` l'expose ;
 sinon le repli NumPy prend la place et rend les mêmes valeurs, sur un seul fil. `GNJ_MOTEUR_NOYAU` impose un moteur,
@@ -189,8 +191,13 @@ def _rejouer(clef: int, elites: list[tuple], capital_initial: float, proba_cygne
     return strategies
 
 
+def probabilites_cygne(n_generations: int, proba_cygne: float = PROBA_CYGNE, durcissement: float = 0.0) -> list[float]:
+    """Probabilité mensuelle d'un Cygne Noir à chaque génération, plafonnée à 1."""
+    return [min(proba_cygne + durcissement * generation, 1.0) for generation in range(n_generations)]
+
+
 def _simuler_repli(n_vies: int, n_generations: int, capital_initial: float, max_threads: int, graine: int, *,
-                   proba_cygne: float = PROBA_CYGNE) -> dict:
+                   proba_cygne: float = PROBA_CYGNE, durcissement_cygne: float = 0.0) -> dict:
     """Même contrat et mêmes valeurs que `simuler_colisee_streaming` ; `max_threads` est sans effet (un seul fil)."""
     depart = time.perf_counter()
     sommes = dict.fromkeys(("capital", "chiffre_affaires", "stripe", "tokens", "fixes"), 0)
@@ -198,13 +205,14 @@ def _simuler_repli(n_vies: int, n_generations: int, capital_initial: float, max_
     meilleur, creux = 0.0, 1.0
     elites: list[tuple] = []
     survie = []
+    probas = probabilites_cygne(n_generations, proba_cygne, durcissement_cygne)
     for generation in range(n_generations):
         vies = n_vies // n_generations + (generation < n_vies % n_generations)
         clef, retenues, en_vie = _clef(graine, generation), [], 0
         for debut in range(0, vies, _LOT_REPLI):
             flux = _flux(clef, debut, min(vies, debut + _LOT_REPLI))
             niche, genes = _concevoir(flux, elites)
-            vie = _vivre(flux, niche, genes, capital_initial, proba_cygne)
+            vie = _vivre(flux, niche, genes, capital_initial, probas[generation])
             vivante, capital, touchee = vie["vivante"], vie["capital"], vie["cygnes"] > 0
             for cle in sommes:
                 sommes[cle] += _micro(vie[cle])
@@ -222,7 +230,7 @@ def _simuler_repli(n_vies: int, n_generations: int, capital_initial: float, max_
         elites = retenues or elites
         survivantes += en_vie
         survie.append(100.0 * en_vie / vies)
-    strategies = _rejouer(_clef(graine, n_generations), elites, capital_initial, proba_cygne)
+    strategies = _rejouer(_clef(graine, n_generations), elites, capital_initial, probas[-1])
     return {
         "vies_simulees": n_vies, "generations": n_generations, "vies_survivantes": survivantes,
         "taux_survie_pct": 100.0 * survivantes / n_vies, "survie_par_generation_pct": survie,
@@ -273,19 +281,27 @@ class ColiseeEconomique10M:
         self._simuler = fonction or _simuler_repli
 
     def simuler(self, n_vies: int = VIES, n_generations: int = GENERATIONS, capital_initial: float = CAPITAL,
-                graine: int = GRAINE, *, proba_cygne: float = PROBA_CYGNE) -> dict:
+                graine: int = GRAINE, *, proba_cygne: float = PROBA_CYGNE, durcissement_cygne: float = 0.0) -> dict:
         """Bilan du noyau, plus `moteur` et `vies_par_seconde`. Les moyennes comptent aussi les vies arrêtées."""
         n_vies = _entier("n_vies", n_vies, 1, VIES_MAX)
         n_generations = _entier("n_generations", n_generations, 1, min(GENERATIONS_MAX, n_vies))
         graine = _entier("graine", graine, 0, _MASQUE)
         capital_initial, proba_cygne = float(capital_initial), float(proba_cygne)
+        durcissement_cygne = float(durcissement_cygne)
         if not (math.isfinite(capital_initial) and 0.0 < capital_initial <= CAPITAL_MAX):
             raise ValueError(f"capital_initial doit être dans ]0, {CAPITAL_MAX:.0f}], reçu {capital_initial}")
         if not 0.0 <= proba_cygne <= 1.0:
             raise ValueError(f"proba_cygne doit être dans [0, 1], reçu {proba_cygne}")
-        bilan = self._simuler(n_vies, n_generations, capital_initial, self.max_threads, graine,
-                              proba_cygne=proba_cygne)
-        return {**bilan, "moteur": self.moteur, "vies_par_seconde": n_vies / max(bilan["duree_ms"] / 1e3, 1e-9)}
+        if not 0.0 <= durcissement_cygne <= 1.0:
+            raise ValueError(f"durcissement_cygne doit être dans [0, 1], reçu {durcissement_cygne}")
+        fonction, moteur, options = self._simuler, self.moteur, {}
+        if durcissement_cygne:
+            options = {"durcissement_cygne": durcissement_cygne}
+            if moteur == noyau.RUST and "durcissement_cygne" not in (getattr(fonction, "__text_signature__", "") or ""):
+                fonction, moteur = _simuler_repli, noyau.PYTHON  # extension compilée avant l'étape 100
+        bilan = fonction(n_vies, n_generations, capital_initial, self.max_threads, graine, proba_cygne=proba_cygne,
+                         **options)
+        return {**bilan, "moteur": moteur, "vies_par_seconde": n_vies / max(bilan["duree_ms"] / 1e3, 1e-9)}
 
 
 def resumer(bilan: dict) -> str:
