@@ -1,6 +1,6 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Version v1.91.0](https://img.shields.io/badge/version-v1.91.0-blue) ![Roadmap Ingénieur IA : 100/100 étapes complétées, plus l'étape 101](https://img.shields.io/badge/roadmap-100%2F100%20%2B%201%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 7 600](https://img.shields.io/badge/tests-7%20600-brightgreen)
+![Version v1.92.0](https://img.shields.io/badge/version-v1.92.0-blue) ![Roadmap Ingénieur IA : 102 étapes complétées sur 106](https://img.shields.io/badge/roadmap-102%2F106%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 7 694](https://img.shields.io/badge/tests-7%20694-brightgreen)
 
 **v1.31** : auto-réparation locale sécurisée (worktree isolé, serveur Vulkan local, Tribunal des 3 Juges, quarantaine Obsidian), voir [v1.31](#v131--auto-réparation-locale-sécurisée-phase-6). **v1.30** : sonde AST « Rayons X » (rayon d'explosion, sous-graphe d'impact borné en tokens, -99 % de contexte mesuré) et pont Obsidian automatique par hooks Git, voir [v1.30](#v130--sonde-ast--rayons-x--et-pont-obsidian-automatique-phase-6). Phase 5 close à 40/40 avec la [v1.29](#v129--banc-dessai-reproductible-et-article-de-synthèse-clôture--4040-étapes).
 
@@ -1500,7 +1500,7 @@ python -m src.arene_python_vs_rust                    # comparaison complète, e
 
 ## Feuille de route : Cycle V, GNJ Venture Arena : le Colisée Économique 10M Vies & Preuve Z3 (étapes 98 à 100)
 
-**Cycle V achevé, et avec lui la feuille de route : 100 / 100 étapes. L'étape 101 la prolonge : v1.91.0 — 7 600 tests Python et 71 tests Rust.** `python -m src.observatoire_venture_100` ouvre le cockpit sur http://127.0.0.1:8800 ; `python -m src.colisee_economique_10m` et `python -m src.tribunal_colisee_z3` restent utilisables seuls.
+**Cycle V achevé, et avec lui la feuille de route : 100 / 100 étapes. L'étape 101 la prolonge (v1.91.0), puis le Cycle VI.** `python -m src.observatoire_venture_100` ouvre le cockpit sur http://127.0.0.1:8800 ; `python -m src.colisee_economique_10m` et `python -m src.tribunal_colisee_z3` restent utilisables seuls.
 
 ### Bilan des cinq cycles
 
@@ -1520,6 +1520,22 @@ python -m src.arene_python_vs_rust                    # comparaison complète, e
 | 99 | Tribunal Z3 et anticorps économiques (`src/tribunal_colisee_z3.py`) | **Livrée (v1.88).** Trois seuils scellés SHA-256 sont tirés des dix millions de vies : coût d'acquisition ≤ 35,53 % du panier, tokens ≤ 51,55 % du revenu, réserve ≥ 27,64 €. Chaque dépense est jugée par Z3 avant d'être inscrite : éthique, 100 € au plus, plancher de 75 € (sinon arrêt d'urgence définitif), anticorps, et au-delà de 10 € un jeton humain signé Ed25519, à usage unique et lié au contenu exact. Z3 prouve aussi, pour toute dépense, que la perte ne dépasse pas 25 € : les revenus sont inscrits mais jamais réinjectés. Grand livre chaîné et trace W3C prouvée. Le module décide et inscrit, il ne paie rien. Les seuils viennent d'un marché simulé, la liste des tournures interdites est finie, et plusieurs petites dépenses peuvent se suivre sans humain jusqu'au plancher. |
 | 100 | Observatoire Venture 100 € et cockpit « GNJ Venture Arena » (`src/observatoire_venture_100.py`) | **Livrée (v1.90).** Un budget d'essai de 100 € suivi au micro-euro : capital, revenus déclarés, tokens, frais Stripe, marge. Chaque vague du Colisée durcit le marché de génération en génération et met ses anticorps en vigueur. Une dépense de plus de 10 €, tokens compris, attend un clic humain, qui signe un jeton Ed25519 à usage unique. L'arrêt d'urgence bloque dépenses et approbations, même pendant une vague, et survit au redémarrage. État scellé SHA-256 et HMAC : altéré, il bloque tout. Cockpit web en bibliothèque standard, sur 127.0.0.1, protégé contre les sites ouverts dans le même navigateur. Rien n'est payé, et les revenus sont déclarés, pas lus chez Stripe. Un programme du même compte peut cliquer à la place de l'humain. La télémétrie pour le port 8799 est prête (`/api/telemetrie`, `--exporter`), mais ce cockpit, dans le dépôt Cerveau2, ne l'affiche pas encore. |
 | 101 | GNJ Venture Arena, Génération II auto-apprenante (`src/generateur_ventures_gnj.py`) | **Livrée (v1.91).** Les meilleurs génomes de chaque niche passent d'une vague à l'autre : ils sont croisés avec les survivants de la vague, puis notés sur un banc de vies toujours identique, donc comparable. Un clic dans le cockpit propose trois plans, un par verticale de GNJ AGENCY (Révise Sup, vitrines locales, coffre-fort IA local, micro-outils B2B), calculés pour tenir sous les anticorps et, ensemble, au-dessus de 75 €. Un second clic soumet un plan au tribunal Z3, avec la validation humaine habituelle au-delà de 10 €. Le résultat réel d'un plan approuvé corrige la confiance, les clients attendus et le prix de sa verticale, sans toucher au capital, au grand livre ni aux seuils. Le croisement se fait dans une vague d'affinage NumPy de 36 000 vies : le noyau Rust, lui, repart toujours de zéro. Prix, contacts et budgets du catalogue sont des hypothèses, et les conversions viennent d'un marché simulé : seuls les retours réels ont valeur de preuve. |
+
+## Feuille de route : Cycle VI, l'Incubateur Autonome : le Maître des 100 EUR & Moteurs Rust (étapes 102 à 106)
+
+**1 étape livrée sur 5 : v1.92.0 — 7 694 tests Python et 79 tests Rust.** `python -m src.explorateur_niches_100eur` lance la simulation et affiche les tranches.
+
+Les agents n'exploitent aucun projet existant : ils partent de zéro, sur les marchés FR et EN, avec 100 € cloisonnés et sans tâche
+humaine d'exploitation. Une dépense part seule jusqu'à 30 € si la certitude Z3 est de 100 % ; sinon, un humain valide. Le capital
+ne descend jamais sous 75 €. Ce plancher prime : avec 100 € de capital, 25 € au plus sont engageables.
+
+| Étape | Titre | Contenu |
+|---:|---|---|
+| 102 | Explorateur de niches vierges FR/EN et simulateur d'attribution Rust (`src/explorateur_niches_100eur.py`) | **Livrée (v1.92).** Cinq millions de lancements de 90 jours simulés en 45 ms (8 fils au plus, mesure de ce poste), pour six archétypes automatisables sur deux marchés. La valeur est attribuée aux cinq canaux par Shapley, en entiers, et Thompson répartit l'enveloppe par tranches de 30 € au plus. Un repli numpy rend le même résultat au bit près. Une idée qui demande une tâche humaine ou touche à un projet existant est écartée. Z3 prouve les quatre règles de dépense pour tout montant et tout capital. La certitude Z3 porte sur ces règles, pas sur le succès commercial, et les tables de marché restent des hypothèses. |
+| 103 | Validateur de demande réelle | Planifiée (v1.93.0). Preuve de traction avant toute dépense ; les hypothèses de l'étape 102 y sont remplacées par des mesures. |
+| 104 | Forge d'actifs indépendants clés en main | Planifiée (v1.94.0). Produit, page de vente et tunnel Stripe générés à coût quasi nul. |
+| 105 | Grand Conseil stratégique et MCTS économique Rust | Planifiée (v1.95.0). Objectif : 1 million de trajectoires sur 90 jours en moins de 200 ms. |
+| 106 | Baptême du feu « 100 EUR Indépendant Live » et console autonome dans le cockpit J.A.R.V.I.S. (port 8800) | Planifiée (v1.96.0). Mise en service réelle, sous les règles prouvées à l'étape 102. |
 
 ## English summary
 

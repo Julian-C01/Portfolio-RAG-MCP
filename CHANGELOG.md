@@ -3,6 +3,24 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.92.0] — 2026-12-28 · Étape 102 : explorateur de niches vierges FR/EN, ouverture du Cycle VI
+
+### Ajouté
+- `rust_core/src/jumeau_marche_rust.rs` : lancements de 90 jours partis de zéro, pour six archétypes sur les marchés FR et EN.
+  5 000 000 de parcours en 45 ms sur ce poste, 8 fils au plus, moins de 15 Mo mesurés. Attribution de Shapley exacte, en
+  entiers, et allocation de Thompson par tranches de 30 EUR au plus. Le résultat ne dépend pas du nombre de fils.
+- `src/explorateur_niches_100eur.py` : pont Python, repli numpy identique au bit près, catalogue de 24 idées, filtre strict des
+  tâches humaines et des projets existants, et règle de dépense prouvée par Z3 pour tout montant et tout capital.
+- 94 tests Python et 8 tests Rust. La preuve échoue bien quand on retire l'une des quatre règles.
+
+### Limites
+- Le plancher de 75 EUR prime sur la tranche de 30 EUR : avec 100 EUR de capital, 25 EUR au plus sont engageables. Une dépense
+  autonome de 30 EUR demande au moins 105 EUR.
+- La certitude Z3 est la part des obligations démontrées à partir des faits fournis. Elle ne dit rien du succès commercial.
+- Prix, audiences et conversions sont des hypothèses, à remplacer par des mesures à l'étape 103.
+- La conformité légale des idées du catalogue reste à établir : d'ici là, leurs dépenses attendent un humain.
+- Le module décide sans payer. Le tribunal de l'étape 99 garde son propre seuil de validation humaine, à 10 EUR.
+
 ## [1.91.0] — 2026-12-28 · Étape 101 : GNJ Venture Arena, Génération II auto-apprenante
 
 ### Ajouté

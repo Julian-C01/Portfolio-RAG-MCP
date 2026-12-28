@@ -5,11 +5,13 @@
 //! - [`sanglier_stream`] (étape 90) : découpeur parallèle par entropie et frontières sémantiques.
 //! - [`quant_replay`] (étape 91) : bootstrap du Sharpe, Deflated Sharpe Ratio et Monte-Carlo du repli.
 //! - [`colisee_economique`] (étape 98) : vies économiques simulées en flux, sous plafond de fils et de mémoire.
+//! - [`jumeau_marche_rust`] (étape 102) : lancements simulés sur les marchés FR et EN, Shapley et Thompson.
 
 #[doc(hidden)]
 pub mod alea;
 pub mod biche_simd;
 pub mod colisee_economique;
+pub mod jumeau_marche_rust;
 pub mod nemea_shield;
 pub mod quant_replay;
 pub mod sanglier_stream;

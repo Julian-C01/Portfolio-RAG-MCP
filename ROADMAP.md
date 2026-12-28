@@ -1,6 +1,6 @@
 # Roadmap
 
-Les étapes du projet, à cocher. **100 / 100 livrées, plus l'étape 101, version v1.91.0, 7 600 tests Python et 71 tests Rust.** Le détail de chaque
+Les étapes du projet, à cocher. **102 étapes livrées sur 106, version v1.92.0, 7 694 tests Python et 79 tests Rust.** Le détail de chaque
 étape est dans le [README](README.md), les mesures et les limites dans le [CHANGELOG](CHANGELOG.md). Les durées et volumes des étapes
 planifiées sont des objectifs, pas des mesures.
 
@@ -43,6 +43,18 @@ planifiées sont des objectifs, pas des mesures.
 ## Au-delà des 100 étapes
 
 - [x] 101. GNJ Venture Arena, Génération II auto-apprenante (`src/generateur_ventures_gnj.py`) : v1.91.0
+
+## Cycle VI, l'Incubateur Autonome : le Maître des 100 EUR & Moteurs Rust (étapes 102 à 106)
+
+Les agents n'exploitent aucun projet existant : ils partent de zéro, sur les marchés FR et EN, avec 100 € cloisonnés et sans tâche
+humaine d'exploitation. Une dépense part seule jusqu'à 30 € si la certitude Z3 est de 100 % ; sinon, un humain valide. Le capital
+ne descend jamais sous 75 €. Ce plancher prime : avec 100 € de capital, 25 € au plus sont engageables.
+
+- [x] 102. Explorateur de niches vierges FR/EN et simulateur d'attribution Rust (`src/explorateur_niches_100eur.py`, `rust_core/src/jumeau_marche_rust.rs`) : v1.92.0
+- [ ] 103. Validateur de demande réelle : v1.93.0. Preuve de traction avant toute dépense ; les hypothèses de l'étape 102 y sont remplacées par des mesures.
+- [ ] 104. Forge d'actifs indépendants clés en main : v1.94.0. Produit, page de vente et tunnel Stripe générés à coût quasi nul.
+- [ ] 105. Grand Conseil stratégique et MCTS économique Rust : v1.95.0. Objectif : 1 million de trajectoires sur 90 jours en moins de 200 ms.
+- [ ] 106. Baptême du feu « 100 EUR Indépendant Live » et console autonome dans le cockpit J.A.R.V.I.S. (port 8800) : v1.96.0. Mise en service réelle, sous les règles prouvées à l'étape 102.
 
 ## Cap des 100 étapes : bilan des cinq cycles
 
