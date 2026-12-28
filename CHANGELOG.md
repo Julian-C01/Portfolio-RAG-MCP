@@ -3,6 +3,34 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.94.0] — 2026-12-28 · Étape 104 : forge d'actifs indépendants clés en main
+
+### Ajouté
+- `src/forge_actifs_independants.py` : à partir d'un certificat `FEU_VERT_BUDGET_30EUR`, fabrique la page de vente (FR ou EN), le
+  livrable, la configuration Stripe et le plan de production locale (RX 6700 XT, port 8080, 0,0000 €/token).
+- Quatre ateliers : convertisseur de relevés CSV, modèles de suivi de chantier, script d'alerte d'expiration de certificats et de
+  domaines, calculateur décrit par des champs et des formules.
+- `livraison_stripe.py`, écrit avec chaque actif : vérifie la signature du webhook, puis remet le ZIP à la seule session payée.
+- Passeport `PRET_POUR_MISE_EN_LIGNE` ou `REJET_CONFORMITE_Z3`, scellé SHA-256 et signé HMAC-SHA256 si une clé est donnée. La règle
+  est prouvée pour toute valeur ; la preuve échoue si l'on retire l'une des six obligations.
+- Écriture en bac à sable avec manifeste SHA-256. Un package en alerte ou un dossier déjà occupé est refusé.
+- 119 tests Python : les outils web sont exécutés dans Node, le serveur de livraison est appelé de bout en bout. Aucun changement
+  côté Rust.
+
+### Choix
+- Une idée qu'aucun atelier ne sait fabriquer est refusée : la page ne vend que ce que le livrable fait. Six des vingt-quatre idées du
+  catalogue sont couvertes, plus tout calculateur décrit par l'appelant.
+- Sans identité du vendeur, ou avec un lien Stripe de test, le passeport est refusé.
+- Un feu vert obtenu en France ne vaut pas pour le marché anglophone, et inversement.
+- Le coût doit aussi tenir dans le budget ouvert par le certificat : 25 € avec 100 € de capital.
+
+### Limites
+- Rien n'est créé chez Stripe, hébergé ni publié. L'hébergement doit exécuter Python : un site statique livrerait sans paiement.
+- Les contrôles légaux cherchent des éléments et des formules connus. Ils ne remplacent pas un juriste, et une promesse trompeuse
+  tournée autrement peut passer.
+- Aucun modèle n'est entraîné et le nœud local n'est pas appelé : le plan fournit consignes et exemples. L'électricité n'est pas comptée.
+- Les coûts de lancement par défaut sont des hypothèses.
+
 ## [1.93.0] — 2026-12-28 · Étape 103 : validateur de demande réelle, test de traction à 0 €
 
 ### Ajouté
