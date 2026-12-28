@@ -3,6 +3,50 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.84.0] — 2026-12-28 · Cycle IV, étape 95 : mesurer une stratégie, l'attaquer, prouver ses limites, sceller le verdict
+
+### Ajouté
+
+- **`src/stress_test_quant_essaim.py`**, classe `ReacteurQuantitatifEssaim` :
+  - `simuler_stress_test_rust` : bootstrap du Sharpe, Monte-Carlo du repli et DSR par `quant_replay`, latence et débit mesurés. Sans l'extension,
+    le repli Python rend les mêmes nombres.
+  - `verifier_axiomes_constitutionnels_z3` : DSR ≥ 0,95, perte d'un jour ≤ 2,5 %, exposition par actif ≤ 15 %, repli P99 ≤ 10 %, un à un puis
+    ensemble. Une mesure absente ou aberrante n'est jamais prouvée. Tout échec vaut quarantaine.
+  - `deliberer_deploiement_quant` : analyste, avocat du diable (volatilité triplée, repli P99 du choc ≤ 30 %), Z3, tribunal de l'étape 79, trace
+    W3C. La plus sévère des conclusions l'emporte ; un désaccord interdit l'approbation.
+- **Verdicts** : `REJET_CONSTITUTIONNEL` pour un fait constaté (perte d'un jour, exposition), `QUARANTAINE_PREVENTIVE` pour une estimation
+  insuffisante ou une mesure manquante, `APPROUVE_DEMO` sinon.
+- **Sceau** : l'empreinte SHA-256 est la même d'un passage à l'autre et d'un moteur à l'autre ; la signature HMAC la lie à la trace du passage.
+- **Commande** : `python -m src.stress_test_quant_essaim [--json]`, cinq stratégies synthétiques.
+- **`tests/test_stress_test_quant_essaim.py`** : 62 tests.
+
+Aucun outil MCP ajouté : le serveur reste en 1.73, avec 45 outils.
+
+### Mesuré
+
+Ryzen 5 5600, Windows 11, Python 3.12, série de 252 jours, 100 000 trajectoires par simulation, médianes.
+
+| Épreuve | Rust | Repli Python |
+|---|---:|---:|
+| Bootstrap du Sharpe et Monte-Carlo du repli | 8,6 ms (9,8 au pire, 100 passages) | 470 ms (7 passages) |
+| Débit | 23 millions de trajectoires par seconde | 0,43 million |
+| Délibération complète, du calcul au sceau | 37 ms (41 au pire, 50 passages) | 786 ms (7 passages) |
+
+L'objectif annoncé de 8 ms est manqué de peu. La durée suit la longueur de la série.
+
+La meilleure de 200 séries de pur bruit obtient un DSR de 0,989 si l'on déclare un seul essai, 0,777 pour dix, 0,342 pour les 200 réels.
+
+Suite complète : 7 125 tests, 7 113 passés, 12 ignorés, aucun échec, en 4 min 43 sur quatre processus. Rust : 57 tests.
+
+### Limites
+
+- **Z3 prouve que les mesures respectent les limites, pas que l'avenir ressemblera au passé.** `APPROUVE_DEMO` ne vaut que pour une démonstration.
+- Le DSR ne voit le surapprentissage que si `nb_essais` est déclaré ; à défaut il vaut 10, et le verdict le dit.
+- Sans `expositions`, rien n'est contrôlé : le plafond de 15 % devient une condition inscrite au verdict.
+- Les tirages sont indépendants : grappes de volatilité et pertes liées sont sous-estimées. Le choc garde la moyenne de la stratégie.
+- Les seuils de 10 % (repli P99) et de 30 % (repli P99 sous choc) sont des conventions de ce module.
+- Aucun historique de marché réel n'a été rejoué : la démonstration et les tests emploient des séries synthétiques.
+
 ## [1.83.0] — 2026-12-28 · Cycle IV, étape 94 : auditer le dépôt réel, réparer sous preuve, n'écrire que sur ordre
 
 ### Ajouté
