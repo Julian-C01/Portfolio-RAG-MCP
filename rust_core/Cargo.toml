@@ -1,0 +1,36 @@
+[package]
+name = "gnj_rust_core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+description = "Noyaux natifs du Cycle III : recherche vectorielle int8, scanner de fuites et découpeur entropique"
+publish = false
+readme = "README.md"
+
+[lib]
+name = "gnj_rust_core"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Sans feature, le crate est du Rust pur : `cargo test` n'a besoin ni de Python ni de python3.dll.
+default = []
+# Liaisons Python (vérifiables par `cargo clippy --features python`).
+python = ["dep:pyo3"]
+# Activée par maturin (pyproject.toml) : module d'extension, sans lien vers libpython.
+extension-module = ["python", "pyo3/extension-module"]
+
+[dependencies]
+pyo3 = { version = "0.30.1", features = ["abi3-py311"], optional = true }
+rayon = "1.12"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
