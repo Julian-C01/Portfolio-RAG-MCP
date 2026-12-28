@@ -3,6 +3,53 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.83.0] — 2026-12-28 · Cycle IV, étape 94 : auditer le dépôt réel, réparer sous preuve, n'écrire que sur ordre
+
+### Ajouté
+
+- **`src/auditeur_repo_temps_reel.py`**, classe `AuditeurRepoTempsReel` :
+  - `scanner_depot` : inventaire SHA-256 signé, secrets et données personnelles (`nemea_shield`), `except:` nu, `eval`, `exec`, `os.system`,
+    `shell=True`, type de retour absent, complexité. Un secret est situé, jamais recopié.
+  - `generer_et_certifier_correctif` : refuse un fichier, un symbole ou un défaut qui n'existe pas ; essaie le correctif sur une copie, en transaction
+    réversible ; relit l'arbre obtenu et le compare à celui qu'une seconde réécriture avait prédit ; fait prouver cinq énoncés par Z3. Au premier
+    échec, la copie revient à son empreinte de départ. Un patch écrit par un tiers passe par le même chemin.
+  - `auditer_et_reparer_lot` : rapport trié par gravité puis par criticité du symbole, note de santé avant, projetée et après. Lecture seule par défaut.
+- **Quatre réécritures** : `except:` → `except Exception:` (ou `BaseException` si le bloc relance), `-> None`, `eval` → `ast.literal_eval`,
+  `shell=True` → liste d'arguments. Les deux dernières peuvent changer un résultat : certifiées, rendues en diff, jamais appliquées par le lot sans
+  `effets_admis`.
+- **Commande** : `python -m src.auditeur_repo_temps_reel [racine] [--appliquer] [--json]`, code de sortie 1 s'il reste un constat critique hors tests.
+- **`tests/test_auditeur_repo_temps_reel.py`** : 106 tests. **`ROADMAP.md`** : la liste cochable des étapes.
+
+Aucun outil MCP ajouté : le serveur reste en 1.73, avec 45 outils.
+
+### Trouvé dans ce dépôt
+
+Aucun secret ni appel critique hors des tests. Dans `src/` : 914 constats, dont 577 fonctions sans type de retour et 306 au-dessus du seuil de
+complexité (15), jusqu'à 106 pour `taureau_checkpoints_durables.examiner`. Santé 21,8 / 100. 239 `-> None` sont certifiés dans 45 fichiers ; ils
+sont proposés, pas appliqués, et ne porteraient la note qu'à 23,6 : la dette est dans la complexité, qu'aucune réécriture automatique ne corrige ici.
+
+### Mesuré
+
+Ryzen 5 5600, Windows 11, Python 3.12, extension Rust chargée.
+
+| Épreuve | Durée |
+|---|---:|
+| Scan de `src/`, 55 fichiers, 68 331 lignes (15 passages) | 836 ms en médiane, 862 ms au pire |
+| Scan du dépôt entier, 465 fichiers, 165 113 lignes (3 passages) | 2,20 s au premier, puis 1,67 et 1,70 s |
+| Audit complet de `src/`, 45 correctifs certifiés (3 passages) | 7,8 à 9,6 s |
+| Un correctif, de l'essai à la preuve | 143 ms en médiane |
+
+Suite complète : 7 063 tests, 7 051 passés, 12 ignorés, aucun échec, en 4 min 38 sur quatre processus.
+
+### Limites
+
+- **La preuve ne dit pas que le programme fait la même chose.** Z3 vérifie une conjonction de faits relevés : exports, risque, empreintes, cible.
+- Python seulement pour l'analyse AST ; elle lit des noms, pas des types. `getattr(builtins, "eval")` lui échappe.
+- La note de santé est une convention (poids par gravité, rapportés au nombre de lignes) : elle compare un dépôt à lui-même, pas deux dépôts.
+- Némée ne distingue pas un secret réel d'un exemple. Les fichiers `.env` et ceux de plus de 5 Mo ne sont pas lus.
+- Le bac à sable refuse de réécrire plus de la moitié des lignes d'un fichier : un fichier minuscule n'est parfois corrigé qu'en partie.
+- Après `--appliquer` en ligne de commande, le retour en arrière passe par git : la clé qui signe les transactions n'est pas conservée.
+
 ## [1.82.0] — 2026-12-28 · Cycle IV, étape 93 : le réacteur souverain, une mission à travers toute la pile
 
 Étape 93 / 97, première du Cycle IV « L'Épreuve du Feu : L'Essaim Souverain en Action Réelle ». Les noyaux Rust ont leur premier appelant.

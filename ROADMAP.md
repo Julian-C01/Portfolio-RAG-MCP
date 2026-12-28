@@ -1,0 +1,37 @@
+# Roadmap
+
+Les étapes du projet, à cocher. **94 / 100 livrées, version v1.83.0, 7 063 tests Python et 57 tests Rust.** Le détail de chaque
+étape est dans le [README](README.md), les mesures et les limites dans le [CHANGELOG](CHANGELOG.md). Les durées et volumes des étapes
+planifiées sont des objectifs, pas des mesures.
+
+## Étapes 1 à 86
+
+- [x] Étapes 1 à 46 : socle RAG, serveur MCP, agents et banc d'essai
+- [x] Étapes 47 à 51 : Symphonie N°4 « L'Architecte Souverain »
+- [x] Étapes 52 à 57 : Symphonie N°5
+- [x] Étapes 58 à 61 : Symphonie N°6
+- [x] Étapes 62 à 73 : les 12 Travaux d'Hercule
+- [x] Étapes 74 à 86 : Cycle II, l'Ère des Agents IA Gouvernés & Frontière
+
+## Cycle III, les Noyaux d'Acier Hybrides Rust / PyO3 (étapes 87 à 92)
+
+- [x] 87. Fondation hybride (`rust_core/`, `src/noyau_rust_hybride.py`) : v1.81.0
+- [x] 88. Biche SIMD (`biche_simd`) : v1.81.0
+- [x] 89. Bouclier de Némée (`nemea_shield`) : v1.81.0
+- [x] 90. Sanglier en flux (`sanglier_stream`) : v1.81.0
+- [x] 91. Rejeu quantitatif (`quant_replay`) : v1.81.0
+- [x] 92. Arène Python contre Rust (`src/arene_python_vs_rust.py`) : v1.81.0
+
+## Cycle IV, l'Épreuve du Feu : l'Essaim Souverain & Auto-Amélioration Anti-Hallucination (étapes 93 à 97)
+
+- [x] 93. Réacteur souverain unifié et auto-amélioration anti-hallucination (`src/reacteur_souverain_unifie.py`) : v1.82.0
+- [x] 94. Auditeur et réparateur de dépôt réel (`src/auditeur_repo_temps_reel.py`) : v1.83.0
+- [ ] 95. Réacteur quantitatif et stress-test Rust (`src/stress_test_quant_essaim.py`) : v1.84.0
+- [ ] 96. Usine à agents B2B souverains (`src/usine_agents_b2b_souverains.py`) : v1.85.0
+- [ ] 97. Grand tournoi adversarial et auto-amélioration finale (`src/grand_tournoi_production.py`) : v1.86.0
+
+## Cycle V, GNJ Venture Arena : le Colisée Économique 10M Vies & Preuve Z3 (étapes 98 à 100)
+
+- [ ] 98. Colisée Rust 10 millions de vies et gouverneur thermique (`rust_core/src/colisee_economique.rs`) : v1.87.0
+- [ ] 99. Tribunal Z3 et anticorps économiques (`src/tribunal_colisee_z3.py`) : v1.88.0
+- [ ] 100. Observatoire Venture, 100 € cloisonnés, et intégration au Cockpit (`src/observatoire_venture_100.py`) : v1.90.0

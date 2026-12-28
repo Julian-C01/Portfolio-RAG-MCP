@@ -72,3 +72,6 @@ checkpoints_taureau/
 
 # v1.58 : gels, journaux et périmètre des Juments de Diomède (locaux au poste)
 cages_diomede/
+
+# v1.83 : octets d'avant réparation, gardés à côté du dépôt audité (locaux au poste)
+*.transactions/
