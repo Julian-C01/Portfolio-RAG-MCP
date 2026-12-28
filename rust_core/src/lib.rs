@@ -1,0 +1,19 @@
+//! `gnj_rust_core` : noyaux natifs du Cycle III, utilisables depuis Rust et, avec la feature `python`, depuis Python.
+//!
+//! - [`biche_simd`] (étape 88) : recherche exhaustive des plus proches voisins sur des codes `i8`.
+//! - [`nemea_shield`] (étape 89) : scanner de secrets, de données personnelles et d'injections.
+//! - [`sanglier_stream`] (étape 90) : découpeur parallèle par entropie et frontières sémantiques.
+//! - [`quant_replay`] (étape 91) : bootstrap du Sharpe, Deflated Sharpe Ratio et Monte-Carlo du repli.
+
+#[doc(hidden)]
+pub mod alea;
+pub mod biche_simd;
+pub mod nemea_shield;
+pub mod quant_replay;
+pub mod sanglier_stream;
+
+/// Version du crate, exposée à Python par `version_rust()`.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[cfg(feature = "python")]
+mod pont;
