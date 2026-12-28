@@ -3,6 +3,71 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.82.0] — 2026-12-28 · Cycle IV, étape 93 : le réacteur souverain, une mission à travers toute la pile
+
+Étape 93 / 97, première du Cycle IV « L'Épreuve du Feu : L'Essaim Souverain en Action Réelle ». Les noyaux Rust ont leur premier appelant.
+
+### Ajouté
+
+- **`src/reacteur_souverain_unifie.py`** : `ReacteurSouverain` répond à une requête par une note dont chaque ligne est un extrait exact d'un document
+  fourni, ou ne publie rien.
+  1. **Sas** (`nemea_shield`). Requête, puis documents. Un secret, une donnée personnelle ou une injection arrête la mission ; le rapport dit où et de
+     quel genre, sans recopier ce qui a été trouvé.
+  2. **Mémoire** (`sanglier_stream`, `biche_simd`). Découpage par entropie, vecteurs lexicaux hachés, Top-K int8.
+  3. **Plan** (`PlanificateurMCTSZ3`). L'essaim est construit sur les liens causaux du plan prouvé.
+  4. **Délégation**. Un jeton par agent qui touche un outil, plus étroit que celui de l'orchestrateur ; un agent sans outil n'en a pas.
+  5. **Exécution**. Budget réservé au pire cas avant chaque agent, réparation en vol, tribunal avant publication, écriture en bac à sable réversible.
+  6. **Passeport** (`RapportMissionSouveraine`). Trace W3C prouvée, latences des deux moteurs, coût, et un certificat Z3 de cinq énoncés que nul étage
+     n'établit seul : ordre du plan, droits, budget, note publiée identique à la note jugée, verdicts acquis. S'il manque, la publication est défaite.
+- **Rédacteur modèle, facultatif** (`redacteur=`) : une phrase, un chiffre ou une source inventés violent le contrat du nœud, et un agent de secours,
+  qui suit les règles, reprend la rédaction.
+- **`optimiser_structure_sous_preuve`** : adopte un patch s'il est ancré dans le dépôt, prouvé équivalent et mesuré meilleur ; sinon, retour SHA-256.
+  Le dépôt n'est jamais écrit : un patch adopté est rendu en diff.
+- **Démonstrateur** : `python -m src.reacteur_souverain_unifie` (`--scenario 1` à `4`, `--json`), code de sortie 1 si un scénario s'écarte de l'attendu.
+- **`tests/test_reacteur_souverain_unifie.py`** : 161 tests.
+
+Aucun outil MCP ajouté : le serveur reste en 1.73, avec 45 outils.
+
+### Trouvé par le moteur
+
+`_alpha` (`src/noyau_rust_hybride.py`), dans la boucle du repli de Némée : `65 <= octet <= 90 or 97 <= octet <= 122` équivaut à
+`97 <= (octet | 32) <= 122` pour tout entier Python, complexité 2 → 1. Le patch est proposé, pas appliqué.
+
+### Mesuré
+
+Ryzen 5 5600, Windows 11, Python 3.12, extension Rust chargée ; trois documents du dépôt, 0,3 Mo, 497 passages. Médianes, puis 95e centile.
+
+| Épreuve | Médiane | p95 |
+|---|---:|---:|
+| Mission entière, sans comparaison des moteurs (30 passages) | 170 ms | 176 ms |
+| Même mission, un agent en panne et un dépassement de budget (30 passages) | 188 ms | 195 ms |
+| Une réparation en vol | 15 ms | 21 ms |
+| Lecture de la requête par le sas, attaque comprise | 0,014 ms | 0,016 ms |
+| Patch prouvé et adopté (5 passages) | 295 ms | 296 ms |
+
+| Noyau, sur ces documents | Python | Rust | Gain |
+|---|---:|---:|---:|
+| Sas | 91,7 ms | 1,21 ms | × 76 |
+| Découpage | 54,5 ms | 1,29 ms | × 42 |
+| Index et recherche int8 (repli NumPy) | 1,54 ms | 0,50 ms | × 3 |
+
+- Les 30 missions en panne publient la même note que les 30 missions saines, à l'octet près.
+- La mémoire est l'étage le plus lent après l'essaim (61 ms) : les vecteurs lexicaux sont encore calculés en Python.
+- Prouveur : 4 091 paires de fonctions tirées au hasard, 3 802 prouvées équivalentes, 173 réfutées, 116 hors du fragment. Chaque preuve a été
+  recontrôlée sur 400 entrées, chaque contre-exemple rejoué par Python : aucun désaccord.
+
+Suite complète : 6 957 tests, 6 945 passés, 12 ignorés, aucun échec, en 4 min 33 sur quatre processus.
+
+### Limites
+
+- **L'équivalence n'est prouvée que sur un fragment** : paramètres annotés `int`, `bool` ou `str`, sans boucle, ni flottant, ni appel extérieur. Peu de
+  fonctions du dépôt y entrent. Tout le reste est INDECIS, donc rejeté : une accélération qui délègue à Rust n'est pas prouvable ici.
+- Les « trois juges » sont les trois rôles du tribunal de l'étape 79 : proposeur, critique, juge Z3. Sur un patch, ils jugent des faits déjà établis.
+- Sans rédacteur, aucun modèle n'est appelé : la facture est nulle, et le montant « valorisé » estime le coût au tarif choisi, à 4 caractères par token.
+- Une citation exacte prouve que le document le dit, pas qu'il dit vrai ni qu'elle répond à la requête : la recherche est lexicale.
+- Le sas ne voit pas toutes les injections, et il arrête aussi un document qui ne fait qu'en citer : le README de ce dépôt est refusé.
+- Le certificat global porte sur des valeurs relevées pendant la mission : Z3 y vérifie une conjonction, pas le code.
+
 ## [1.81.0] — 2026-12-28 · Cycle III : quatre noyaux Rust, un repli Python au résultat identique
 
 Étapes 87 à 92, livrées ensemble : **92 / 92 étapes, Cycle III « Les Noyaux d'Acier Hybrides Rust / PyO3 » achevé**.
