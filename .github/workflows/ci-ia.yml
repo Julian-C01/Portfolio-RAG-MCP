@@ -29,6 +29,9 @@ jobs:
         run: |
           docker compose -f docker-compose.yml config -q
           API_TOKEN=verification docker compose -f docker-compose.prod.yml config -q
+          # La fumée tourne sur d'autres ports : les ports publiés par défaut (80 et 443) se contrôlent ici.
+          API_TOKEN=verification docker compose -f docker-compose.prod.yml config --format json \
+            | jq -e '[.services.caddy.ports[].published] == ["80", "443"]'
       - name: Caddyfile
         run: |
           image=$(grep -oE 'caddy:[^ ]+@sha256:[0-9a-f]+' docker-compose.prod.yml)
@@ -129,6 +132,13 @@ jobs:
     needs: tests-ia
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    env:
+      # Sur certaines machines GitHub, un programme de l'hôte tient déjà le port 443 : Caddy était refusé (« failed to
+      # bind host port for 0.0.0.0:443 : address already in use »), à chaque essai. La fumée écoute donc sur la boucle
+      # locale et des ports hauts, sous la plage des ports sortants (32768 et plus).
+      ADRESSE_ECOUTE: 127.0.0.1
+      PORT_HTTP: "18080"
+      PORT_HTTPS: "18443"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -148,10 +158,16 @@ jobs:
           jeton=$(openssl rand -hex 32)
           echo "::add-mask::$jeton"
           echo "API_TOKEN=$jeton" >> "$GITHUB_ENV"
+      - name: Ports déjà tenus sur la machine
+        # Pour information : nomme le programme qui tient un port de la pile, ou 80 et 443. N'échoue jamais.
+        run: |
+          tenus=$(sudo ss -Hltnp "( sport = :80 or sport = :443 or sport = :$PORT_HTTP or sport = :$PORT_HTTPS )" || true)
+          if [ -n "$tenus" ]; then echo "::notice title=Ports déjà tenus::${tenus//$'\n'/ ; }"; fi
       - name: Démarrage (TLS interne)
-        # Docker 28.0.x, celui des machines GitHub, refuse parfois de lancer un conteneur quand le pont réseau met plus
+        # Docker 28.0.x, celui des machines GitHub, peut refuser de lancer un conteneur quand le pont réseau met plus
         # de 200 ms à s'ouvrir (moby#49661, corrigé en 28.1.0) : le conteneur reste « created », sortie 128. Un second
-        # « up » le lance. Toute autre panne (arrêt, mémoire, contrôle de santé) échoue du premier coup.
+        # « up » le lance. Un port déjà pris donne le même état, mais aucun réessai ne le libère. Toute autre panne
+        # (arrêt, mémoire, contrôle de santé) échoue du premier coup.
         run: |
           demarrer() { docker compose -f docker-compose.prod.yml up -d --no-build --wait --wait-timeout 300; }
           demarrer && exit 0
