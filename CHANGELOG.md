@@ -3,6 +3,71 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.75.0] — 2026-12-28 · Essaim multi-agents réparé en vol : cause remontée, topologie mutée et prouvée par Z3
+
+Étape 86, treizième et dernière du Cycle II : **86 / 86 étapes, Cycle II achevé**.
+
+### Ajouté
+
+- **`src/cicatrisation_essaim_causal.py`** : réparer un essaim sans tout relancer. Dépendances : la bibliothèque standard et `z3-solver`.
+  1. **Détection (`SuperviseurEssaimCausal`, `NoeudAgentEssaim`, `IncidentEssaim`).** Outil tombé, budget dépassé (refusé avant la dépense), latence
+     hors seuil, contrat ou droit violé, qualité sous le plancher ou en baisse cumulée d'une mission à l'autre. Un nœud trop lent est abandonné : il
+     ne peut plus ni dépenser ni appeler un outil.
+  2. **Cause racine (`diagnostiquer_cause_racine`).** Fonction pure. L'audit d'un ancêtre désigne la corruption la plus en amont ; sans audit, un
+     suspect est remplacé à la fois, du symptôme vers l'amont, et la mutation d'un nœud disculpé est défaite.
+  3. **Mutation (`muter_topologie_essaim`).** Agent de secours (dont `agent_vulkan`, sur llama-server local), découpage en trois parts, budget doublé
+     sous un plafond global inchangé, isolement d'un nœud facultatif en dernier recours.
+  4. **Preuve (`certifier_cicatrisation_z3`), avant tout rejeu.** `ACYCLIQUE`, `DROITS_INCLUS`, `PLAFOND_GLOBAL`, `REJEU_EXACT`, `EFFET_UNIQUE`,
+     `AGENTS_SAINS`, `STRUCTURE_PRESERVEE`. Un second calcul, sans solveur, doit être d'accord. Le certificat garde ses questions en SMT-LIB, à
+     reposer à un autre solveur, et chaque lancement est contrôlé contre lui.
+  5. **Rejeu ciblé.** Une sortie est rangée sous l'empreinte de son nœud, de son agent et de ses entrées : ce qui n'a pas changé ne repart pas.
+- **Commande** `python -m src.cicatrisation_essaim_causal` (`--pannes`, `--graine`, `--json`).
+- **`tests/test_cicatrisation_essaim_causal.py`** : 94 tests. 60 altérations volontaires du module, toutes repérées ; cinq ne l'étaient pas au premier
+  passage et ont donné cinq tests.
+
+Aucun outil MCP ajouté : le serveur reste en 1.73, avec 45 outils.
+
+### Mesuré
+
+Poste de développement (Windows 11, 12 processeurs logiques), Python 3.12, z3-solver 5.5. Essaim de douze nœuds qui calculent réellement un rapport, sans
+modèle de langue. Une mission est guérie si elle publie la même chose que sans panne. 40 missions par famille, graine 86.
+
+| Famille de pannes | Guéries | Cause exacte | Sorties conservées | P50 (ms) | P95 (ms) |
+|---|---:|---:|---:|---:|---:|
+| Outil tombé | 40 / 40 | 40 / 40 | 100 % | 4,2 | 8,1 |
+| Budget dépassé | 40 / 40 | 40 / 40 | 100 % | 6,1 | 13,6 |
+| Qualité en baisse | 40 / 40 | 40 / 40 | 100 % | 4,1 | 7,6 |
+| Contrat violé | 40 / 40 | 40 / 40 | 100 % | 4,2 | 7,7 |
+| Latence hors seuil | 40 / 40 | 40 / 40 | 100 % | 86,9 | 173,6 |
+| Corruption silencieuse en amont | 40 / 40 | 40 / 40 | 68,7 % | 11,2 | 25,7 |
+| Deux pannes à la fois | 40 / 40 | 40 / 40 | 92,2 % | 4,1 | 12,2 |
+| Nœud facultatif perdu | 40 / 40, dégradées | 40 / 40 | 87,5 % | 21,4 | 23,7 |
+
+- Temps moyen de cicatrisation : 17,5 ms, compté depuis la détection. Preuve Z3 : 3,1 ms en médiane.
+- **Ce taux de 100 % ne vaut que pour des pannes réparables** : chaque tirage laisse au moins un agent sain ou un nœud isolable. Il juge le
+  superviseur, pas la gravité des pannes. Agents, contrats et pannes ont le même auteur.
+- Quatre autres graines, 1 920 missions : toutes guéries, cause exacte dans 1 919 cas, aucun résultat faux publié.
+- Sans remontée causale, sur les mêmes 40 corruptions : aucune guérie. Relancer le nœud qui se plaint ne corrige pas ce qu'il reçoit.
+- 15 pannes sans remède : 15 escalades, rien de publié.
+- Angle mort, compté à part : deux montants permutés sans changer aucun total passent tous les contrôles. 7 résultats faux publiés sur 10.
+- Z3 et une énumération écrite dans les tests : mêmes verdicts sur 300 mutations au hasard.
+- Bascule réelle sur Qwen2.5-Coder-7B (llama-server, Vulkan) : 4 avis classés sur 4, 126 à 243 ms, preuve comprise. Quatre essais, pas une évaluation.
+
+Suite complète : 6 567 tests, répartis sur cinq processus en 4 min 38. 6 550 passés, 12 ignorés, et 5 en échec sur leur seuil de latence, machine en
+charge (`test_diomede_cage_agents_tiers`, `test_sas_validation_humaine`, `test_simulateur_impact_whatif`, `test_sanglier_ingestion_chaotique`,
+`test_garde_fous`). Rejoués seuls, ils passent trois fois sur trois ; leurs modules n'ont pas changé.
+
+### Limites
+
+- Une donnée fausse qui passe tous les contrôles n'est pas vue : pas de symptôme, pas de réparation.
+- Z3 prouve la topologie et ses plafonds, pas la justesse de ce que rend l'agent de secours.
+- Sans audit, le diagnostic suppose des agents constants d'un rejeu à l'autre.
+- Une action à effet qui échoue n'est jamais relancée : elle va à un humain, même si l'effet n'a pas eu lieu.
+- Un nœud abandonné est coupé de ses outils et de son budget, mais son calcul finit seul ; une dépense non déclarée n'est pas vue.
+- Une vague dure autant que son nœud le plus lent : c'est le prix d'un ordre d'exécution identique à chaque fois.
+- L'état vit en mémoire. Les droits sont des noms : le module n'est branché ni sur les jetons de l'étape 85, ni sur l'ordonnanceur de l'étape 67, ni
+  sur les points de reprise de l'étape 68.
+
 ## [1.74.0] — 2026-12-28 · Délégation capacitaire cryptographique atténuée, inclusion des droits prouvée par Z3
 
 Étape 85, douzième du Cycle II : **85 / 86 étapes**.
