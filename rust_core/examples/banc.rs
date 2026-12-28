@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use gnj_rust_core::alea::Alea;
 use gnj_rust_core::biche_simd::{avx2_disponible, IndexI8, Metrique};
 use gnj_rust_core::nemea_shield::scanner;
+use gnj_rust_core::quant_replay::{calculer_dsr_rapide, simuler_bootstrap_sharpe, simuler_monte_carlo_drawdown};
 use gnj_rust_core::sanglier_stream::{segmenter, Format, Parametres};
 
 /// Médiane et 95e centile de `tours` exécutions, après un échauffement.
@@ -92,5 +93,20 @@ fn main() {
         juger(&format!("sanglier {nom}, 64 Mio, {nombre} segments"), mesure, None);
         println!("{:>46} {:.2} Gio/s", "débit", flux.len() as f64 / mesure.0.as_secs_f64() / (1_u64 << 30) as f64);
     }
+
+    let rendements: Vec<f64> = (0..250).map(|_| 0.02 * (f64::from(alea.unitaire()) - 0.45)).collect();
+    let budget = Some(Duration::from_millis(10));
+    let mesure = mesurer(100, || {
+        black_box(simuler_bootstrap_sharpe(&rendements, 100_000, 91).expect("série valide"));
+    });
+    juger("quant    bootstrap, 100 000 x 250 trades", mesure, budget);
+    let mesure = mesurer(100, || {
+        black_box(simuler_monte_carlo_drawdown(&rendements, 10_000.0, 0.01, 100_000, 91).expect("série valide"));
+    });
+    juger("quant    repli, 100 000 x 250 trades", mesure, budget);
+    let mesure = mesurer(100, || {
+        black_box(calculer_dsr_rapide(&rendements, 100, 91).expect("série valide"));
+    });
+    juger("quant    DSR, 250 trades, 100 essais", mesure, budget);
     std::process::exit(i32::from(depassements > 0));
 }

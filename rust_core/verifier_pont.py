@@ -2,7 +2,10 @@
 
 Hors de la collecte pytest du dépôt : la suite Python reste indépendante de la présence du module natif."""
 
+import json
+import math
 import mmap
+import statistics
 import tempfile
 import threading
 
@@ -89,9 +92,61 @@ def verifier_sanglier() -> None:
     refuse(ValueError, gnj.segmenter_sanglier, texte, minimum=1)
 
 
+def verifier_quant() -> None:
+    """Les trois simulations, face à une réécriture indépendante en numpy tirée d'un autre générateur."""
+    alea = np.random.default_rng(91)
+    serie = 0.01 * (0.12 + alea.standard_t(6, 120))
+    n, tours = len(serie), 40_000
+
+    boot = gnj.simuler_bootstrap_sharpe(serie, 100_000, 7)
+    assert boot == gnj.simuler_bootstrap_sharpe(serie.tolist(), 100_000, 7) != gnj.simuler_bootstrap_sharpe(serie)
+    assert boot == gnj.simuler_bootstrap_sharpe(np.repeat(serie, 2)[::2], 100_000, 7)
+    assert "distribution" not in boot and json.loads(json.dumps(boot)) == boot
+    tirages = serie[alea.integers(0, n, (tours, n))]
+    sharpes = tirages.mean(axis=1) / tirages.std(axis=1, ddof=1)
+    for cle, centile in (("p025", 2.5), ("p05", 5), ("mediane", 50), ("p95", 95), ("p975", 97.5)):
+        assert abs(boot[cle] - np.percentile(sharpes, centile)) < 0.05 * sharpes.std(), cle
+    assert abs(boot["probabilite_perte"] - (sharpes <= 0).mean()) < 0.01
+    complet = gnj.simuler_bootstrap_sharpe(serie, 1_000, 7, distribution=True)["distribution"]
+    assert len(complet) == 1_000 and complet == sorted(complet)
+
+    normale, essais = statistics.NormalDist(), 50
+    dsr = gnj.calculer_dsr_rapide(serie, essais, 7)
+    z = (serie - serie.mean()) / serie.std()
+    sharpe, asymetrie, kurtosis = serie.mean() / serie.std(ddof=1), (z**3).mean(), (z**4).mean()
+    seuil = dsr["ecart_essais"] * ((1 - np.euler_gamma) * normale.inv_cdf(1 - 1 / essais)
+                                   + np.euler_gamma * normale.inv_cdf(1 - 1 / (essais * math.e)))
+    variance = 1 - asymetrie * sharpe + (kurtosis - 1) / 4 * sharpe**2
+    attendu = normale.cdf((sharpe - seuil) * math.sqrt((n - 1) / variance))
+    assert abs(dsr["sharpe_seuil"] - seuil) < 1e-9 and abs(dsr["dsr"] - attendu) < 1e-9
+    centres = tirages - serie.mean()
+    nuls = centres.mean(axis=1) / centres.std(axis=1, ddof=1)
+    assert abs(dsr["ecart_essais"] / max(nuls.std(), 1 / math.sqrt(n - 1)) - 1) < 0.03
+    assert dsr["eligible"] is (attendu >= 0.95) and dsr["verdict"] == "dsr_insuffisant"
+    assert gnj.calculer_dsr_rapide([0.02, 0.01, 0.03] * 7, 10)["eligible"] is True
+    assert gnj.calculer_dsr_rapide([0.02, 0.01, 0.03] * 6, 10)["verdict"] == "echantillon_insuffisant"
+
+    replis = gnj.simuler_monte_carlo_drawdown(serie, 10_000, 0.004, 100_000, 7)
+    capital = np.cumprod(1 + np.maximum(tirages, -0.004), axis=1)
+    pires = (1 - capital / np.maximum(np.maximum.accumulate(capital, axis=1), 1)).max(axis=1)
+    for cle, centile in (("drawdown_median", 50), ("drawdown_p95", 95), ("drawdown_p99", 99)):
+        assert abs(replis[cle] / np.percentile(pires, centile) - 1) < 0.03, cle
+    assert abs(replis["probabilite_coupe_circuit"] - (pires >= 0.025).mean()) < 0.015
+    assert abs(replis["capital_final_median"] / (10_000 * np.median(capital[:, -1])) - 1) < 0.005
+
+    refuse(ValueError, gnj.simuler_bootstrap_sharpe, [0.01] * 30)
+    refuse(ValueError, gnj.simuler_bootstrap_sharpe, serie, 0)
+    refuse(ValueError, gnj.simuler_bootstrap_sharpe, serie.reshape(2, -1))
+    refuse(ValueError, gnj.calculer_dsr_rapide, serie, 0)
+    refuse(OverflowError, gnj.calculer_dsr_rapide, serie, 10, -1)
+    refuse(ValueError, gnj.simuler_monte_carlo_drawdown, [0.01, math.nan], 1_000, 0.01)
+    refuse(ValueError, gnj.simuler_monte_carlo_drawdown, serie, 1_000, 1.5)
+    refuse(TypeError, gnj.calculer_dsr_rapide, "0.01", 10)
+
+
 if __name__ == "__main__":
     assert gnj.version_rust() == gnj.__version__
-    for controle in (verifier_zero_copie, verifier_biche, verifier_nemea, verifier_sanglier):
+    for controle in (verifier_zero_copie, verifier_biche, verifier_nemea, verifier_sanglier, verifier_quant):
         controle()
         print(f"{controle.__name__} : conforme")
     print(f"gnj_rust_core {gnj.version_rust()} (AVX2 : {gnj.AVX2})")

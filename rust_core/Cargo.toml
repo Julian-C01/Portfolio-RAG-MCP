@@ -3,7 +3,7 @@ name = "gnj_rust_core"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.89"
-description = "Noyaux natifs du Cycle III : recherche vectorielle int8, scanner de fuites et découpeur entropique"
+description = "Noyaux natifs du Cycle III : recherche vectorielle int8, scanner de fuites, découpeur entropique et rejeu quantitatif"
 publish = false
 readme = "README.md"
 

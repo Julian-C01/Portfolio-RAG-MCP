@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "gnj_rust_core"
-description = "Noyaux natifs du Cycle III : recherche vectorielle int8, scanner de fuites et découpeur entropique"
+description = "Noyaux natifs du Cycle III : recherche vectorielle int8, scanner de fuites, découpeur entropique et rejeu quantitatif"
 requires-python = ">=3.11"
 dynamic = ["version"]
 

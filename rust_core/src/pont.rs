@@ -8,15 +8,18 @@
 //!
 //! Les positions rendues pour un `str` sont des indices de caractères, pour que `texte[debut:fin]` soit juste ;
 //! pour tout autre objet, ce sont des octets.
+//!
+//! Exception : les séries de rendements, courtes, sont copiées ; les simulations tournent alors sans le GIL.
 
 use pyo3::buffer::{Element, PyBuffer};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyString};
+use pyo3::types::{PyBytes, PyDict, PyString};
 use rayon::prelude::*;
 
 use crate::biche_simd::{self, IndexI8, Metrique, Voisin};
 use crate::nemea_shield::{self, Detection};
+use crate::quant_replay;
 use crate::sanglier_stream::{self, Format, Parametres};
 
 fn invalide(erreur: impl std::fmt::Display) -> PyErr {
@@ -212,6 +215,121 @@ fn segmenter_sanglier(
     .map_err(|erreur: sanglier_stream::ErreurSanglier| invalide(erreur))
 }
 
+/// Copie d'une série de rendements : tampon float64 à une dimension, ou toute suite de nombres.
+fn rendements(objet: &Bound<'_, PyAny>) -> PyResult<Vec<f64>> {
+    match PyBuffer::<f64>::get(objet) {
+        Ok(tampon) if tampon.dimensions() == 1 => tampon.to_vec(objet.py()),
+        Ok(_) => Err(invalide("série de rendements à une dimension attendue")),
+        Err(_) => objet.extract(),
+    }
+}
+
+/// Distribution bootstrap du Sharpe par trade (étape 91) : dict `sharpe`, `p025`, `p05`, `mediane`, `p95`, `p975`,
+/// `probabilite_perte`, `nb_tirages`.
+///
+/// `distribution=True` ajoute la liste triée des Sharpe de tous les tirages.
+#[pyfunction]
+#[pyo3(signature = (rendements, nb_tirages=100_000, graine=0, *, distribution=false))]
+fn simuler_bootstrap_sharpe<'py>(
+    #[pyo3(from_py_with = rendements)] rendements: Vec<f64>,
+    nb_tirages: usize,
+    graine: u64,
+    distribution: bool,
+    py: Python<'py>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let r = py.detach(|| quant_replay::simuler_bootstrap_sharpe(&rendements, nb_tirages, graine)).map_err(invalide)?;
+    let sortie = PyDict::new(py);
+    for (cle, valeur) in [
+        ("sharpe", r.sharpe),
+        ("p025", r.p025),
+        ("p05", r.p05),
+        ("mediane", r.mediane),
+        ("p95", r.p95),
+        ("p975", r.p975),
+        ("probabilite_perte", r.probabilite_perte),
+    ] {
+        sortie.set_item(cle, valeur)?;
+    }
+    sortie.set_item("nb_tirages", nb_tirages)?;
+    if distribution {
+        sortie.set_item("distribution", r.distribution)?;
+    }
+    Ok(sortie)
+}
+
+/// Deflated Sharpe Ratio d'une stratégie retenue parmi `nb_essais` (étape 91) : dict `dsr`, `eligible`, `verdict`,
+/// `sharpe`, `sharpe_seuil`, `ecart_essais`, `asymetrie`, `kurtosis`, `nb_trades`, `nb_essais`.
+///
+/// `eligible` : DSR d'au moins 0.95 et au moins 20 trades. `verdict` : "eligible", "echantillon_insuffisant" ou
+/// "dsr_insuffisant".
+#[pyfunction]
+#[pyo3(signature = (rendements, nb_essais, graine=0))]
+fn calculer_dsr_rapide<'py>(
+    #[pyo3(from_py_with = rendements)] rendements: Vec<f64>,
+    nb_essais: usize,
+    graine: u64,
+    py: Python<'py>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let r = py.detach(|| quant_replay::calculer_dsr_rapide(&rendements, nb_essais, graine)).map_err(invalide)?;
+    let sortie = PyDict::new(py);
+    sortie.set_item("dsr", r.dsr)?;
+    sortie.set_item("eligible", r.verdict == quant_replay::Verdict::Eligible)?;
+    sortie.set_item("verdict", r.verdict.nom())?;
+    for (cle, valeur) in [
+        ("sharpe", r.stats.sharpe),
+        ("sharpe_seuil", r.sharpe_seuil),
+        ("ecart_essais", r.ecart_essais),
+        ("asymetrie", r.stats.asymetrie),
+        ("kurtosis", r.stats.kurtosis),
+    ] {
+        sortie.set_item(cle, valeur)?;
+    }
+    sortie.set_item("nb_trades", r.stats.nombre)?;
+    sortie.set_item("nb_essais", r.nb_essais)?;
+    Ok(sortie)
+}
+
+/// Monte-Carlo du repli maximal (étape 91) : dict `drawdown_median`, `drawdown_p95`, `drawdown_p99`,
+/// `probabilite_coupe_circuit`, `capital_final_p05`, `capital_final_median`, `nb_trajectoires`.
+///
+/// Les replis sont des fractions positives du plus haut ; le coupe-circuit est à 0.025. La perte d'un trade est
+/// plafonnée à `risque_par_trade`, en fraction du capital du moment.
+#[pyfunction]
+#[pyo3(signature = (rendements, capital_initial, risque_par_trade, nb_trajectoires=100_000, graine=0))]
+fn simuler_monte_carlo_drawdown<'py>(
+    #[pyo3(from_py_with = rendements)] rendements: Vec<f64>,
+    capital_initial: f64,
+    risque_par_trade: f64,
+    nb_trajectoires: usize,
+    graine: u64,
+    py: Python<'py>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let r = py
+        .detach(|| {
+            quant_replay::simuler_monte_carlo_drawdown(
+                &rendements,
+                capital_initial,
+                risque_par_trade,
+                nb_trajectoires,
+                graine,
+            )
+        })
+        .map_err(invalide)?;
+    let sortie = PyDict::new(py);
+    for (cle, valeur) in [
+        ("drawdown_median", r.drawdown_median),
+        ("drawdown_p95", r.drawdown_p95),
+        ("drawdown_p99", r.drawdown_p99),
+        ("probabilite_coupe_circuit", r.probabilite_coupe_circuit),
+        ("capital_final_p05", r.capital_final_p05),
+        ("capital_final_median", r.capital_final_median),
+    ] {
+        sortie.set_item(cle, valeur)?;
+    }
+    sortie.set_item("nb_trajectoires", nb_trajectoires)?;
+    Ok(sortie)
+}
+
 /// Noyaux natifs du Cycle III.
 #[pymodule(gil_used = true)]
 fn gnj_rust_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -223,5 +341,8 @@ fn gnj_rust_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(rechercher_codes_i8, module)?)?;
     module.add_function(wrap_pyfunction!(scanner_nemea, module)?)?;
     module.add_function(wrap_pyfunction!(segmenter_sanglier, module)?)?;
+    module.add_function(wrap_pyfunction!(simuler_bootstrap_sharpe, module)?)?;
+    module.add_function(wrap_pyfunction!(calculer_dsr_rapide, module)?)?;
+    module.add_function(wrap_pyfunction!(simuler_monte_carlo_drawdown, module)?)?;
     Ok(())
 }
