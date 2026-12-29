@@ -3,6 +3,33 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.98.0] — 2026-12-29 · Étape 108 : bus d'événements MCP temps réel, sans polling
+
+### Ajouté
+- `gnj_mcp_rust` : ressource `gnj://events/bus` (`resources/list`, `read`, `subscribe`, `unsubscribe`), `logging/setLevel` et outil
+  `inspecter_bus_evenements_rust`. Un fil dort dans `recv` sur 127.0.0.1 ; chaque événement valide part aussitôt en
+  `notifications/resources/updated` (client abonné) et `notifications/message`. Port : `GNJ_MCP_EVENT_PORT`, sinon dynamique.
+- `src/mcp_event_push.py` : `publier_evenement_mcp` (0,028 ms en médiane) et `BusEvenementsMCP` (push de bout en bout : 0,050 ms en
+  médiane, p95 0,059 ms, sur 1 000 envois). La publication n'utilise que la bibliothèque standard.
+- `ClientPush` dans `src/mcp_rust_bridge.py` : lit la sortie en continu ; `ClientMcpRust` met de côté les notifications reçues.
+- 32 tests Python sur le binaire réel, dont un abonnement par le client MCP officiel, et 5 tests Rust. Totaux : 8 198 et 109.
+
+### Choix
+- Mémoire bornée : 100 événements de 8 Kio au plus. Un datagramme invalide est compté et jeté, sans notification.
+- Tampon UDP du système porté à 2 Mio sous Windows : avec les 64 Kio par défaut, une rafale de 100 événements de 8 Kio reçue
+  pendant que le serveur tardait n'en laissait passer que 10 ; les 100 arrivent désormais.
+- Port déjà pris (deux clients MCP lancent chacun leur serveur) : repli sur un port dynamique, annoncé dans l'état.
+- La capacité `logging` est déclarée, car le protocole l'exige pour émettre `notifications/message`.
+
+### Modifié
+- Tests de l'étape 107 : version, capacités, quatrième outil, invariant du bus ; la méthode inconnue testée devient `prompts/list`.
+
+### Limites
+- UDP n'accuse pas réception et n'authentifie pas. Si le client cesse de lire, le système jette les datagrammes en trop.
+- `listChanged` est déclaré, mais la liste des ressources ne change jamais : aucune notification de ce type n'est émise.
+- Le SDK MCP officiel annonce le retrait de `resources/subscribe` dans la version 2026-07-28 du protocole ; le serveur sert 2025-11-25.
+- QuantLab, Angle Mort et le cockpit ne sont pas encore branchés. `.mcp.json` n'est pas modifié.
+
 ## [1.97.0] — 2026-12-29 · Étape 107 : serveur MCP natif en Rust pur `gnj_mcp_rust`
 
 ### Ajouté

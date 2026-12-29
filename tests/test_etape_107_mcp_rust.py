@@ -61,8 +61,8 @@ def auditer(client, payload) -> dict:
 def test_poignee_de_main(neuf):
     resultat = neuf.initialiser()
     assert resultat["protocolVersion"] == "2025-11-25"
-    assert resultat["capabilities"] == {"tools": {"listChanged": False}}
-    assert (resultat["serverInfo"]["name"], resultat["serverInfo"]["version"]) == ("gnj_mcp_rust", "1.97.0")
+    assert resultat["capabilities"]["tools"] == {"listChanged": False}
+    assert (resultat["serverInfo"]["name"], resultat["serverInfo"]["version"]) == ("gnj_mcp_rust", pont.VERSION)
     assert neuf.requete("ping") == {}  # la notification n'a reçu aucune réponse
 
 
@@ -78,7 +78,7 @@ def test_outils_refuses_avant_initialize_mais_pas_ping(neuf):
         assert refus.value.code == -32600
 
 
-def test_trois_outils_conformes(client):
+def test_outils_conformes(client):
     outils = client.lister_outils()
     assert tuple(outil["name"] for outil in outils) == pont.OUTILS
     for outil in outils:
@@ -188,10 +188,10 @@ def test_audit_situe_sans_recopier(client):
 
 def test_statut(client):
     statut = client.appeler("statut_usine_rust")
-    assert (statut["version"], statut["etat"], statut["protocole"]) == ("1.97.0", "OPERATIONNEL", "2025-11-25")
+    assert (statut["version"], statut["etat"], statut["protocole"]) == (pont.VERSION, "OPERATIONNEL", "2025-11-25")
     assert all(invariant["actif"] for invariant in statut["invariants"])
     verifies = {i["nom"] for i in statut["invariants"] if i["garantie"] == "verifie_a_l_appel"}
-    assert verifies == {"gouverneur_thermique", "bouclier_nemea"}
+    assert verifies == {"gouverneur_thermique", "bouclier_nemea", "bus_evenements"}
     assert statut["threads_accordes"] <= statut["threads_max"] == 8
     assert statut["initialisation_us"] > 0
 
@@ -214,7 +214,7 @@ def test_demarrage_a_froid_coherent_avec_le_client(binaire):
     ({"jsonrpc": "1.0", "id": 1, "method": "ping"}, -32600, 1),
     ({"jsonrpc": "2.0", "id": None, "method": "ping"}, -32600, None),
     ({"jsonrpc": "2.0", "id": 2}, -32600, 2),
-    ({"jsonrpc": "2.0", "id": "x\n", "method": "resources/list"}, -32601, "x\n"),
+    ({"jsonrpc": "2.0", "id": "x\n", "method": "prompts/list"}, -32601, "x\n"),
     ({"jsonrpc": "2.0", "id": 3, "method": "ping", "params": [1]}, -32602, 3),
     ({"jsonrpc": "2.0", "id": 4, "method": "tools/list", "params": {"cursor": "z"}}, -32602, 4),
     ({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {}}, -32602, 5),

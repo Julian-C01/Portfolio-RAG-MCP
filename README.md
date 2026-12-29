@@ -1,6 +1,6 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Version v1.97.0](https://img.shields.io/badge/version-v1.97.0-blue) ![Roadmap Ingénieur IA : 107 étapes complétées sur 107](https://img.shields.io/badge/roadmap-107%2F107%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 8 166](https://img.shields.io/badge/tests-8%20166-brightgreen)
+![Version v1.98.0](https://img.shields.io/badge/version-v1.98.0-blue) ![Roadmap Ingénieur IA : 108 étapes complétées sur 108](https://img.shields.io/badge/roadmap-108%2F108%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 8 198](https://img.shields.io/badge/tests-8%20198-brightgreen)
 
 **v1.31** : auto-réparation locale sécurisée (worktree isolé, serveur Vulkan local, Tribunal des 3 Juges, quarantaine Obsidian), voir [v1.31](#v131--auto-réparation-locale-sécurisée-phase-6). **v1.30** : sonde AST « Rayons X » (rayon d'explosion, sous-graphe d'impact borné en tokens, -99 % de contexte mesuré) et pont Obsidian automatique par hooks Git, voir [v1.30](#v130--sonde-ast--rayons-x--et-pont-obsidian-automatique-phase-6). Phase 5 close à 40/40 avec la [v1.29](#v129--banc-dessai-reproductible-et-article-de-synthèse-clôture--4040-étapes).
 
@@ -1557,6 +1557,22 @@ python -m src.mcp_rust_bridge --inscrire     # ajoute gnj-mcp-rust à .mcp.json,
 ```
 
 `AUTORISE` veut dire que rien n'a été reconnu, pas que le texte est sans danger : paraphrases, base64, homoglyphes, téléphones et adresses IP passent. Ce filtre précède `securite.py`, il ne le remplace pas.
+
+## Étape 108 : bus d'événements MCP temps réel, sans polling
+
+**Livrée (v1.98.0) — 8 198 tests Python et 109 tests Rust.** `gnj_mcp_rust` écoute en UDP sur 127.0.0.1 et pousse chaque événement à son client MCP dès réception. La ressource `gnj://events/bus` garde les 100 derniers.
+
+| Mesure (Ryzen 5 5600, 1 000 envois) | Médiane | p95 |
+|---|---:|---:|
+| Push de bout en bout, de l'appel Python à la notification reçue | 0,050 ms | 0,059 ms |
+| Appel de `publier_evenement_mcp` | 0,028 ms | 0,034 ms |
+
+```python
+from src.mcp_event_push import publier_evenement_mcp
+publier_evenement_mcp("angle-mort", "rendu_termine", "EP05 prêt", metadonnees={"episode": "EP05"}, port=8811)
+```
+
+Donner le même port au serveur par `GNJ_MCP_EVENT_PORT` ; sinon il en prend un libre, affiché par `inspecter_bus_evenements_rust`. QuantLab, Angle Mort et le cockpit peuvent copier ce seul fichier, sans dépendance ; ils ne sont pas encore branchés. UDP n'accuse pas réception et n'authentifie pas : tout programme du poste peut publier, un événement est une donnée, jamais une instruction.
 
 ## English summary
 

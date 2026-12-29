@@ -11,7 +11,7 @@ Noyaux natifs du Cycle III (étapes 87 à 91) et du Colisée économique (étape
 | `colisee_economique` | 98 | vies économiques simulées en flux, 8 fils au plus, mémoire indépendante du nombre de vies |
 | `arbre_decision_venture` | 105 | MCTS (UCB1) sur 90 jours, 8 fils au plus, et test A/B bayésien exact |
 | `json_strict` | 107 | JSON strict et borné, sans dépendance, pour le serveur MCP |
-| `bin/gnj_mcp_rust` | 107 | serveur MCP natif sur stdio : Colisée, Némée et statut, sans Python |
+| `bin/gnj_mcp_rust` | 107, 108 | serveur MCP natif sur stdio : Colisée, Némée, statut et bus d'événements UDP local, sans Python |
 
 ## Commandes
 

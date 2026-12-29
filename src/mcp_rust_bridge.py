@@ -1,4 +1,4 @@
-"""Pont vers le serveur MCP natif `gnj_mcp_rust` (étape 107, v1.97) : le compiler, lui parler, le mesurer, l'inscrire.
+"""Pont vers le serveur MCP natif `gnj_mcp_rust` (étapes 107 et 108, v1.98) : le compiler, lui parler, le mesurer, l'inscrire.
 
     from src.mcp_rust_bridge import ClientMcpRust
     with ClientMcpRust() as client:                       # poignée de main MCP comprise
@@ -16,6 +16,8 @@ Limites.
 - Un message à la fois, dans un seul fil. Un délai dépassé arrête le processus : le client est alors à recréer.
 - Sous Windows, l'exécutable ne peut pas être recompilé tant qu'un client MCP le tient ouvert.
 - L'inscription écrit dans un fichier de configuration : elle n'a lieu que sur demande (`--inscrire`).
+- `ClientMcpRust` ne lit sa sortie que pendant une requête : pour recevoir les événements du bus dès leur arrivée,
+  prendre `ClientPush`, ou `BusEvenementsMCP` de `src/mcp_event_push.py`.
 
 Commandes : `python -m src.mcp_rust_bridge [--compiler] [--banc] [--inscrire | --desinscrire] [--config CHEMIN]`."""
 
@@ -30,18 +32,21 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from pathlib import Path
 from typing import Any, Self
 
-VERSION, PROTOCOLE = "1.97.0", "2025-11-25"
+VERSION, PROTOCOLE = "1.98.0", "2025-11-25"
 RACINE = Path(__file__).resolve().parents[1]
 CRATE = RACINE / "rust_core"
 NOM_BINAIRE = "gnj_mcp_rust"
 NOM_SERVEUR = "gnj-mcp-rust"
 VARIABLE = "GNJ_MCP_RUST_BIN"
 CONFIG = RACINE / ".mcp.json"
-OUTILS = ("simuler_colisee_rust", "audit_securite_nemea_rust", "statut_usine_rust")
+OUTILS = ("simuler_colisee_rust", "audit_securite_nemea_rust", "statut_usine_rust",
+          "inspecter_bus_evenements_rust")
 DELAI_S = 10.0
+NOTIFICATIONS_MAX = 1_000  # gardées par un client ; au-delà, les plus anciennes sont oubliées
 
 
 class ErreurPont(RuntimeError):
@@ -95,12 +100,14 @@ def compiler(delai_s: float = 600.0) -> Path:
 class ClientMcpRust:
     """Client MCP minimal sur stdio. `demarrage_ms` : du lancement du processus à la réponse à `initialize`."""
 
-    def __init__(self, binaire: Path | None = None, delai_s: float = DELAI_S, *, initialiser: bool = True) -> None:
+    def __init__(self, binaire: Path | None = None, delai_s: float = DELAI_S, *, initialiser: bool = True,
+                 environnement: dict[str, str] | None = None) -> None:
         binaire = Path(binaire or chemin_binaire())
         if not binaire.is_file():
             raise ErreurPont(f"exécutable absent : {binaire} (python -m src.mcp_rust_bridge --compiler)")
         self.delai_s, self.expire = delai_s, False
         self.serveur: dict[str, Any] = {}
+        self.notifications: deque[dict[str, Any]] = deque(maxlen=NOTIFICATIONS_MAX)
         self.demarrage_ms = math.nan
         self._id = 0
         self._echeance = math.inf
@@ -108,6 +115,7 @@ class ClientMcpRust:
         depart = time.perf_counter()
         self.processus = subprocess.Popen([str(binaire)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                           stderr=subprocess.DEVNULL, bufsize=0,
+                                          env={**os.environ, **(environnement or {})},
                                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         self._sortie = os.fdopen(os.dup(self.processus.stdout.fileno()), "rb")  # lecture tamponnée
         # Un seul veilleur par client : la lecture reste dans le fil appelant, sans relais qui fausserait la latence.
@@ -159,7 +167,7 @@ class ClientMcpRust:
             raise ErreurPont(self._cause()) from e
 
     def recevoir(self) -> dict[str, Any]:
-        """Lit la réponse suivante ; le processus est arrêté si elle tarde plus de `delai_s`."""
+        """Lit le message suivant, réponse ou notification ; le processus est arrêté si elle tarde plus de `delai_s`."""
         self._echeance = time.monotonic() + self.delai_s
         try:
             ligne = self._sortie.readline()
@@ -181,7 +189,8 @@ class ClientMcpRust:
         if params is not None:
             message["params"] = params
         self.envoyer(json.dumps(message, ensure_ascii=False, allow_nan=False).encode("utf-8", "replace"))
-        reponse = self.recevoir()
+        while "method" in (reponse := self.recevoir()):  # notification poussée avant la réponse
+            self.notifications.append(reponse)
         if reponse.get("id") != self._id:
             raise ErreurPont(f"réponse à une autre requête : {reponse.get('id')!r}, attendu {self._id}")
         if "error" in reponse:
@@ -206,6 +215,64 @@ class ClientMcpRust:
         if resultat["isError"]:
             raise ErreurOutil(resultat["content"][0]["text"])
         return resultat["structuredContent"]
+
+
+class ClientPush(ClientMcpRust):
+    """Client dont un fil lit la sortie en continu : chaque notification est datée dès son arrivée, sans interroger.
+
+    Les requêtes viennent d'un seul fil à la fois ; `attendre_notification` peut être appelée d'un autre."""
+
+    def __init__(self, binaire: Path | None = None, delai_s: float = DELAI_S,
+                 environnement: dict[str, str] | None = None) -> None:
+        super().__init__(binaire, delai_s, initialiser=False, environnement=environnement)
+        self._reponses: deque[dict[str, Any]] = deque()
+        self._recues: deque[tuple[float, dict[str, Any]]] = deque(maxlen=NOTIFICATIONS_MAX)
+        self._arrivee, self._fini = threading.Condition(), False
+        self._lecteur = threading.Thread(target=self._lire, name="lecteur-mcp-rust", daemon=True)
+        self._lecteur.start()
+        try:
+            self.initialiser()
+        except BaseException:
+            self.fermer()
+            raise
+
+    def _lire(self) -> None:
+        try:
+            while (ligne := self._sortie.readline()).endswith(b"\n"):
+                instant, message = time.perf_counter(), json.loads(ligne)
+                with self._arrivee:
+                    if "method" in message:
+                        self._recues.append((instant, message))
+                    else:
+                        self._reponses.append(message)
+                    self._arrivee.notify_all()
+        except ValueError:
+            pass  # sortie fermée ou ligne illisible : le client est à recréer
+        finally:
+            with self._arrivee:
+                self._fini = True
+                self._arrivee.notify_all()
+
+    def recevoir(self) -> dict[str, Any]:
+        """Attend la réponse suivante ; le processus est arrêté si elle tarde plus de `delai_s`."""
+        with self._arrivee:
+            self._arrivee.wait_for(lambda: self._reponses or self._fini, self.delai_s)
+            if self._reponses:
+                return self._reponses.popleft()
+            self.expire = not self._fini
+        if self.expire:
+            self.processus.kill()
+        raise ErreurPont(self._cause())
+
+    def attendre_notification(self, delai_s: float) -> tuple[float, dict[str, Any]] | None:
+        """Notification suivante et son instant d'arrivée (`time.perf_counter`), ou `None` si rien ne vient à temps."""
+        with self._arrivee:
+            self._arrivee.wait_for(lambda: self._recues or self._fini, delai_s)
+            if self._recues:
+                return self._recues.popleft()
+            if self._fini:
+                raise ErreurPont(self._cause())
+            return None
 
 
 # --- Mesures -------------------------------------------------------------------------------------------------------
