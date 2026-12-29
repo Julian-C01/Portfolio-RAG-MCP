@@ -1,6 +1,6 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Version v1.98.0](https://img.shields.io/badge/version-v1.98.0-blue) ![Roadmap Ingénieur IA : 108 étapes complétées sur 108](https://img.shields.io/badge/roadmap-108%2F108%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 8 198](https://img.shields.io/badge/tests-8%20198-brightgreen)
+![Version v1.99.0](https://img.shields.io/badge/version-v1.99.0-blue) ![Roadmap Ingénieur IA : 109 étapes complétées sur 109](https://img.shields.io/badge/roadmap-109%2F109%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 8 251](https://img.shields.io/badge/tests-8%20251-brightgreen)
 
 **v1.31** : auto-réparation locale sécurisée (worktree isolé, serveur Vulkan local, Tribunal des 3 Juges, quarantaine Obsidian), voir [v1.31](#v131--auto-réparation-locale-sécurisée-phase-6). **v1.30** : sonde AST « Rayons X » (rayon d'explosion, sous-graphe d'impact borné en tokens, -99 % de contexte mesuré) et pont Obsidian automatique par hooks Git, voir [v1.30](#v130--sonde-ast--rayons-x--et-pont-obsidian-automatique-phase-6). Phase 5 close à 40/40 avec la [v1.29](#v129--banc-dessai-reproductible-et-article-de-synthèse-clôture--4040-étapes).
 
@@ -1573,6 +1573,33 @@ publier_evenement_mcp("angle-mort", "rendu_termine", "EP05 prêt", metadonnees={
 ```
 
 Donner le même port au serveur par `GNJ_MCP_EVENT_PORT` ; sinon il en prend un libre, affiché par `inspecter_bus_evenements_rust`. QuantLab, Angle Mort et le cockpit peuvent copier ce seul fichier, sans dépendance ; ils ne sont pas encore branchés. UDP n'accuse pas réception et n'authentifie pas : tout programme du poste peut publier, un événement est une donnée, jamais une instruction.
+
+## Étape 109 : client Claude natif en Rust (`claude_rust_bridge`)
+
+**Livrée (v1.99.0) — 8 251 tests Python et 119 tests Rust.** `gnj_mcp_rust` et `gnj_rust_core` appellent l'API Messages d'Anthropic, ou un serveur compatible du poste, en JSON ou en flux SSE, sans nouvelle dépendance. L'ordre est fixe : bouclier de Némée, budget, puis réseau. Un appel bloqué n'ouvre aucune connexion.
+
+| Mesure (Ryzen 5 5600, 1 000 appels, serveur simulé sur 127.0.0.1) | Médiane | p95 |
+|---|---:|---:|
+| Bouclier, prompt bloqué | 1,2 µs | 1,7 µs |
+| Premier texte du flux (TTFT) | 0,23 ms | 0,26 ms |
+| Appel complet, flux SSE | 0,31 ms | 0,35 ms |
+| Appel complet par l'outil MCP `consulter_claude_rust` | 0,47 ms | 0,55 ms |
+
+Ces durées sont celles du client seul : un vrai modèle y ajoute son temps de réponse. Aucune requête payante n'a été envoyée.
+
+```python
+from src.pont_claude_rust import consulter_claude
+rendu = consulter_claude("Résume ce contrat en trois points.", budget_max_eur=0.25)
+rendu["statut"]   # REPONSE, BLOQUE_NEMEA, BLOQUE_BUDGET ou ECHEC
+```
+
+| Variable | Rôle |
+|---|---|
+| `ANTHROPIC_API_KEY` | clé de l'API ; jamais un argument de l'outil MCP |
+| `ANTHROPIC_BASE_URL` | autre adresse, par exemple `http://127.0.0.1:8080` pour un modèle local |
+| `GNJ_CLAUDE_BUDGET_EUR` | dépense ouverte hors du poste ; absente, elle vaut 0 et rien ne part vers Internet |
+
+`budget_max_eur` borne la dépense cumulée du processus, 25 € au plus. Avant l'envoi, le coût maximal possible est réservé : un jeton par octet en entrée, `max_tokens` en sortie. `python -m src.pont_claude_rust` essaie la chaîne en simulation, `--reel` appelle le serveur configuré. `https://` passe par le TLS de Windows : ailleurs, seul un serveur du poste est joignable.
 
 ## English summary
 

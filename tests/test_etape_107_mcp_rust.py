@@ -85,7 +85,9 @@ def test_outils_conformes(client):
         assert outil["description"] and outil["title"]
         assert outil["inputSchema"]["type"] == outil["outputSchema"]["type"] == "object"
         assert outil["inputSchema"]["additionalProperties"] is False
-        assert outil["annotations"]["readOnlyHint"] is True and outil["annotations"]["openWorldHint"] is False
+        sort_du_poste = outil["name"] == "consulter_claude_rust"  # étape 109 : le seul outil qui ouvre une connexion
+        assert outil["annotations"]["openWorldHint"] is sort_du_poste
+        assert outil["annotations"]["readOnlyHint"] is not sort_du_poste
 
 
 def test_client_officiel_mcp(binaire):

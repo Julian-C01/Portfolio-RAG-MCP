@@ -351,5 +351,6 @@ fn gnj_rust_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
         crate::arbre_decision_venture::python::evaluer_ab_test_bayesien_rust,
         module
     )?)?;
+    module.add_function(wrap_pyfunction!(crate::claude_rust_bridge::python::consulter_claude_rust, module)?)?;
     Ok(())
 }

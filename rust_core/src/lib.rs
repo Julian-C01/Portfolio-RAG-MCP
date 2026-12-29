@@ -13,6 +13,7 @@
 pub mod alea;
 pub mod arbre_decision_venture;
 pub mod biche_simd;
+pub mod claude_rust_bridge;
 pub mod colisee_economique;
 pub mod json_strict;
 pub mod jumeau_marche_rust;

@@ -3,6 +3,32 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.99.0] — 2026-12-29 · Étape 109 : client Claude natif en Rust
+
+### Ajouté
+- `rust_core/src/claude_rust_bridge.rs` : `POST /v1/messages` (`x-api-key`, `anthropic-version: 2023-06-01`), réponse JSON ou flux SSE
+  reconstitué, délai du premier texte, jetons et coût au tarif public du 2026-12-29. Aucune nouvelle dépendance : `std::net` sur le
+  poste, WinHTTP pour `https://`.
+- Outil MCP `consulter_claude_rust` (`simulation_locale`, `base_url`), fonction `gnj_rust_core.consulter_claude_rust` et compagnon
+  `src/pont_claude_rust.py` avec banc de latence.
+- Tests Python contre un serveur HTTP/SSE éphémère et 10 tests Rust. Totaux : 8 251 et 119.
+
+### Choix
+- Bouclier, puis budget, puis réseau. Le message système et les échappements JSON sont analysés comme le prompt.
+- Le budget réserve un majorant avant l'envoi, partagé par les appels simultanés, puis le ramène au coût mesuré. Coût inconnu (flux coupé,
+  panne du serveur) : la réservation entière est gardée. 1 USD compte pour 1 EUR, hors taxes.
+- Hors du poste, 0 EUR tant que l'opérateur n'a pas posé `GNJ_CLAUDE_BUDGET_EUR` ; 25 EUR au plus par processus.
+- La clé ne va qu'à l'adresse de l'opérateur. Une adresse passée en argument à l'outil MCP doit rester sur le poste et reçoit une clé
+  factice. Aucune redirection n'est suivie, et `http://` est refusé hors du poste.
+
+### Modifié
+- `gnj_mcp_rust` peut désormais ouvrir une connexion sortante, par ce seul outil : invariant `isolement` et test de l'étape 107 ajustés.
+
+### Limites
+- Vérifié contre l'API réelle jusqu'au refus 401 d'une clé fictive ; aucune réponse payante ni aucun modèle local n'a été mesuré.
+- Le compteur repart de zéro à chaque processus. La table des tarifs est à tenir à jour ; un modèle inconnu est refusé hors du poste.
+- `https://` sous Windows seulement. Pas d'outils, d'images ni de conversation à plusieurs tours, et aucune reprise automatique.
+
 ## [1.98.0] — 2026-12-29 · Étape 108 : bus d'événements MCP temps réel, sans polling
 
 ### Ajouté

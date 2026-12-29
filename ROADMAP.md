@@ -1,6 +1,6 @@
 # Roadmap
 
-Les étapes du projet, à cocher. **108 étapes livrées sur 108, version v1.98.0, 8 198 tests Python et 109 tests Rust.** Le détail de chaque
+Les étapes du projet, à cocher. **109 étapes livrées sur 109, version v1.99.0, 8 251 tests Python et 119 tests Rust.** Le détail de chaque
 étape est dans le [README](README.md), les mesures et les limites dans le [CHANGELOG](CHANGELOG.md). Les durées et volumes des étapes
 planifiées sont des objectifs, pas des mesures.
 
@@ -60,6 +60,7 @@ ne descend jamais sous 75 €. Ce plancher prime : avec 100 € de capital, 25 �
 
 - [x] 107. Serveur MCP natif en Rust pur (`rust_core/src/bin/gnj_mcp_rust.rs`, `src/mcp_rust_bridge.py`) : v1.97.0
 - [x] 108. Bus d'événements MCP temps réel, sans polling (`rust_core/src/bin/gnj_mcp_rust.rs`, `src/mcp_event_push.py`) : v1.98.0
+- [x] 109. Client Claude natif en Rust, sous bouclier et budget (`rust_core/src/claude_rust_bridge.rs`, `src/pont_claude_rust.py`) : v1.99.0
 
 ## Cap des 100 étapes : bilan des cinq cycles
 
