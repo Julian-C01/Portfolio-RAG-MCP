@@ -3,6 +3,31 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [1.97.0] — 2026-12-29 · Étape 107 : serveur MCP natif en Rust pur `gnj_mcp_rust`
+
+### Ajouté
+- `rust_core/src/bin/gnj_mcp_rust.rs` : serveur MCP sur stdio (JSON-RPC 2.0, protocole 2025-11-25, 2025-06-18 accepté). Trois outils :
+  `simuler_colisee_rust`, `audit_securite_nemea_rust`, `statut_usine_rust`. Démarrage à froid de 15,5 ms, audit de 1 Kio en 4 µs dans
+  l'outil et 54 µs aller-retour (médianes de ce poste).
+- `rust_core/src/json_strict.rs` : JSON strict et borné, sans dépendance (`serde` n'était pas en cache). Un nombre garde son écriture d'origine.
+- `src/mcp_rust_bridge.py` : compile, pilote, mesure et inscrit le serveur dans une configuration MCP.
+- 69 tests Python sur le binaire réel, dont un dialogue avec le client MCP officiel et la parité du Colisée avec le repli Python ;
+  15 tests Rust. Totaux : 8 166 tests Python, 104 tests Rust.
+
+### Choix
+- L'audit déplie les échappements JSON (`\n`, `\u0069`), sinon une injection citée dans du JSON échappe au scanner. Les passages
+  détectés sont situés, jamais recopiés.
+- Argument absent, inconnu ou du mauvais type : erreur `-32602`. Valeur du bon type mais hors bornes : résultat `isError`, comme le
+  demande le protocole, pour que le modèle se corrige.
+- 10 millions de vies au plus par appel : le serveur traite un message à la fois.
+- La version 1.97.0 est celle du serveur. Le crate reste en 0.1.0, car aucun résultat des noyaux n'a changé.
+
+### Limites
+- `simuler_colisee_rust` prend au moins 2 ms : création des fils et rejeu des meilleures stratégies.
+- Le démarrage à froid vu du serveur n'est mesuré que sous Windows ; ailleurs, il vaut `null`.
+- `.mcp.json` n'est pas modifié : l'inscription se fait par `python -m src.mcp_rust_bridge --inscrire`, une fois le binaire compilé.
+- Sans `cargo` ni binaire, les tests qui lancent le serveur sont ignorés.
+
 ## [1.96.0] — 2026-12-28 · Étape 106 : clôture du Cycle VI « L'Incubateur Autonome : Le Maître des 100 € »
 
 ### Ajouté

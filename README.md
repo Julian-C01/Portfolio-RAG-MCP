@@ -1,6 +1,6 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Version v1.96.0](https://img.shields.io/badge/version-v1.96.0-blue) ![Roadmap Ingénieur IA : 106 étapes complétées sur 106](https://img.shields.io/badge/roadmap-106%2F106%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 8 097](https://img.shields.io/badge/tests-8%20097-brightgreen)
+![Version v1.97.0](https://img.shields.io/badge/version-v1.97.0-blue) ![Roadmap Ingénieur IA : 107 étapes complétées sur 107](https://img.shields.io/badge/roadmap-107%2F107%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 8 166](https://img.shields.io/badge/tests-8%20166-brightgreen)
 
 **v1.31** : auto-réparation locale sécurisée (worktree isolé, serveur Vulkan local, Tribunal des 3 Juges, quarantaine Obsidian), voir [v1.31](#v131--auto-réparation-locale-sécurisée-phase-6). **v1.30** : sonde AST « Rayons X » (rayon d'explosion, sous-graphe d'impact borné en tokens, -99 % de contexte mesuré) et pont Obsidian automatique par hooks Git, voir [v1.30](#v130--sonde-ast--rayons-x--et-pont-obsidian-automatique-phase-6). Phase 5 close à 40/40 avec la [v1.29](#v129--banc-dessai-reproductible-et-article-de-synthèse-clôture--4040-étapes).
 
@@ -1536,6 +1536,27 @@ ne descend jamais sous 75 €. Ce plancher prime : avec 100 € de capital, 25 �
 | 104 | Forge d'actifs indépendants clés en main (`src/forge_actifs_independants.py`) | **Livrée (v1.94).** Sans certificat `FEU_VERT_BUDGET_30EUR` intact et délivré pour cette idée, rien n'est fabriqué. Quatre ateliers produisent un livrable qui fonctionne : convertisseur de relevés CSV, modèles de suivi de chantier, script d'alerte d'expiration, calculateur décrit par l'appelant. Le package contient aussi la page de vente FR ou EN, la configuration Stripe, le serveur qui livre le ZIP après un webhook signé, et le plan de production de textes sur la RX 6700 XT (port 8080, 0,0000 €/token hors électricité). Z3 juge six obligations : coût d'au plus 30 €, reste d'au moins 75 €, livraison automatique, conformité et pare-feu sans alerte, feu vert et budget ouvert, production locale gratuite. Sans identité du vendeur et lien de paiement réel, le passeport est refusé. Rien n'est mis en ligne ni créé chez Stripe, et les contrôles légaux ne remplacent pas un juriste. |
 | 105 | Grand Conseil stratégique et MCTS économique Rust (`src/conseil_strategique_elite.py`) | **Livrée (v1.95).** Un million de séquences de neuf décisions sur 90 jours explorées en 65 ms (UCB1, 8 fils au plus, moins de 15 Mo, mesures de ce poste). Le test A/B bayésien exact prend environ 1 µs. Un repli Python rend les mêmes résultats au bit près, sur 20 000 séquences par défaut. Le montant protégé vaut 75 € plus les bénéfices nets encaissés, jusqu'à 100 €, et ne baisse jamais ; seul le surplus se réinvestit. Quatre rôles déterministes jugent le meilleur coup : une seule obligation non démontrée donne `VETO_Z3`, sinon `COUP_STRATEGIQUE_CERTIFIE_Z3`, scellé SHA-256. L'observatoire inscrit le verdict à son journal sans rien dépenser. Les effets des actions sont des hypothèses : les montants simulés ne sont pas des prévisions. |
 | 106 | Baptême du feu 100 EUR et console autonome dans le cockpit J.A.R.V.I.S., port 8800 (`src/bapteme_feu_100eur.py`) | **Livrée (v1.96).** La chaîne complète tourne sans humain : niche, test à 0 €, actif forgé, cascade hors échantillon, Grand Conseil, certification Z3, grand livre SHA-256. En mode complet, la cascade simule 930 millions de vies en 29,6 s sur ce poste ; en mode rapide, elle prend moins d'une seconde. Une stratégie qui ne tient pas dans des mondes jamais vus est rejetée. Au-delà d'un ROI net de 2,0, l'actif est refait dans l'autre langue. `BAPTEME_FEU_CERTIFIE_Z3` exige des mesures de demande déclarées et un vendeur identifié ; sinon le verdict est `REPETITION_GENERALE_Z3` et autorise 0 €. Rien n'est payé ni publié : la mise en ligne réelle reste à faire. |
+
+## Étape 107 : serveur MCP natif en Rust pur (`gnj_mcp_rust`)
+
+**Livrée (v1.97.0) — 8 166 tests Python et 104 tests Rust.** Un exécutable de 450 Ko sert trois outils MCP sur stdio (JSON-RPC 2.0, protocole 2025-11-25), sans Python, sans réseau et sans nouvelle dépendance.
+
+| Outil | Rôle | Temps dans l'outil | Aller-retour |
+|---|---|---:|---:|
+| `audit_securite_nemea_rust` | injections, secrets et données personnelles, dans un texte ou un JSON (1 Kio ici) | 4 µs | 54 µs |
+| `statut_usine_rust` | version, démarrage à froid, invariants | 5 µs | 54 µs |
+| `simuler_colisee_rust` | vies économiques simulées, 8 fils au plus : 1 000 vies | 2,1 ms | 2,2 ms |
+| | 1 000 000 vies | 46 ms | 46 ms |
+
+Médianes sur un Ryzen 5 5600, Windows 11, vues d'un client Python. Démarrage à froid : 15,5 ms, du lancement du processus à la réponse à `initialize`. Le Colisée ne descend pas sous la milliseconde : il crée ses fils et rejoue ses meilleures stratégies, même pour peu de vies.
+
+```sh
+python -m src.mcp_rust_bridge --compiler     # cargo build --release --bin gnj_mcp_rust
+python -m src.mcp_rust_bridge --banc         # démarrage à froid et latences
+python -m src.mcp_rust_bridge --inscrire     # ajoute gnj-mcp-rust à .mcp.json, sans toucher aux autres serveurs
+```
+
+`AUTORISE` veut dire que rien n'a été reconnu, pas que le texte est sans danger : paraphrases, base64, homoglyphes, téléphones et adresses IP passent. Ce filtre précède `securite.py`, il ne le remplace pas.
 
 ## English summary
 

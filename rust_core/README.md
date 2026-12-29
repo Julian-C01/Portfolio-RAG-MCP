@@ -10,6 +10,8 @@ Noyaux natifs du Cycle III (étapes 87 à 91) et du Colisée économique (étape
 | `quant_replay` | 91 | bootstrap du Sharpe, Deflated Sharpe Ratio et Monte-Carlo du repli, reproductibles par graine |
 | `colisee_economique` | 98 | vies économiques simulées en flux, 8 fils au plus, mémoire indépendante du nombre de vies |
 | `arbre_decision_venture` | 105 | MCTS (UCB1) sur 90 jours, 8 fils au plus, et test A/B bayésien exact |
+| `json_strict` | 107 | JSON strict et borné, sans dépendance, pour le serveur MCP |
+| `bin/gnj_mcp_rust` | 107 | serveur MCP natif sur stdio : Colisée, Némée et statut, sans Python |
 
 ## Commandes
 
@@ -17,6 +19,7 @@ Noyaux natifs du Cycle III (étapes 87 à 91) et du Colisée économique (étape
 cargo test --release                                  # Rust pur : ni Python ni python3.dll
 cargo clippy --all-targets                            # noyaux
 cargo clippy --all-targets --features extension-module   # noyaux et pont
+cargo build --release --bin gnj_mcp_rust              # serveur MCP natif
 cargo run --release --example banc                    # latences ; code 1 si un budget est dépassé
 maturin develop --release                             # compile et installe dans le venv actif
 maturin build --release                               # roue Python

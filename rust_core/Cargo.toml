@@ -11,6 +11,11 @@ readme = "README.md"
 name = "gnj_rust_core"
 crate-type = ["cdylib", "rlib"]
 
+# Serveur MCP natif (étape 107) : Rust pur, sans Python ni nouvelle dépendance.
+[[bin]]
+name = "gnj_mcp_rust"
+path = "src/bin/gnj_mcp_rust.rs"
+
 [features]
 # Sans feature, le crate est du Rust pur : `cargo test` n'a besoin ni de Python ni de python3.dll.
 default = []
