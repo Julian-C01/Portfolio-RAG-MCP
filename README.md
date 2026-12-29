@@ -1,8 +1,10 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Version v2.0.0](https://img.shields.io/badge/version-v2.0.0-blue) ![Roadmap Ingénieur IA : 110 étapes complétées sur 110](https://img.shields.io/badge/roadmap-110%2F110%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 8 313](https://img.shields.io/badge/tests-8%20313-brightgreen)
+![Version v2.3.0](https://img.shields.io/badge/version-v2.3.0-blue) ![Roadmap Ingénieur IA : 113 étapes complétées](https://img.shields.io/badge/roadmap-113%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 8 477](https://img.shields.io/badge/tests-8%20477-brightgreen)
 
-**Cap v2.0.0 : 110 étapes sur 110.** Le Cycle VII (étapes 107 à 110) livre un serveur MCP en Rust pur : outils natifs, événements en temps réel, client Claude sous budget, [images et traces OpenTelemetry](#étape-110--audit-visuel-et-opentelemetry-en-rust-audit_visuel_otel).
+**v2.3.0 : 113 étapes livrées.** Le Cycle VIII s'ouvre avec un cache de préfixes, un graphe de filiation et un indexeur multimodal, ces deux derniers vérifiés par Z3 : voir [étapes 111 à 113](#étapes-111-à-113--cache-de-préfixes-filiation-prouvée-et-indexeur-multimodal-ouverture-du-cycle-viii).
+
+**Cap v2.0.0.** Le Cycle VII (étapes 107 à 110) livre un serveur MCP en Rust pur : outils natifs, événements en temps réel, client Claude sous budget, [images et traces OpenTelemetry](#étape-110--audit-visuel-et-opentelemetry-en-rust-audit_visuel_otel).
 
 **v1.31** : auto-réparation locale sécurisée (worktree isolé, serveur Vulkan local, Tribunal des 3 Juges, quarantaine Obsidian), voir [v1.31](#v131--auto-réparation-locale-sécurisée-phase-6). **v1.30** : sonde AST « Rayons X » (rayon d'explosion, sous-graphe d'impact borné en tokens, -99 % de contexte mesuré) et pont Obsidian automatique par hooks Git, voir [v1.30](#v130--sonde-ast--rayons-x--et-pont-obsidian-automatique-phase-6). Phase 5 close à 40/40 avec la [v1.29](#v129--banc-dessai-reproductible-et-article-de-synthèse-clôture--4040-étapes).
 
@@ -1627,6 +1629,18 @@ with ClientMcpRust() as client:
 ```
 
 Le serveur ne lance pas Z3 : une tuile ajoutée par l'appelant est marquée `DECLARE` sur l'image. Il ne lit aucun fichier tant que `GNJ_MCP_IMAGE_DIR` n'est pas posé. Même alors, il refuse `..`, les chemins absolus, les liens qui sortent du dossier et tout ce qui n'est pas un PNG intègre. `python -m src.audit_visuel_mcp_otel --image carte.png --trace trace.json` écrit les deux fichiers.
+
+## Étapes 111 à 113 : cache de préfixes, filiation prouvée et indexeur multimodal (ouverture du Cycle VIII)
+
+**Livrées (v2.3.0) — 8 477 tests Python et 128 tests Rust.** Trois modules Python, sans nouvelle dépendance ni appel réseau.
+
+| Étape | Module | Ce qu'il fait |
+|---|---|---|
+| 111 | `src/cache_prefixe_souverain.py` | Range outils, instructions et documents dans un ordre stable, pose les points de cache de l'API Claude et retire les passages répétés. Un cache local prévoit les succès et le coût. |
+| 112 | `src/graphe_filiation_prouvee.py` | Relie une affirmation à sa source primaire, citation par citation. Z3 contrôle dates, empreintes SHA-256 et absence de boucle. Sans chaîne prouvée, l'affirmation reste `HYPOTHESE_NON_CORROBOREE`. |
+| 113 | `src/indexeur_multimodal_z3.py` | Lit tableaux, schémas (Mermaid, ASCII) et texte sorti d'un OCR, vérifie les totaux avec Z3 et désigne la cellule fautive quand elle est la seule explication possible. |
+
+Limites : le cache de l'étape 111 est une prévision (tokens estimés, délais simulés), pas une mesure de l'API. `FAIT_ETABLI` veut dire « remonte à une source primaire », pas « vrai ». L'indexeur part de texte : il ne lit pas les images. Ces modules s'utilisent en Python et ne sont pas encore exposés en outils MCP.
 
 ## English summary
 

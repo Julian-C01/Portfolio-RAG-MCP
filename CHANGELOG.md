@@ -3,6 +3,27 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [2.3.0] — 2026-12-29 · Étapes 111 à 113 : cache de préfixes, filiation prouvée, indexeur multimodal
+
+Ouvre le Cycle VIII. Regroupe les versions de travail 2.1.0 (étape 111), 2.2.0 (étape 112) et 2.3.0 (étape 113).
+
+### Ajouté
+- `src/cache_prefixe_souverain.py` (étape 111) : préfixe identique octet par octet d'une requête à l'autre, trois points de cache au plus,
+  passages répétés remplacés par un renvoi restituable, refus de toute compression qui perd un identifiant. Cache LRU local qui prévoit
+  succès, coût et délai du premier texte.
+- `src/graphe_filiation_prouvee.py` (étape 112) : arêtes `FILIATION_PROUVEE` ou `ORIGINE_PLAUSIBLE`, liens contredits `REJETE_Z3`. Z3 prouve
+  chronologie, intégrité SHA-256, acyclicité et chaîne jusqu'à une source primaire. Certificat JSON rejouable.
+- `src/indexeur_multimodal_z3.py` (étape 113) : tableaux (Markdown, CSV, grilles), schémas (Mermaid, ASCII) et texte OCR ramenés à des blocs
+  canoniques. Sommes, HT/TVA/TTC et équilibres vérifiés par Z3, recherche par cellule, colonne et entité.
+- `tests/test_etape_111_cache_prefixe.py`, `tests/test_etape_112_filiation_z3.py`, `tests/test_etape_113_multimodal_z3.py`. Totaux : 8 477 tests
+  Python (12 ignorés) et 128 tests Rust. Aucune nouvelle dépendance.
+
+### Limites
+- Étape 111 : tokens estimés à 4 caractères, délais simulés. `cout_usage` donne le coût réel à partir du champ `usage` d'une réponse.
+- Étape 112 : prouve la filiation, pas la véracité de la source. Dates et sources primaires sont déclarées par l'appelant.
+- Étape 113 : part de texte déjà extrait, pas d'images. Sans redondance dans le tableau, tous les suspects sont listés, aucun n'est désigné.
+- Aucun des trois modules n'est encore exposé en outil MCP.
+
 ## [2.0.0] — 2026-12-29 · Étape 110 : audit visuel MCP natif et OpenTelemetry
 
 Cap des 110 étapes sur 110. Clôt le Cycle VII (étapes 107 à 110) : serveur MCP en Rust pur, événements en temps réel, client Claude, images

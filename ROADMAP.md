@@ -1,6 +1,6 @@
 # Roadmap
 
-Les étapes du projet, à cocher. **110 étapes livrées sur 110, version v2.0.0, 8 313 tests Python et 128 tests Rust.** Le détail de chaque
+Les étapes du projet, à cocher. **113 étapes livrées, version v2.3.0, 8 477 tests Python et 128 tests Rust.** Le détail de chaque
 étape est dans le [README](README.md), les mesures et les limites dans le [CHANGELOG](CHANGELOG.md). Les durées et volumes des étapes
 planifiées sont des objectifs, pas des mesures.
 
@@ -62,6 +62,12 @@ ne descend jamais sous 75 €. Ce plancher prime : avec 100 € de capital, 25 �
 - [x] 108. Bus d'événements MCP temps réel, sans polling (`rust_core/src/bin/gnj_mcp_rust.rs`, `src/mcp_event_push.py`) : v1.98.0
 - [x] 109. Client Claude natif en Rust, sous bouclier et budget (`rust_core/src/claude_rust_bridge.rs`, `src/pont_claude_rust.py`) : v1.99.0
 - [x] 110. Audit visuel MCP natif et télémétrie OpenTelemetry (`rust_core/src/audit_visuel_otel.rs`, `src/audit_visuel_mcp_otel.py`) : v2.0.0
+
+## Cycle VIII : contexte souverain et preuves documentaires
+
+- [x] 111. Cache de préfixes souverain et compression du contexte (`src/cache_prefixe_souverain.py`) : v2.1.0
+- [x] 112. Graphe de filiation prouvée par Z3 (`src/graphe_filiation_prouvee.py`) : v2.2.0
+- [x] 113. Indexeur multimodal, tableaux et OCR vérifiés par Z3 (`src/indexeur_multimodal_z3.py`) : v2.3.0
 
 ## Cap des 100 étapes : bilan des cinq cycles
 
