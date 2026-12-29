@@ -8,10 +8,12 @@
 //! - [`jumeau_marche_rust`] (étape 102) : lancements simulés sur les marchés FR et EN, Shapley et Thompson.
 //! - [`arbre_decision_venture`] (étape 105) : MCTS sur 90 jours et test A/B bayésien exact.
 //! - [`json_strict`] (étape 107) : JSON borné et sans dépendance, pour le serveur MCP natif `gnj_mcp_rust`.
+//! - [`audit_visuel_otel`] (étape 110) : carte d'état en PNG, images du poste et traces OpenTelemetry (OTLP/JSON).
 
 #[doc(hidden)]
 pub mod alea;
 pub mod arbre_decision_venture;
+pub mod audit_visuel_otel;
 pub mod biche_simd;
 pub mod claude_rust_bridge;
 pub mod colisee_economique;

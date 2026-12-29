@@ -3,6 +3,36 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [2.0.0] — 2026-12-29 · Étape 110 : audit visuel MCP natif et OpenTelemetry
+
+Cap des 110 étapes sur 110. Clôt le Cycle VII (étapes 107 à 110) : serveur MCP en Rust pur, événements en temps réel, client Claude, images
+et traces.
+
+### Ajouté
+- `rust_core/src/audit_visuel_otel.rs` : encodeur PNG (palette, filtre « Up », deflate à codes fixes, CRC-32), base64, contrôle des PNG du
+  poste et export OTLP/JSON. Aucune nouvelle dépendance.
+- Outil MCP `capturer_audit_visuel_rust` : un bloc texte et un bloc `image`. La carte montre les 7 invariants du serveur et son activité ;
+  l'appelant peut ajouter 24 tuiles, marquées `DECLARE`.
+- Outil MCP `exporter_telemetrie_otel_rust` : les 128 dernières requêtes au plus, une trace par requête, attributs `gnj.*`, `mcp.*` et
+  `gen_ai.*`.
+- `src/audit_visuel_mcp_otel.py` : relit l'image et la trace sans rien partager avec l'encodeur, et mesure les latences (carte et trace en
+  Rust : 0,57 ms en médiane, p95 0,71 ms).
+- Tests sur le vrai exécutable et 9 tests Rust. Totaux : 8 313 et 128.
+
+### Choix
+- L'image ne part que dans son bloc : le texte et `structuredContent` portent ses dimensions, pas ses octets.
+- Fichiers fermés par défaut : aucun n'est lu sans `GNJ_MCP_IMAGE_DIR`. Le chemin est contrôlé avant et après résolution des liens.
+- La télémétrie ne garde ni arguments, ni résultats, ni noms inconnus. Elle n'est envoyée nulle part.
+
+### Modifié
+- `gnj_mcp_rust` peut désormais lire des fichiers, par ce seul outil et dans ce seul dossier : invariant `isolement` reformulé.
+
+### Limites
+- Le serveur ne lance pas Z3 : un verdict Z3 sur la carte est une déclaration de l'appelant.
+- Les pixels d'un PNG du poste ne sont pas décompressés, seuls sa structure et ses CRC sont vérifiés. JPEG et WebP sont refusés.
+- Le contexte de trace d'un appelant (`traceparent`) n'est pas repris. Les conventions `mcp.*` et `gen_ai.*` d'OpenTelemetry peuvent encore
+  changer. La trace a été relue par les définitions protobuf officielles, pas par un collecteur en service.
+
 ## [1.99.0] — 2026-12-29 · Étape 109 : client Claude natif en Rust
 
 ### Ajouté

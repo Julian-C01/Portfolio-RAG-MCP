@@ -1,4 +1,4 @@
-"""Pont vers le serveur MCP natif `gnj_mcp_rust` (étapes 107 à 109, v1.99) : le compiler, lui parler, le mesurer, l'inscrire.
+"""Pont vers le serveur MCP natif `gnj_mcp_rust` (étapes 107 à 110, v2.0) : le compiler, lui parler, le mesurer, l'inscrire.
 
     from src.mcp_rust_bridge import ClientMcpRust
     with ClientMcpRust() as client:                       # poignée de main MCP comprise
@@ -36,7 +36,7 @@ from collections import deque
 from pathlib import Path
 from typing import Any, Self
 
-VERSION, PROTOCOLE = "1.99.0", "2025-11-25"
+VERSION, PROTOCOLE = "2.0.0", "2025-11-25"
 RACINE = Path(__file__).resolve().parents[1]
 CRATE = RACINE / "rust_core"
 NOM_BINAIRE = "gnj_mcp_rust"
@@ -44,7 +44,8 @@ NOM_SERVEUR = "gnj-mcp-rust"
 VARIABLE = "GNJ_MCP_RUST_BIN"
 CONFIG = RACINE / ".mcp.json"
 OUTILS = ("simuler_colisee_rust", "audit_securite_nemea_rust", "statut_usine_rust",
-          "inspecter_bus_evenements_rust", "consulter_claude_rust")
+          "inspecter_bus_evenements_rust", "consulter_claude_rust", "capturer_audit_visuel_rust",
+          "exporter_telemetrie_otel_rust")
 DELAI_S = 10.0
 NOTIFICATIONS_MAX = 1_000  # gardées par un client ; au-delà, les plus anciennes sont oubliées
 

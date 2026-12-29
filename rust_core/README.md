@@ -12,7 +12,8 @@ Noyaux natifs du Cycle III (étapes 87 à 91) et du Colisée économique (étape
 | `arbre_decision_venture` | 105 | MCTS (UCB1) sur 90 jours, 8 fils au plus, et test A/B bayésien exact |
 | `json_strict` | 107 | JSON strict et borné, sans dépendance, pour le serveur MCP |
 | `claude_rust_bridge` | 109 | client de l'API Messages d'Anthropic, JSON et SSE, après bouclier et budget ; TLS de Windows |
-| `bin/gnj_mcp_rust` | 107 à 109 | serveur MCP natif sur stdio : Colisée, Némée, statut, bus d'événements UDP local et Claude, sans Python |
+| `audit_visuel_otel` | 110 | carte d'état en PNG base64, contrôle des PNG du poste, traces OTLP/JSON |
+| `bin/gnj_mcp_rust` | 107 à 110 | serveur MCP natif sur stdio : Colisée, Némée, statut, bus d'événements UDP local, Claude, images et traces, sans Python |
 
 ## Commandes
 

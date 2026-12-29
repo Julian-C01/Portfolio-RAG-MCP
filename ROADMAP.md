@@ -1,6 +1,6 @@
 # Roadmap
 
-Les étapes du projet, à cocher. **109 étapes livrées sur 109, version v1.99.0, 8 251 tests Python et 119 tests Rust.** Le détail de chaque
+Les étapes du projet, à cocher. **110 étapes livrées sur 110, version v2.0.0, 8 313 tests Python et 128 tests Rust.** Le détail de chaque
 étape est dans le [README](README.md), les mesures et les limites dans le [CHANGELOG](CHANGELOG.md). Les durées et volumes des étapes
 planifiées sont des objectifs, pas des mesures.
 
@@ -56,11 +56,12 @@ ne descend jamais sous 75 €. Ce plancher prime : avec 100 € de capital, 25 �
 - [x] 105. Grand Conseil stratégique et MCTS économique Rust (`src/conseil_strategique_elite.py`, `rust_core/src/arbre_decision_venture.rs`) : v1.95.0
 - [x] 106. Baptême du feu 100 EUR et console autonome dans le cockpit J.A.R.V.I.S., port 8800 (`src/bapteme_feu_100eur.py`) : v1.96.0
 
-## Après le Cycle VI
+## Cycle VII : pur Rust, MCP temps réel et OpenTelemetry
 
 - [x] 107. Serveur MCP natif en Rust pur (`rust_core/src/bin/gnj_mcp_rust.rs`, `src/mcp_rust_bridge.py`) : v1.97.0
 - [x] 108. Bus d'événements MCP temps réel, sans polling (`rust_core/src/bin/gnj_mcp_rust.rs`, `src/mcp_event_push.py`) : v1.98.0
 - [x] 109. Client Claude natif en Rust, sous bouclier et budget (`rust_core/src/claude_rust_bridge.rs`, `src/pont_claude_rust.py`) : v1.99.0
+- [x] 110. Audit visuel MCP natif et télémétrie OpenTelemetry (`rust_core/src/audit_visuel_otel.rs`, `src/audit_visuel_mcp_otel.py`) : v2.0.0
 
 ## Cap des 100 étapes : bilan des cinq cycles
 

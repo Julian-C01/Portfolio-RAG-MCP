@@ -1,6 +1,8 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Version v1.99.0](https://img.shields.io/badge/version-v1.99.0-blue) ![Roadmap Ingénieur IA : 109 étapes complétées sur 109](https://img.shields.io/badge/roadmap-109%2F109%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 8 251](https://img.shields.io/badge/tests-8%20251-brightgreen)
+![Version v2.0.0](https://img.shields.io/badge/version-v2.0.0-blue) ![Roadmap Ingénieur IA : 110 étapes complétées sur 110](https://img.shields.io/badge/roadmap-110%2F110%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 8 313](https://img.shields.io/badge/tests-8%20313-brightgreen)
+
+**Cap v2.0.0 : 110 étapes sur 110.** Le Cycle VII (étapes 107 à 110) livre un serveur MCP en Rust pur : outils natifs, événements en temps réel, client Claude sous budget, [images et traces OpenTelemetry](#étape-110--audit-visuel-et-opentelemetry-en-rust-audit_visuel_otel).
 
 **v1.31** : auto-réparation locale sécurisée (worktree isolé, serveur Vulkan local, Tribunal des 3 Juges, quarantaine Obsidian), voir [v1.31](#v131--auto-réparation-locale-sécurisée-phase-6). **v1.30** : sonde AST « Rayons X » (rayon d'explosion, sous-graphe d'impact borné en tokens, -99 % de contexte mesuré) et pont Obsidian automatique par hooks Git, voir [v1.30](#v130--sonde-ast--rayons-x--et-pont-obsidian-automatique-phase-6). Phase 5 close à 40/40 avec la [v1.29](#v129--banc-dessai-reproductible-et-article-de-synthèse-clôture--4040-étapes).
 
@@ -1600,6 +1602,31 @@ rendu["statut"]   # REPONSE, BLOQUE_NEMEA, BLOQUE_BUDGET ou ECHEC
 | `GNJ_CLAUDE_BUDGET_EUR` | dépense ouverte hors du poste ; absente, elle vaut 0 et rien ne part vers Internet |
 
 `budget_max_eur` borne la dépense cumulée du processus, 25 € au plus. Avant l'envoi, le coût maximal possible est réservé : un jeton par octet en entrée, `max_tokens` en sortie. `python -m src.pont_claude_rust` essaie la chaîne en simulation, `--reel` appelle le serveur configuré. `https://` passe par le TLS de Windows : ailleurs, seul un serveur du poste est joignable.
+
+## Étape 110 : audit visuel et OpenTelemetry en Rust (`audit_visuel_otel`)
+
+**Livrée (v2.0.0) — 8 313 tests Python et 128 tests Rust.** `gnj_mcp_rust` gagne deux outils, sans nouvelle dépendance.
+
+- `capturer_audit_visuel_rust` rend un bloc texte et un bloc MCP `image` : la carte d'état du serveur en PNG (vert = sain, rouge = alerte, bleu = actif), ou un PNG d'un dossier autorisé.
+- `exporter_telemetrie_otel_rust` rend les dernières requêtes en OTLP/JSON (`resourceSpans`), prêt pour `POST /v1/traces`. Ni arguments ni résultats n'y figurent, et rien n'est envoyé.
+
+| Mesure (Ryzen 5 5600, 1 000 appels) | Médiane | p95 |
+|---|---:|---:|
+| Carte PNG de 816 × 324 et base64, en Rust | 0,41 ms | 0,53 ms |
+| Trace OTLP de 32 requêtes, en Rust | 0,15 ms | 0,19 ms |
+| Les deux, en Rust | 0,57 ms | 0,71 ms |
+| Image par MCP, aller-retour | 0,54 ms | 0,68 ms |
+| Trace par MCP, aller-retour | 0,60 ms | 0,72 ms |
+
+```python
+from src.audit_visuel_mcp_otel import capturer_audit, exporter_telemetrie
+from src.mcp_rust_bridge import ClientMcpRust
+with ClientMcpRust() as client:
+    capturer_audit(client, [("Audit Z3", "SAIN")]).png   # octets du PNG, vérifiés
+    exporter_telemetrie(client)                          # charge OTLP/JSON, vérifiée
+```
+
+Le serveur ne lance pas Z3 : une tuile ajoutée par l'appelant est marquée `DECLARE` sur l'image. Il ne lit aucun fichier tant que `GNJ_MCP_IMAGE_DIR` n'est pas posé. Même alors, il refuse `..`, les chemins absolus, les liens qui sortent du dossier et tout ce qui n'est pas un PNG intègre. `python -m src.audit_visuel_mcp_otel --image carte.png --trace trace.json` écrit les deux fichiers.
 
 ## English summary
 
