@@ -1,8 +1,10 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Version v2.3.0](https://img.shields.io/badge/version-v2.3.0-blue) ![Roadmap Ingénieur IA : 113 étapes complétées](https://img.shields.io/badge/roadmap-113%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 8 477](https://img.shields.io/badge/tests-8%20477-brightgreen)
+![Version v2.6.0](https://img.shields.io/badge/version-v2.6.0-blue) ![Roadmap Ingénieur IA : 116 étapes sur 116 complétées](https://img.shields.io/badge/roadmap-116%2F116%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 8 804](https://img.shields.io/badge/tests-8%20804-brightgreen)
 
-**v2.3.0 : 113 étapes livrées.** Le Cycle VIII s'ouvre avec un cache de préfixes, un graphe de filiation et un indexeur multimodal, ces deux derniers vérifiés par Z3 : voir [étapes 111 à 113](#étapes-111-à-113--cache-de-préfixes-filiation-prouvée-et-indexeur-multimodal-ouverture-du-cycle-viii).
+**v2.6.0 : 116 étapes livrées.** Le Cycle VIII ajoute un index hybride et un pare-feu RGPD en Rust, et des contrats d'agents prouvés par Z3 : voir [étapes 114 à 116](#étapes-114-à-116--index-hybride-et-pare-feu-rgpd-en-rust-contrats-dagents-prouvés-par-z3).
+
+**v2.3.0.** Le Cycle VIII s'ouvre avec un cache de préfixes, un graphe de filiation et un indexeur multimodal, ces deux derniers vérifiés par Z3 : voir [étapes 111 à 113](#étapes-111-à-113--cache-de-préfixes-filiation-prouvée-et-indexeur-multimodal-ouverture-du-cycle-viii).
 
 **Cap v2.0.0.** Le Cycle VII (étapes 107 à 110) livre un serveur MCP en Rust pur : outils natifs, événements en temps réel, client Claude sous budget, [images et traces OpenTelemetry](#étape-110--audit-visuel-et-opentelemetry-en-rust-audit_visuel_otel).
 
@@ -1641,6 +1643,26 @@ Le serveur ne lance pas Z3 : une tuile ajoutée par l'appelant est marquée `DEC
 | 113 | `src/indexeur_multimodal_z3.py` | Lit tableaux, schémas (Mermaid, ASCII) et texte sorti d'un OCR, vérifie les totaux avec Z3 et désigne la cellule fautive quand elle est la seule explication possible. |
 
 Limites : le cache de l'étape 111 est une prévision (tokens estimés, délais simulés), pas une mesure de l'API. `FAIT_ETABLI` veut dire « remonte à une source primaire », pas « vrai ». L'indexeur part de texte : il ne lit pas les images. Ces modules s'utilisent en Python et ne sont pas encore exposés en outils MCP.
+
+## Étapes 114 à 116 : index hybride et pare-feu RGPD en Rust, contrats d'agents prouvés par Z3
+
+**Livrées (v2.6.0) — 8 804 tests Python et 162 tests Rust.** Sans nouvelle dépendance ni appel réseau.
+
+| Étape | Module | Ce qu'il fait |
+|---|---|---|
+| 114 | `rust_core/src/index_hybride_rust.rs`, `src/index_hybride_rapide.py` | Index en mémoire : similarité cosinus et BM25 fusionnés par rang réciproque, filtre par métadonnée, ajout et suppression à chaud. |
+| 115 | `rust_core/src/rgpd_stream_rust.rs`, `src/parefeu_rgpd_rust.py` | Remplace les données personnelles par des jetons (`[EMAIL_01]`) avant l'envoi, puis les remet dans la réponse, même si un jeton est coupé entre deux fragments du flux. |
+| 116 | `src/compilateur_contrats_agents.py` | Vérifie avec Z3 qu'un contrat d'agent n'est pas contradictoire, puis autorise, soumet à un humain ou bloque chaque action. |
+
+Les étapes 114 et 115 utilisent le noyau Rust s'il est compilé, sinon un miroir Python. Médianes sur le poste de développement :
+
+| Opération | Rust | Miroir Python |
+|---|---|---|
+| Recherche, 2 000 documents de 384 dimensions | 0,61 ms | 1,25 ms |
+| Pseudonymisation de 2 052 caractères | 0,02 ms | 1,97 ms |
+| Réhydratation d'un flux de 215 fragments | 0,25 ms | 0,47 ms |
+
+Limites : un texte pseudonymisé reste une donnée personnelle au sens du RGPD, et une personne n'est reconnue que derrière un titre civil. Z3 prouve le respect des règles à partir des faits déclarés par l'appelant, pas leur vérité. Ces modules ne sont pas encore exposés en outils MCP.
 
 ## English summary
 

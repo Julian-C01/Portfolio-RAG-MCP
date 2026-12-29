@@ -3,6 +3,30 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [2.6.0] — 2026-12-30 · Étapes 114 à 116 : index hybride Rust, pare-feu RGPD en flux, contrats Z3
+
+Suite du Cycle VIII. Regroupe les versions de travail 2.4.0 (étape 114), 2.5.0 (étape 115) et 2.6.0 (étape 116).
+
+### Ajouté
+- `rust_core/src/index_hybride_rust.rs` et `src/index_hybride_rapide.py` (étape 114) : cosinus et BM25 fusionnés par rang réciproque, filtre
+  par métadonnée, ajout et suppression à chaud. Médiane de 0,61 ms sur 2 000 documents de 384 dimensions (miroir Python : 1,25 ms).
+- `rust_core/src/rgpd_stream_rust.rs` et `src/parefeu_rgpd_rust.py` (étape 115) : pseudonymisation réversible et réhydratation d'un flux, quel
+  que soit son découpage. Médiane de 0,02 ms pour 2 052 caractères (miroir Python : 1,97 ms). Le journal d'audit ne contient aucune valeur.
+- `src/compilateur_contrats_agents.py` (étape 116) : cohérence d'un contrat d'agent et contrôle de chaque action par Z3. Un doute du solveur
+  bloque l'action.
+- `rust_core/src/pont.rs` expose `IndexHybrideRust` et `CoffreAnonymisationRust`. Sans noyau compilé, les deux modules passent au miroir Python.
+- `tests/test_index_hybride_rapide.py`, `tests/test_parefeu_rgpd_rust.py`, `tests/test_compilateur_contrats_agents.py`. Totaux : 8 804 tests
+  Python (12 ignorés) et 162 tests Rust (1 ignoré). Aucune nouvelle dépendance.
+
+### Corrigé
+- Badge « roadmap » du README : la v2.3.0 avait retiré le format « N sur M » que lit `showcase/generer_showcase_anthropic.py`, ce qui faisait
+  échouer deux tests.
+
+### Limites
+- Étape 115 : des données pseudonymisées restent des données personnelles. Une personne n'est reconnue que derrière un titre civil.
+- Étape 116 : prouve le respect des règles à partir des faits déclarés, pas leur vérité. L'empreinte SHA-256 n'est pas une signature.
+- Aucun des trois modules n'est encore exposé en outil MCP.
+
 ## [2.3.0] — 2026-12-29 · Étapes 111 à 113 : cache de préfixes, filiation prouvée, indexeur multimodal
 
 Ouvre le Cycle VIII. Regroupe les versions de travail 2.1.0 (étape 111), 2.2.0 (étape 112) et 2.3.0 (étape 113).

@@ -9,6 +9,8 @@
 //! - [`arbre_decision_venture`] (étape 105) : MCTS sur 90 jours et test A/B bayésien exact.
 //! - [`json_strict`] (étape 107) : JSON borné et sans dépendance, pour le serveur MCP natif `gnj_mcp_rust`.
 //! - [`audit_visuel_otel`] (étape 110) : carte d'état en PNG, images du poste et traces OpenTelemetry (OTLP/JSON).
+//! - [`index_hybride_rust`] (étape 114) : index en mémoire, cosinus et BM25 fusionnés par rang réciproque.
+//! - [`rgpd_stream_rust`] (étape 115) : pseudonymisation réversible et réhydratation d'un flux fragmenté.
 
 #[doc(hidden)]
 pub mod alea;
@@ -17,10 +19,12 @@ pub mod audit_visuel_otel;
 pub mod biche_simd;
 pub mod claude_rust_bridge;
 pub mod colisee_economique;
+pub mod index_hybride_rust;
 pub mod json_strict;
 pub mod jumeau_marche_rust;
 pub mod nemea_shield;
 pub mod quant_replay;
+pub mod rgpd_stream_rust;
 pub mod sanglier_stream;
 
 /// Version du crate, exposée à Python par `version_rust()`.

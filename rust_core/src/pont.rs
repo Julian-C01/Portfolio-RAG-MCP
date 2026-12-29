@@ -18,6 +18,7 @@ use pyo3::types::{PyBytes, PyDict, PyString};
 use rayon::prelude::*;
 
 use crate::biche_simd::{self, IndexI8, Metrique, Voisin};
+use crate::index_hybride_rust::{self, DocumentIndexe, IndexHybrideRust};
 use crate::nemea_shield::{self, Detection};
 use crate::quant_replay;
 use crate::sanglier_stream::{self, Format, Parametres};
@@ -142,6 +143,80 @@ impl IndexBiche {
     #[getter]
     fn octets(&self) -> usize {
         self.0.octets()
+    }
+}
+
+/// Ligne de résultat : (doc_id, score_rrf, score_vecteur, score_bm25, rang_vecteur, rang_bm25).
+type LigneHybride = (String, f64, f64, f64, usize, usize);
+
+/// Index hybride en mémoire (étape 114). Contrat décrit dans `src/index_hybride_rapide.py`, qui sérialise les appels.
+#[pyclass(name = "IndexHybrideRust")]
+struct IndexHybridePython(IndexHybrideRust);
+
+#[pymethods]
+impl IndexHybridePython {
+    #[new]
+    #[pyo3(signature = (
+        k1=index_hybride_rust::K1_DEFAUT,
+        b=index_hybride_rust::B_DEFAUT,
+        rrf_k=index_hybride_rust::RRF_K_DEFAUT
+    ))]
+    fn nouveau(k1: f64, b: f64, rrf_k: f64) -> PyResult<Self> {
+        index_hybride_rust::valider_parametres(k1, b, rrf_k).map_err(invalide)?;
+        Ok(Self(IndexHybrideRust::new(k1, b, rrf_k)))
+    }
+
+    /// Ajoute un document ; `vecteur` est un tampon float32 contigu, `metadonnees` une liste de paires (clé, valeur).
+    fn ajouter_document(
+        &mut self,
+        py: Python<'_>,
+        doc_id: String,
+        texte: String,
+        vecteur: PyBuffer<f32>,
+        metadonnees: Vec<(String, String)>,
+    ) -> PyResult<()> {
+        let vecteur = vue(py, &vecteur)?.to_vec();
+        self.0.ajouter_document(DocumentIndexe { doc_id, texte, vecteur, metadonnees }).map_err(invalide)
+    }
+
+    /// Retire un document ; faux s'il n'est pas indexé.
+    fn supprimer_document(&mut self, doc_id: &str) -> bool {
+        self.0.supprimer_document(doc_id)
+    }
+
+    /// Les `top_k` meilleurs documents ; `filtre` est une paire (clé, valeur) ou `None`.
+    #[pyo3(signature = (requete, vecteur, top_k=10, filtre=None))]
+    fn rechercher(
+        &self,
+        py: Python<'_>,
+        requete: &str,
+        vecteur: PyBuffer<f32>,
+        top_k: usize,
+        filtre: Option<(String, String)>,
+    ) -> PyResult<Vec<LigneHybride>> {
+        // La requête, minuscule, est copiée : la recherche peut alors relâcher le GIL.
+        let vecteur = vue(py, &vecteur)?.to_vec();
+        let filtre = filtre.as_ref().map(|(cle, valeur)| (cle.as_str(), valeur.as_str()));
+        let trouves = py.detach(|| self.0.rechercher(requete, &vecteur, top_k, filtre)).map_err(invalide)?;
+        Ok(trouves
+            .into_iter()
+            .map(|r| (r.doc_id, r.score_rrf, r.score_vecteur, r.score_bm25, r.rang_vecteur, r.rang_bm25))
+            .collect())
+    }
+
+    /// Nombre de documents indexés.
+    fn nombre_documents(&self) -> usize {
+        self.0.nombre_documents()
+    }
+
+    /// Dimension des vecteurs, ou `None` si l'index est vide.
+    fn dimension(&self) -> Option<usize> {
+        self.0.dimension()
+    }
+
+    /// Nombre de termes distincts.
+    fn taille_vocabulaire(&self) -> usize {
+        self.0.taille_vocabulaire()
     }
 }
 
@@ -336,6 +411,8 @@ fn gnj_rust_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("__version__", crate::VERSION)?;
     module.add("AVX2", biche_simd::avx2_disponible())?;
     module.add_class::<IndexBiche>()?;
+    module.add_class::<IndexHybridePython>()?;
+    module.add_class::<crate::rgpd_stream_rust::python::CoffrePython>()?;
     module.add_function(wrap_pyfunction!(version_rust, module)?)?;
     module.add_function(wrap_pyfunction!(adresse_tampon, module)?)?;
     module.add_function(wrap_pyfunction!(rechercher_codes_i8, module)?)?;
