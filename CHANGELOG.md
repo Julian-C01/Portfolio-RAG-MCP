@@ -3,6 +3,28 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [3.2.0] — 2026-12-30 · Cycle IX, salve 4, étapes 120 à 122 : anti-boucle MCP, moteur de règles Z3, passerelle SAS expert
+
+Ouvre le Cycle IX (étapes 120 à 125), consacré aux agents IA en cabinet comptable. 122 étapes achevées sur 125.
+
+### Ajouté
+- `src/garde_boucle_mcp_comptable.py` (étape 120) : coupe-circuit anti-boucle MCP et idempotence ERP. Bloque la pagination stagnante, l'appel
+  identique répété et le dépassement du plafond d'appels d'une mission. Clé d'idempotence par écriture, filtre anti-écho des webhooks.
+- `src/moteur_regles_cabinet_z3.py` (étape 121) : moteur fiscal, social et de droit des sociétés, sous verrou Z3 comptable. Montants au
+  centime entier, règles liées au profil du dossier. Sans profil complet ou en cas de doute, le lot part à l'expert.
+- `src/passerelle_mcp_cegid_souveraine.py` (étape 122) : passerelle MCP comptable souveraine et SAS de validation de l'expert. Liste blanche
+  d'outils, aucune écriture définitive, décision humaine unique et motivée, journal chaîné par SHA-256.
+- `tests/test_garde_boucle_mcp_comptable.py`, `tests/test_moteur_regles_cabinet_z3.py`, `tests/test_passerelle_mcp_cegid_souveraine.py`
+  (259 tests). Totaux : 9 270 tests Python (12 ignorés) et 162 tests Rust (1 ignoré), le code Rust étant inchangé depuis la v2.6.0. Aucune
+  nouvelle dépendance.
+
+### Limites
+- Étape 120 : l'état vit en mémoire, dans un seul processus. La clé d'idempotence n'évite un doublon que si l'ERP ou son connecteur la vérifie.
+- Étape 121 : une partie seulement des règles est couverte (les seuils de la franchise en base, par exemple, ne sont pas contrôlés). Ce n'est
+  pas un avis d'expert-comptable.
+- Étape 122 : aucun ERP Cegid n'est connecté. La passerelle n'authentifie pas le validateur, et son journal chaîné n'est pas une signature.
+- Les trois modules ne sont pas encore reliés entre eux, ni au serveur MCP du projet.
+
 ## [2.9.0] — 2026-12-30 · Clôture du Cycle VIII, étapes 117 à 119 : évaluation adversariale, charge et FinOps, dossiers B2B
 
 Clôt le Cycle VIII (étapes 111 à 119). Regroupe les versions de travail 2.7.0 (étape 117), 2.8.0 (étape 118) et 2.9.0 (étape 119).

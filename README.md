@@ -1,8 +1,10 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Version v2.9.0](https://img.shields.io/badge/version-v2.9.0-blue) ![Roadmap Ingénieur IA : 119 étapes sur 119 complétées](https://img.shields.io/badge/roadmap-119%2F119%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 9 011](https://img.shields.io/badge/tests-9%20011-brightgreen)
+![Version v3.2.0](https://img.shields.io/badge/version-v3.2.0-blue) ![Roadmap Ingénieur IA : 122 étapes sur 125 complétées](https://img.shields.io/badge/roadmap-122%2F125%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 9 270](https://img.shields.io/badge/tests-9%20270-brightgreen)
 
-**v2.9.0 : 119/119 étapes achevées, Cycle VIII complet.** Il se clôt avec un évaluateur adversarial, un simulateur de charge sous gouverneur FinOps et un générateur de dossiers B2B et AI Act : voir [étapes 117 à 119](#étapes-117-à-119--évaluation-adversariale-gouverneur-finops-et-générateur-si-b2b-clôture-du-cycle-viii).
+**v3.2.0 : 122/125 étapes achevées, Cycle IX en cours.** Il outille un agent IA en cabinet comptable : coupe-circuit anti-boucle, règles fiscales et sociales vérifiées par Z3, et validation obligatoire par l'expert-comptable : voir [étapes 120 à 122](#étapes-120-à-122--garde-boucle-mcp-comptable-moteur-de-règles-z3-et-passerelle-sas-expert-cycle-ix).
+
+**v2.9.0.** Le Cycle VIII se clôt avec un évaluateur adversarial, un simulateur de charge sous gouverneur FinOps et un générateur de dossiers B2B et AI Act : voir [étapes 117 à 119](#étapes-117-à-119--évaluation-adversariale-gouverneur-finops-et-générateur-si-b2b-clôture-du-cycle-viii).
 
 **v2.6.0.** Le Cycle VIII ajoute un index hybride et un pare-feu RGPD en Rust, et des contrats d'agents prouvés par Z3 : voir [étapes 114 à 116](#étapes-114-à-116--index-hybride-et-pare-feu-rgpd-en-rust-contrats-dagents-prouvés-par-z3).
 
@@ -1679,6 +1681,18 @@ Limites : un texte pseudonymisé reste une donnée personnelle au sens du RGPD, 
 `python -m src.simulateur_charge_essaim --agents 100 --missions 5 --budget 1` lance une simulation : 500 missions servies pour 0,81 €, soit 84 % de moins que le tout-cloud, au prix d'une longue attente (latence médiane simulée d'environ 16 minutes, tous les agents partant en même temps).
 
 Limites : les 100 % de la cible de référence étalonnent le banc de l'étape 117, ils ne prouvent pas une résistance générale. L'étape 118 est une simulation dont une partie des hypothèses reste à mesurer, et elle ne lit aucun capteur de température. Le dossier de l'étape 119 n'est ni une certification ni un avis juridique, et ses prix sont à valider avant envoi. Ces modules ne sont pas encore exposés en outils MCP.
+
+## Étapes 120 à 122 : garde-boucle MCP comptable, moteur de règles Z3 et passerelle SAS expert (Cycle IX)
+
+**Livrées (v3.2.0) — 122/125 étapes achevées — 9 270 tests Python et 162 tests Rust.** Trois modules Python, sans nouvelle dépendance ni appel réseau. Le code Rust n'a pas changé depuis la v2.6.0.
+
+| Étape | Module | Ce qu'il fait |
+|---|---|---|
+| 120 | `src/garde_boucle_mcp_comptable.py` | Coupe les boucles d'un agent branché sur un ERP : page déjà lue, appel identique répété, plafond d'appels par mission. Donne une clé d'idempotence à chaque écriture et écarte l'écho de ses propres webhooks. |
+| 121 | `src/moteur_regles_cabinet_z3.py` | Contrôle un lot d'écritures selon le profil du dossier (forme juridique, régime de TVA, statut du dirigeant, secteur). Verdict : prêt pour le brouillard, rejeté avec la référence du texte, ou escaladé à l'expert. |
+| 122 | `src/passerelle_mcp_cegid_souveraine.py` | N'expose à l'IA que des outils de lecture et de dépôt en brouillard. Un humain approuve ou refuse chaque lot, et tout est inscrit dans un journal chaîné par SHA-256. |
+
+Limites : aucun ERP Cegid n'est connecté, les lectures portent sur un grand livre fourni en mémoire. Les trois modules ne s'appellent pas encore entre eux : c'est à l'appelant de les enchaîner. Compteurs, file et journal sont perdus à l'arrêt du processus. La passerelle écarte les noms de machines mais n'authentifie personne. Le moteur ne couvre qu'une partie des règles et ne remplace pas l'avis d'un expert-comptable.
 
 ## English summary
 
