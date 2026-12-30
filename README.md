@@ -1,8 +1,10 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Version v3.5.0](https://img.shields.io/badge/version-v3.5.0-blue) ![Roadmap Ingénieur IA : 125 étapes sur 125 complétées](https://img.shields.io/badge/roadmap-125%2F125%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 9 469](https://img.shields.io/badge/tests-9%20469-brightgreen)
+![Version v3.8.0](https://img.shields.io/badge/version-v3.8.0-blue) ![Roadmap Ingénieur IA : 128 étapes sur 128 complétées](https://img.shields.io/badge/roadmap-128%2F128%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 9 745](https://img.shields.io/badge/tests-9%20745-brightgreen)
 
-**v3.5.0 : 125/125 étapes achevées, Cycle IX complet.** Il se clôt avec le rapprochement bancaire et le lettrage prouvés par Z3, le cadrage de la TVA collectée (CA3) avec révision des cycles, et un cockpit de démonstration pour cabinet comptable : voir [étapes 123 à 125](#étapes-123-à-125--rapprochement-bancaire-z3-révision-tva-ca3-et-cockpit-cabinet-clôture-du-cycle-ix).
+**v3.8.0 : 128 étapes achevées.** Trois contrôles prouvés par Z3 s'ajoutent pour le cabinet comptable : fichier des écritures comptables (FEC), factures, impôt sur les sociétés et bulletin du dirigeant : voir [étapes 126 à 128](#étapes-126-à-128--fec-dgfip-contrôle-de-factures-et-charges-du-dirigeant-prouvés-par-z3).
+
+**v3.5.0 : Cycle IX complet.** Il se clôt avec le rapprochement bancaire et le lettrage prouvés par Z3, le cadrage de la TVA collectée (CA3) avec révision des cycles, et un cockpit de démonstration pour cabinet comptable : voir [étapes 123 à 125](#étapes-123-à-125--rapprochement-bancaire-z3-révision-tva-ca3-et-cockpit-cabinet-clôture-du-cycle-ix).
 
 **v3.2.0.** Le Cycle IX outille un agent IA en cabinet comptable : coupe-circuit anti-boucle, règles fiscales et sociales vérifiées par Z3, et validation obligatoire par l'expert-comptable : voir [étapes 120 à 122](#étapes-120-à-122--garde-boucle-mcp-comptable-moteur-de-règles-z3-et-passerelle-sas-expert-cycle-ix).
 
@@ -1709,6 +1711,18 @@ Limites : aucun ERP Cegid n'est connecté, les lectures portent sur un grand liv
 `python -m src.cockpit_cabinet_comptable --ouvrir` ouvre le cockpit sur http://127.0.0.1:8805/.
 
 Limites : le cockpit est une démonstration sur des données fictives. Il n'appelle aucun modèle de langage, son ERP est simulé en mémoire et l'expert n'est pas authentifié. Ses panneaux de rapprochement et de TVA tournent sur des jeux d'essai fixes : ils n'importent ni relevé ni balance. Le rapprochement ne gère ni le lettrage partiel ni la compensation entre facture et avoir. Le contrôle de TVA ne cadre que la TVA collectée, et ne remplit ni ne télétransmet aucune déclaration CA3. Un doublon signalé est probable, pas prouvé.
+
+## Étapes 126 à 128 : FEC DGFiP, contrôle de factures et charges du dirigeant prouvés par Z3
+
+**Livrées (v3.8.0) — 128 étapes achevées — 9 745 tests Python et 162 tests Rust.** Trois modules Python, sans nouvelle dépendance ni appel réseau. Le code Rust n'a pas changé depuis la v2.6.0.
+
+| Étape | Module | Ce qu'il fait |
+|---|---|---|
+| 126 | `src/generateur_fec_dgfip_z3.py` | Génère le fichier des écritures comptables (FEC, article A. 47 A-1 du LPF), relit les octets produits et prouve dessus l'équilibre, les dates et la numérotation. Le certificat porte l'empreinte SHA-256 du fichier. |
+| 127 | `src/extracteur_factures_z3.py` | Contrôle une facture déjà structurée : SIREN et TVA intracommunautaire, lignes, TVA par taux et totaux au centime. Signale les doublons et propose l'imputation comptable. |
+| 128 | `src/simulateur_charge_sociale_z3.py` | Calcule l'impôt sur les sociétés (15 % jusqu'à 42 500 €, puis 25 %). Contrôle le régime social du dirigeant, les tranches A et B et l'équation du bulletin. Aucun chiffre n'est rendu sans preuve. |
+
+Limites : la preuve porte sur la forme et l'arithmétique, pas sur la sincérité des écritures, et le FEC reste à passer dans l'outil Test Compta Demat de la DGFiP. L'étape 127 ne lit ni PDF ni image, et ne vérifie pas que l'entreprise existe. L'étape 128 suppose un exercice de douze mois et ne calcule ni la contribution de 3,3 %, ni les crédits d'impôt, ni le report des déficits. Ces modules ne sont reliés ni au cockpit ni au serveur MCP.
 
 ## English summary
 

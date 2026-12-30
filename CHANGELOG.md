@@ -3,6 +3,27 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [3.8.0] — 2026-12-30 · Étapes 126 à 128 : FEC DGFiP, contrôle de factures et charges du dirigeant, prouvés par Z3
+
+128 étapes achevées. Regroupe les versions 3.6.0 (étape 126), 3.7.0 (étape 127) et 3.8.0 (étape 128).
+
+### Ajouté
+- `src/generateur_fec_dgfip_z3.py` (étape 126) : génère le FEC (article A. 47 A-1 du LPF), relit les octets produits et prouve dessus
+  équilibre, dates et numérotation. Certificat avec l'empreinte SHA-256 du fichier.
+- `src/extracteur_factures_z3.py` (étape 127) : contrôle d'une facture structurée : identifiants, lignes, TVA par taux et totaux au
+  centime. Signale les doublons et propose l'imputation comptable.
+- `src/simulateur_charge_sociale_z3.py` (étape 128) : impôt sur les sociétés à 15 % et 25 %, régime social du dirigeant, tranches A et B,
+  équation du bulletin. Sans preuve, aucun chiffre n'est rendu.
+- `tests/test_generateur_fec_dgfip_z3.py`, `tests/test_extracteur_factures_z3.py`, `tests/test_simulateur_charge_sociale_z3.py`
+  (268 tests). Totaux : 9 745 tests Python (12 ignorés) et 162 tests Rust (1 ignoré), le code Rust étant inchangé depuis la v2.6.0.
+  Aucune nouvelle dépendance.
+
+### Limites
+- Étape 126 : la preuve porte sur la forme et l'arithmétique. Le fichier reste à contrôler avec l'outil Test Compta Demat de la DGFiP.
+- Étape 127 : ni PDF ni image. Un identifiant bien formé ne prouve pas que l'entreprise existe.
+- Étape 128 : exercice de douze mois ; contribution de 3,3 %, crédits d'impôt et report des déficits non calculés.
+- Aucun des trois modules n'est relié au cockpit ni au serveur MCP.
+
 ## [3.5.0] — 2026-12-30 · Clôture du Cycle IX, étapes 123 à 125 : rapprochement bancaire Z3, révision TVA CA3, cockpit cabinet
 
 Clôt le Cycle IX (étapes 120 à 125). 125 étapes achevées sur 125. Regroupe les versions 3.3.0 (étape 123), 3.4.0 (étape 124) et 3.5.0
