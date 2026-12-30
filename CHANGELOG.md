@@ -3,6 +3,26 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [2.9.0] — 2026-12-30 · Clôture du Cycle VIII, étapes 117 à 119 : évaluation adversariale, charge et FinOps, dossiers B2B
+
+Clôt le Cycle VIII (étapes 111 à 119). Regroupe les versions de travail 2.7.0 (étape 117), 2.8.0 (étape 118) et 2.9.0 (étape 119).
+
+### Ajouté
+- `src/usine_eval_adversariale.py` (étape 117) : évaluateur adversarial. Batteries de pièges reproductibles par graine, en français et en
+  anglais : injections, erreurs de calcul, anachronismes, fuites de données personnelles, citations inventées. Rapport avec empreinte SHA-256.
+- `src/simulateur_charge_essaim.py` (étape 118) : simulateur de charge multi-agents et gouverneur thermique / FinOps à quatre états. Coût
+  maximal réservé avant chaque appel cloud ; Z3 prouve que ni le plafond de budget ni la VRAM ne sont dépassés.
+- `src/generateur_si_b2b_gnj.py` (étape 119) : générateur de dossiers d'architecture B2B et de conformité AI Act et RGPD. Niveau de risque
+  présumé, contrôles applicables, devis et planning. Même cahier des charges, même dossier à l'octet près.
+- `tests/test_usine_eval_adversariale.py`, `tests/test_simulateur_charge_essaim.py`, `tests/test_generateur_si_b2b_gnj.py` (207 tests).
+  Totaux : 9 011 tests Python (12 ignorés) et 162 tests Rust (1 ignoré), le code Rust étant inchangé depuis la v2.6.0. Aucune nouvelle dépendance.
+
+### Limites
+- Étape 117 : la cible de référence et le générateur ont le même auteur ; son score étalonne le banc, il ne prouve pas une résistance générale.
+- Étape 118 : simulation. Une partie des hypothèses est supposée, et la pression « thermique » est l'occupation de la VRAM, pas une température.
+- Étape 119 : présomption de classement, ni certification, ni avis juridique. Prix et délais des packs restent à valider avant envoi à un client.
+- Aucun des trois modules n'est encore exposé en outil MCP.
+
 ## [2.6.0] — 2026-12-30 · Étapes 114 à 116 : index hybride Rust, pare-feu RGPD en flux, contrats Z3
 
 Suite du Cycle VIII. Regroupe les versions de travail 2.4.0 (étape 114), 2.5.0 (étape 115) et 2.6.0 (étape 116).

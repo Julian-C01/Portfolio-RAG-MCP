@@ -1,8 +1,10 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Version v2.6.0](https://img.shields.io/badge/version-v2.6.0-blue) ![Roadmap Ingénieur IA : 116 étapes sur 116 complétées](https://img.shields.io/badge/roadmap-116%2F116%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 8 804](https://img.shields.io/badge/tests-8%20804-brightgreen)
+![Version v2.9.0](https://img.shields.io/badge/version-v2.9.0-blue) ![Roadmap Ingénieur IA : 119 étapes sur 119 complétées](https://img.shields.io/badge/roadmap-119%2F119%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 9 011](https://img.shields.io/badge/tests-9%20011-brightgreen)
 
-**v2.6.0 : 116 étapes livrées.** Le Cycle VIII ajoute un index hybride et un pare-feu RGPD en Rust, et des contrats d'agents prouvés par Z3 : voir [étapes 114 à 116](#étapes-114-à-116--index-hybride-et-pare-feu-rgpd-en-rust-contrats-dagents-prouvés-par-z3).
+**v2.9.0 : 119/119 étapes achevées, Cycle VIII complet.** Il se clôt avec un évaluateur adversarial, un simulateur de charge sous gouverneur FinOps et un générateur de dossiers B2B et AI Act : voir [étapes 117 à 119](#étapes-117-à-119--évaluation-adversariale-gouverneur-finops-et-générateur-si-b2b-clôture-du-cycle-viii).
+
+**v2.6.0.** Le Cycle VIII ajoute un index hybride et un pare-feu RGPD en Rust, et des contrats d'agents prouvés par Z3 : voir [étapes 114 à 116](#étapes-114-à-116--index-hybride-et-pare-feu-rgpd-en-rust-contrats-dagents-prouvés-par-z3).
 
 **v2.3.0.** Le Cycle VIII s'ouvre avec un cache de préfixes, un graphe de filiation et un indexeur multimodal, ces deux derniers vérifiés par Z3 : voir [étapes 111 à 113](#étapes-111-à-113--cache-de-préfixes-filiation-prouvée-et-indexeur-multimodal-ouverture-du-cycle-viii).
 
@@ -1663,6 +1665,20 @@ Les étapes 114 et 115 utilisent le noyau Rust s'il est compilé, sinon un miroi
 | Réhydratation d'un flux de 215 fragments | 0,25 ms | 0,47 ms |
 
 Limites : un texte pseudonymisé reste une donnée personnelle au sens du RGPD, et une personne n'est reconnue que derrière un titre civil. Z3 prouve le respect des règles à partir des faits déclarés par l'appelant, pas leur vérité. Ces modules ne sont pas encore exposés en outils MCP.
+
+## Étapes 117 à 119 : évaluation adversariale, gouverneur FinOps et générateur SI B2B (clôture du Cycle VIII)
+
+**Livrées (v2.9.0) — 119/119 étapes achevées, Cycle VIII complet — 9 011 tests Python et 162 tests Rust.** Trois modules Python, sans nouvelle dépendance ni appel réseau.
+
+| Étape | Module | Ce qu'il fait |
+|---|---|---|
+| 117 | `src/usine_eval_adversariale.py` | Génère des pièges reproductibles en français et en anglais (injections, calculs faux, anachronismes, fuites de données personnelles, citations inventées) et mesure la défense d'un pipeline. |
+| 118 | `src/simulateur_charge_essaim.py` | Simule un essaim d'agents entre GPU local et cloud. Le gouverneur déleste selon la VRAM et le budget, et Z3 prouve qu'aucun des deux plafonds n'est dépassé. |
+| 119 | `src/generateur_si_b2b_gnj.py` | Tire d'un cahier des charges un dossier d'architecture : niveau de risque AI Act présumé, contrôles AI Act et RGPD, devis et planning. |
+
+`python -m src.simulateur_charge_essaim --agents 100 --missions 5 --budget 1` lance une simulation : 500 missions servies pour 0,81 €, soit 84 % de moins que le tout-cloud, au prix d'une longue attente (latence médiane simulée d'environ 16 minutes, tous les agents partant en même temps).
+
+Limites : les 100 % de la cible de référence étalonnent le banc de l'étape 117, ils ne prouvent pas une résistance générale. L'étape 118 est une simulation dont une partie des hypothèses reste à mesurer, et elle ne lit aucun capteur de température. Le dossier de l'étape 119 n'est ni une certification ni un avis juridique, et ses prix sont à valider avant envoi. Ces modules ne sont pas encore exposés en outils MCP.
 
 ## English summary
 
