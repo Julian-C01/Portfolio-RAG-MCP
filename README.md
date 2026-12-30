@@ -1,8 +1,10 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Version v3.2.0](https://img.shields.io/badge/version-v3.2.0-blue) ![Roadmap Ingénieur IA : 122 étapes sur 125 complétées](https://img.shields.io/badge/roadmap-122%2F125%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 9 270](https://img.shields.io/badge/tests-9%20270-brightgreen)
+![Version v3.5.0](https://img.shields.io/badge/version-v3.5.0-blue) ![Roadmap Ingénieur IA : 125 étapes sur 125 complétées](https://img.shields.io/badge/roadmap-125%2F125%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 9 469](https://img.shields.io/badge/tests-9%20469-brightgreen)
 
-**v3.2.0 : 122/125 étapes achevées, Cycle IX en cours.** Il outille un agent IA en cabinet comptable : coupe-circuit anti-boucle, règles fiscales et sociales vérifiées par Z3, et validation obligatoire par l'expert-comptable : voir [étapes 120 à 122](#étapes-120-à-122--garde-boucle-mcp-comptable-moteur-de-règles-z3-et-passerelle-sas-expert-cycle-ix).
+**v3.5.0 : 125/125 étapes achevées, Cycle IX complet.** Il se clôt avec le rapprochement bancaire et le lettrage prouvés par Z3, le cadrage de la TVA collectée (CA3) avec révision des cycles, et un cockpit de démonstration pour cabinet comptable : voir [étapes 123 à 125](#étapes-123-à-125--rapprochement-bancaire-z3-révision-tva-ca3-et-cockpit-cabinet-clôture-du-cycle-ix).
+
+**v3.2.0.** Le Cycle IX outille un agent IA en cabinet comptable : coupe-circuit anti-boucle, règles fiscales et sociales vérifiées par Z3, et validation obligatoire par l'expert-comptable : voir [étapes 120 à 122](#étapes-120-à-122--garde-boucle-mcp-comptable-moteur-de-règles-z3-et-passerelle-sas-expert-cycle-ix).
 
 **v2.9.0.** Le Cycle VIII se clôt avec un évaluateur adversarial, un simulateur de charge sous gouverneur FinOps et un générateur de dossiers B2B et AI Act : voir [étapes 117 à 119](#étapes-117-à-119--évaluation-adversariale-gouverneur-finops-et-générateur-si-b2b-clôture-du-cycle-viii).
 
@@ -1693,6 +1695,20 @@ Limites : les 100 % de la cible de référence étalonnent le banc de l'étape 1
 | 122 | `src/passerelle_mcp_cegid_souveraine.py` | N'expose à l'IA que des outils de lecture et de dépôt en brouillard. Un humain approuve ou refuse chaque lot, et tout est inscrit dans un journal chaîné par SHA-256. |
 
 Limites : aucun ERP Cegid n'est connecté, les lectures portent sur un grand livre fourni en mémoire. Les trois modules ne s'appellent pas encore entre eux : c'est à l'appelant de les enchaîner. Compteurs, file et journal sont perdus à l'arrêt du processus. La passerelle écarte les noms de machines mais n'authentifie personne. Le moteur ne couvre qu'une partie des règles et ne remplace pas l'avis d'un expert-comptable.
+
+## Étapes 123 à 125 : rapprochement bancaire Z3, révision TVA CA3 et cockpit cabinet (clôture du Cycle IX)
+
+**Livrées (v3.5.0) — 125/125 étapes achevées, Cycle IX complet — 9 469 tests Python et 162 tests Rust.** Trois modules Python, sans nouvelle dépendance. Le code Rust n'a pas changé depuis la v2.6.0.
+
+| Étape | Module | Ce qu'il fait |
+|---|---|---|
+| 123 | `src/rapprochement_bancaire_z3.py` | Rapproche les mouvements bancaires (512) des comptes de tiers (401, 411), une facture à la fois ou par groupes de 2 à 4. Chaque proposition est prouvée par Z3 au centime. La confiance est plafonnée en cas d'ambiguïté, et un IBAN qui change déclenche une alerte pour l'expert. |
+| 124 | `src/controle_tva_revision_z3.py` | Compare la TVA collectée comptabilisée à la TVA théorique par taux, sous preuve Z3. Signale les comptes d'attente non soldés, les caisses et banques créditrices et les doublons fournisseurs probables, dans une note scellée par SHA-256. |
+| 125 | `src/cockpit_cabinet_comptable.py` | Cockpit web local qui joue trois scénarios : saisie validée par l'expert, boucle MCP neutralisée, écriture rejetée par une règle fiscale. Il enchaîne le pare-feu RGPD (115) et les étapes 120 à 122. |
+
+`python -m src.cockpit_cabinet_comptable --ouvrir` ouvre le cockpit sur http://127.0.0.1:8805/.
+
+Limites : le cockpit est une démonstration sur des données fictives. Il n'appelle aucun modèle de langage, son ERP est simulé en mémoire et l'expert n'est pas authentifié. Il n'utilise pas encore les étapes 123 et 124, qui s'appellent depuis Python. Le rapprochement ne gère ni le lettrage partiel ni la compensation entre facture et avoir. Le contrôle de TVA ne cadre que la TVA collectée, et ne remplit ni ne télétransmet aucune déclaration CA3. Un doublon signalé est probable, pas prouvé.
 
 ## English summary
 

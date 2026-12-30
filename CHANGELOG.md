@@ -3,6 +3,29 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [3.5.0] — 2026-12-30 · Clôture du Cycle IX, étapes 123 à 125 : rapprochement bancaire Z3, révision TVA CA3, cockpit cabinet
+
+Clôt le Cycle IX (étapes 120 à 125). 125 étapes achevées sur 125. Regroupe les versions 3.3.0 (étape 123), 3.4.0 (étape 124) et 3.5.0
+(étape 125).
+
+### Ajouté
+- `src/rapprochement_bancaire_z3.py` (étape 123) : rapprochement bancaire (512) et lettrage des comptes de tiers (401, 411). Appariements
+  un pour un, puis règlements groupés de 2 à 4 factures, prouvés par Z3 au centime entier. Confiance plafonnée en cas d'ambiguïté, alerte
+  si l'IBAN diffère de celui enregistré. Sans preuve, le mouvement reste en suspens.
+- `src/controle_tva_revision_z3.py` (étape 124) : cadrage de la TVA collectée (CA3) par taux sous preuve Z3, et révision des cycles :
+  comptes d'attente non soldés, caisse ou banque créditrice, doublons fournisseurs probables. Note de synthèse scellée par SHA-256.
+- `src/cockpit_cabinet_comptable.py` (étape 125) : cockpit démonstrateur pour cabinet comptable sur http://127.0.0.1:8805/. Trois scénarios
+  joués par les vraies briques des étapes 115 et 120 à 122 : saisie avec validation de l'expert, boucle MCP neutralisée, rejet fiscal.
+- `tests/test_rapprochement_bancaire_z3.py`, `tests/test_controle_tva_revision_z3.py`, `tests/test_cockpit_cabinet_comptable.py`
+  (199 tests). Totaux : 9 469 tests Python (12 ignorés) et 162 tests Rust (1 ignoré), le code Rust étant inchangé depuis la v2.6.0. Aucune
+  nouvelle dépendance.
+
+### Limites
+- Étape 123 : ni lettrage partiel, ni compensation entre facture et avoir. La preuve porte sur l'arithmétique, pas sur l'intention du payeur.
+- Étape 124 : seule la TVA collectée est cadrée ; aucune déclaration CA3 n'est remplie ni transmise. Le SHA-256 n'est pas une signature.
+- Étape 125 : données fictives, écritures de l'agent préparées, ERP simulé en mémoire, expert non authentifié. À ne pas exposer hors du poste.
+- Le cockpit n'utilise pas encore les étapes 123 et 124, et aucun des trois modules n'est relié au serveur MCP du projet.
+
 ## [3.2.0] — 2026-12-30 · Cycle IX, salve 4, étapes 120 à 122 : anti-boucle MCP, moteur de règles Z3, passerelle SAS expert
 
 Ouvre le Cycle IX (étapes 120 à 125), consacré aux agents IA en cabinet comptable. 122 étapes achevées sur 125.
