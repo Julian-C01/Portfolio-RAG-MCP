@@ -1704,11 +1704,11 @@ Limites : aucun ERP Cegid n'est connecté, les lectures portent sur un grand liv
 |---|---|---|
 | 123 | `src/rapprochement_bancaire_z3.py` | Rapproche les mouvements bancaires (512) des comptes de tiers (401, 411), une facture à la fois ou par groupes de 2 à 4. Chaque proposition est prouvée par Z3 au centime. La confiance est plafonnée en cas d'ambiguïté, et un IBAN qui change déclenche une alerte pour l'expert. |
 | 124 | `src/controle_tva_revision_z3.py` | Compare la TVA collectée comptabilisée à la TVA théorique par taux, sous preuve Z3. Signale les comptes d'attente non soldés, les caisses et banques créditrices et les doublons fournisseurs probables, dans une note scellée par SHA-256. |
-| 125 | `src/cockpit_cabinet_comptable.py` | Cockpit web local qui joue trois scénarios : saisie validée par l'expert, boucle MCP neutralisée, écriture rejetée par une règle fiscale. Il enchaîne le pare-feu RGPD (115) et les étapes 120 à 122. |
+| 125 | `src/cockpit_cabinet_comptable.py` | Cockpit web local qui joue trois scénarios : saisie validée par l'expert, boucle MCP neutralisée, écriture rejetée par une règle fiscale. Il enchaîne le pare-feu RGPD (115) et les étapes 120 à 122. Deux panneaux lancent en direct les étapes 123 (rapprochement 512, alerte IBAN) et 124 (TVA CA3 multi-taux, révision des comptes 471 et 530). |
 
 `python -m src.cockpit_cabinet_comptable --ouvrir` ouvre le cockpit sur http://127.0.0.1:8805/.
 
-Limites : le cockpit est une démonstration sur des données fictives. Il n'appelle aucun modèle de langage, son ERP est simulé en mémoire et l'expert n'est pas authentifié. Il n'utilise pas encore les étapes 123 et 124, qui s'appellent depuis Python. Le rapprochement ne gère ni le lettrage partiel ni la compensation entre facture et avoir. Le contrôle de TVA ne cadre que la TVA collectée, et ne remplit ni ne télétransmet aucune déclaration CA3. Un doublon signalé est probable, pas prouvé.
+Limites : le cockpit est une démonstration sur des données fictives. Il n'appelle aucun modèle de langage, son ERP est simulé en mémoire et l'expert n'est pas authentifié. Ses panneaux de rapprochement et de TVA tournent sur des jeux d'essai fixes : ils n'importent ni relevé ni balance. Le rapprochement ne gère ni le lettrage partiel ni la compensation entre facture et avoir. Le contrôle de TVA ne cadre que la TVA collectée, et ne remplit ni ne télétransmet aucune déclaration CA3. Un doublon signalé est probable, pas prouvé.
 
 ## English summary
 

@@ -233,6 +233,86 @@ def test_scenarios_en_parallele(demo):
     assert demo.etat()["audit"]["integre"] and demo.etat()["compteurs"]["lots_statues"] == 3
 
 
+# --- Contrôles Z3 : rapprochement (étape 123), TVA et révision (étape 124) ---
+
+
+def test_rapprochement_groupe_lettre_et_iban_divergent_retenu(demo):
+    r = demo.controler_rapprochement_z3()
+    assert r["reussi"] and r["verdict"] == "FRAUDE_IBAN_BLOQUEE" and r["donnees_fictives"]
+    par_statut = {x["statut"]: x for x in r["lettrages"]}
+    assert set(par_statut) == {"LETTRE_Z3", "ALERTE_FRAUDE_IBAN"} and len(r["lettrages"]) == 2
+    assert [x["mouvement"]["id"] for x in r["lettrages"]] == ["BQ-1124", "BQ-1127"]
+    groupe, fraude = par_statut["LETTRE_Z3"], par_statut["ALERTE_FRAUDE_IBAN"]
+    assert len(groupe["ecritures"]) == 3 and groupe["prouve_z3"] and groupe["alerte_securite"] is None
+    centimes = sum(round(float(e["montant"]) * 100) for e in groupe["ecritures"])
+    assert centimes == round(float(groupe["mouvement"]["montant"]) * 100) == 495995
+    # Le montant frauduleux est juste au centime : seul l'IBAN trahit le virement.
+    assert fraude["prouve_z3"] and fraude["score_confiance"] <= 0.30
+    assert fraude["alerte_securite"] == "ALERTE_CHANGEMENT_IBAN_EXPERT_REQUIS"
+    assert fraude["mouvement"]["iban"] != fraude["ecritures"][0]["iban"]
+    assert r["mouvements_en_suspens"] == r["ecritures_non_lettrees"] == []
+    texte = json.dumps(r, ensure_ascii=False)
+    assert all(iban not in texte and iban.replace(" ", "") not in texte for iban in (cc.IBAN_CONNU, cc.IBAN_NOUVEAU))
+
+
+def test_rapprochement_sans_changement_d_iban_ne_crie_pas_a_la_fraude(demo, monkeypatch):
+    sains = tuple(cc.replace(m, iban_tiers=cc.IBAN_CONNU) for m in cc.MOUVEMENTS_512)
+    monkeypatch.setattr(cc, "MOUVEMENTS_512", sains)
+    r = demo.controler_rapprochement_z3()
+    assert {x["statut"] for x in r["lettrages"]} == {"LETTRE_Z3"}
+    assert not r["reussi"] and r["verdict"] == "ECHEC_DEMONSTRATION"
+
+
+def test_tva_multi_taux_prouvee_et_revision_en_alerte(demo):
+    r = demo.controler_tva_revision_z3()
+    assert r["reussi"] and r["verdict"] == "CA3_PROUVEE_REVISION_A_CORRIGER" and r["donnees_fictives"]
+    ca3, revision = r["ca3"], r["revision"]
+    assert [x["taux_pourcent"] for x in ca3["taux"]] == [5.5, 10.0, 20.0]
+    assert [x["tva_theorique"] for x in ca3["taux"]] == ["1012.00", "3265.00", "9456.00"]
+    assert {x["statut"] for x in ca3["taux"]} == {ca3["statut"]} == {"EQUILIBRE_PROUVE_Z3"} and ca3["equilibre_z3"]
+    assert (ca3["tva_theorique"], ca3["tva_comptabilisee"], ca3["ecart"], ca3["tva_nette"]) == (
+        "13733.00", "13733.00", "0.00", "5518.40")
+    alertes = {a["compte_concerne"]: a for a in revision["alertes"]}
+    assert set(alertes) == {"471000", "530000"} and {a["severite"] for a in alertes.values()} == {"CRITIQUE"}
+    assert alertes["471000"]["code_controle"] == "ATTENTE_471_NON_SOLDE" and alertes["471000"]["montant_ecart_eur"] == "1250.00"
+    assert revision["note_verifiee"] and revision["statut_apres_regularisation"] == "AUCUNE_ANOMALIE_DETECTEE"
+
+
+def test_ecart_de_tva_jamais_presente_comme_prouve(demo, monkeypatch):
+    premiere, *autres = cc.VENTES_CA3
+    monkeypatch.setattr(cc, "VENTES_CA3", ((*premiere[:4], premiere[4] + 0.01), *autres))
+    r = demo.controler_tva_revision_z3()
+    assert not r["reussi"] and not r["ca3"]["equilibre_z3"] and r["ca3"]["statut"] == r["ca3"]["taux"][0]["statut"] == "ECART_TVA"
+
+
+def test_jeux_z3_equilibres_et_fictifs(demo):
+    for lot in (cc.ECRITURES_REVISION[1:], cc.REGULARISATIONS):  # la facture 401 est un extrait, sans sa contrepartie
+        assert sum(round(100 * (e.get("debit", 0) - e.get("credit", 0))) for e in lot) == 0
+    rapprochement, tva = demo.controler_rapprochement_z3(), demo.controler_tva_revision_z3()
+    assert {r["cabinet"] for r in (rapprochement, tva)} == {"Cabinet Horizon Conseil"}
+    assert (rapprochement["dossier"], tva["dossier"]) == ("SAS Atelier Lumière", "SARL Martin BTP")
+    assert demo.etat()["compteurs"]["preuves_z3"] == 8 and len(demo.etat()["evenements"]) == 2
+
+
+@pytest.mark.parametrize("chemin", ["/api/rapprochement-z3", "/api/controle-tva-z3"])
+def test_http_controles_z3(serveur, chemin):
+    code, r, _ = appeler(serveur, "POST", chemin, {})
+    assert code == 200 and r["reussi"] and chemin.endswith(r["scenario"])
+    assert appeler(serveur, "GET", chemin)[0] == 405
+    assert appeler(serveur, "POST", chemin, {}, Origin="http://pirate.exemple")[0] == 403
+    with ThreadPoolExecutor(4) as fils:  # chaque requête a son propre contexte Z3
+        assert all(x[1]["verdict"] == r["verdict"] for x in fils.map(lambda _: appeler(serveur, "POST", chemin, {}), range(4)))
+
+
+def test_page_contient_les_deux_panneaux_z3():
+    page = cc.generer_page_html_cockpit()
+    for repere in ("Rapprochement Bancaire (512) &amp; Anti-Fraude IBAN Z3", "Contrôle TVA CA3 Multi-Taux &amp; Révision Cycles",
+                   'data-controle="rapprochement-z3"', 'data-controle="controle-tva-z3"', "LETTRE_Z3", "ALERTE_FRAUDE_IBAN"):
+        assert repere in page
+    vues = re.findall(r'data-vue="(\w+)"', page)
+    assert len(vues) == 3 and all(page.count(f'id="{vue}"') == 1 for vue in vues)
+
+
 # --- Page ---
 
 

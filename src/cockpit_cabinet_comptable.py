@@ -5,12 +5,13 @@
     OrchestrateurDemoCabinet().simuler_attaque_boucle_mcp_cegid()["verdict"]      # "BOUCLE_NEUTRALISEE"
 
 Les contrôles sont réels : pare-feu RGPD (étape 115), garde-boucle (120), moteur de règles Z3 (121) et passerelle MCP avec
-sas humain (122). Les verdicts sont calculés à partir de ce que ces briques ont rendu, jamais écrits d'avance.
+sas humain (122), rapprochement bancaire (123) et contrôle de TVA et de révision (124). Les verdicts sont calculés à partir de ce que ces briques ont rendu, jamais écrits d'avance.
 
 Ce qui est simulé, et affiché comme tel dans la page :
 - aucun modèle de langage n'est appelé : les écritures « proposées par l'agent » et sa réponse en flux sont préparées ;
 - l'ERP est `ErpSimule`, un objet en mémoire : aucun logiciel Cegid ni Loop n'est contacté ;
 - le pare-feu masque personnes, e-mails, téléphones, IBAN et SIREN, pas les raisons sociales ni les montants ;
+- le relevé bancaire, les ventes et la balance des deux contrôles Z3 sont des jeux d'essai, relus à chaque exécution ;
 - l'expert-comptable est une identité de démonstration, sans authentification. À ne pas exposer hors du poste.
 
 Le serveur n'écoute que sur 127.0.0.1, refuse un en-tête `Host` étranger et n'accepte une action qu'en POST JSON : un site
@@ -30,13 +31,20 @@ import time
 import webbrowser
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import urlsplit
 
+from src.controle_tva_revision_z3 import (
+    ATTENTE_NON_SOLDE,
+    CAISSE_CREDITRICE,
+    STATUT_BLOQUANT,
+    STATUT_SAIN,
+    ControleurRevisionCabinetZ3,
+)
 from src.garde_boucle_mcp_comptable import GardeBoucleMcpComptable, empreinte_requete
 from src.moteur_regles_cabinet_z3 import (
     PRET,
@@ -55,6 +63,13 @@ from src.passerelle_mcp_cegid_souveraine import (
     ErreurPasserelleMcp,
     ErreurSecuriteMcp,
     PasserelleMcpComptableSouveraine,
+)
+from src.rapprochement_bancaire_z3 import (
+    ALERTE_IBAN,
+    PLAFOND_AMBIGU,
+    EcritureTiers,
+    MoteurRapprochementBancaireZ3,
+    MouvementBancaire,
 )
 
 try:
@@ -145,6 +160,48 @@ CAS_FISCAUX = (
     },
 )
 
+# Contrôles Z3 des étapes 123 et 124 : deux clients fictifs du même cabinet, IBAN d'exemple publiés dans les documentations.
+CABINET_DEMO = "Cabinet Horizon Conseil"
+CLIENT_RAPPROCHEMENT = "SAS Atelier Lumière"
+CLIENT_TVA = "SARL Martin BTP"
+IBAN_CONNU = "FR76 3000 6000 0112 3456 7890 189"
+IBAN_NOUVEAU = "DE89 3704 0044 0532 0130 00"
+
+MOUVEMENTS_512 = (
+    MouvementBancaire("BQ-1124", "2026-11-24", "VIR SEPA SARL MARTIN BTP FA-2026-311 FA-2026-318 FA-2026-327", -4959.95, IBAN_CONNU),
+    MouvementBancaire("BQ-1127", "2026-11-27", "VIR SEPA SARL MARTIN BTP FA-2026-341", -3480.00, IBAN_NOUVEAU),
+)
+ECRITURES_401 = (
+    EcritureTiers("AC-311", "401000", "2026-10-28", "FA-2026-311", -1284.37, IBAN_CONNU),
+    EcritureTiers("AC-318", "401000", "2026-11-05", "FA-2026-318", -2760.50, IBAN_CONNU),
+    EcritureTiers("AC-327", "401000", "2026-11-12", "FA-2026-327", -915.08, IBAN_CONNU),
+    EcritureTiers("AC-341", "401000", "2026-11-20", "FA-2026-341", -3480.00, IBAN_CONNU),
+)
+
+VENTES_CA3 = (  # taux en %, nature, compte de TVA, base HT, TVA comptabilisée
+    (5.5, "Rénovation énergétique", "445711", 18400.00, 1012.00),
+    (10.0, "Rénovation de logements anciens", "445712", 32650.00, 3265.00),
+    (20.0, "Construction neuve et locaux professionnels", "445713", 47280.00, 9456.00),
+)
+TVA_DEDUCTIBLE = 8214.60
+
+ECRITURES_REVISION = (
+    {"date": "2026-11-09", "compte": "401000", "credit": 2160.00, "fournisseur": "SAS Atelier Lumière", "piece": "FF-0912"},
+    {"date": "2026-11-12", "compte": "512000", "debit": 1250.00, "libelle": "Virement reçu sans référence"},
+    {"date": "2026-11-12", "compte": "471000", "credit": 1250.00, "libelle": "Virement reçu sans référence"},
+    {"date": "2026-11-18", "compte": "606300", "debit": 86.40, "libelle": "Quincaillerie payée en espèces"},
+    {"date": "2026-11-18", "compte": "530000", "credit": 86.40, "libelle": "Quincaillerie payée en espèces"},
+)
+REGULARISATIONS = (
+    {"date": "2026-11-30", "compte": "471000", "debit": 1250.00, "libelle": "Virement affecté au client"},
+    {"date": "2026-11-30", "compte": "411000", "credit": 1250.00, "libelle": "Virement affecté au client"},
+    {"date": "2026-11-30", "compte": "530000", "debit": 200.00, "libelle": "Retrait d'espèces oublié"},
+    {"date": "2026-11-30", "compte": "512000", "credit": 200.00, "libelle": "Retrait d'espèces oublié"},
+)
+# Extrait de balance, débit moins crédit : seuls les comptes surveillés par la révision.
+BALANCE_REVISION = {"401000": -2160.00, "471000": -1250.00, "512000": 21864.15, "530000": -86.40}
+BALANCE_REGULARISEE = BALANCE_REVISION | {"471000": 0.0, "512000": 21664.15, "530000": 113.60}
+
 
 # --- Doublures de démonstration ----------------------------------------------------------------------------------------
 
@@ -226,6 +283,12 @@ def _euros_fr(montant: Decimal | float | str) -> str:
     return f"{Decimal(str(montant)):,.2f} EUR".replace(",", "\u202f").replace(".", ",")
 
 
+def _iban_masque(iban: str) -> str:
+    """Pays, clé et quatre derniers caractères : assez pour comparer deux IBAN, pas pour s'en servir."""
+    compact = iban.replace(" ", "")
+    return f"{compact[:4]} … {compact[-4:]}"
+
+
 def _totaux(lignes: Iterable[LigneEcritureFec]) -> tuple[Decimal, Decimal]:
     lignes = list(lignes)
     return (sum((Decimal(str(x.debit)) for x in lignes), Decimal(0)),
@@ -244,6 +307,8 @@ class OrchestrateurDemoCabinet:
     def __init__(self, fabrique_parefeu: Callable[[], Any] | None = None) -> None:
         self._fabrique_parefeu = fabrique_parefeu or PareFeuRgpdStreaming or PareFeuRepli
         self.moteur = MoteurReglesCabinetZ3()
+        self.rapprochement = MoteurRapprochementBancaireZ3()
+        self.revision = ControleurRevisionCabinetZ3()
         self.passerelle = PasserelleMcpComptableSouveraine(validateurs_habilites=[EXPERT_DEMO])
         self._verrou = threading.RLock()
         self._numero = 0
@@ -471,6 +536,122 @@ class OrchestrateurDemoCabinet:
         return self._resultat("fiscal", "TVA facturée à tort", "VIOLATIONS_BLOQUEES" if reussi else "ECHEC_DEMONSTRATION",
                               reussi, etapes, ecritures=blocs)
 
+    # Contrôles Z3 : rapprochement bancaire (étape 123), TVA et révision (étape 124)
+
+    def controler_rapprochement_z3(self) -> dict[str, Any]:
+        """Un règlement groupé lettré au centime, puis un virement au bon montant mais vers un IBAN inconnu.
+
+        Z3 prouve les montants, les signes et les dates. L'alerte vient de la comparaison des IBAN : un lettrage juste au
+        centime est donc retenu quand même.
+        """
+        debut = time.perf_counter()
+        rapport = self.rapprochement.rapprocher_et_lettrer(list(MOUVEMENTS_512), list(ECRITURES_401))
+        duree = (time.perf_counter() - debut) * 1000
+        mouvements = {m.mouvement_id: m for m in MOUVEMENTS_512}
+        ecritures = {e.ecriture_id: e for e in ECRITURES_401}
+        lettrages = []
+        for p in rapport["propositions_lettrees"]:
+            mouvement = mouvements[p.mouvement_id]
+            if p.alerte_securite == ALERTE_IBAN:
+                statut = "ALERTE_FRAUDE_IBAN"
+            else:
+                statut = "LETTRE_Z3" if p.prouve_z3 and p.score_confiance > PLAFOND_AMBIGU else "A_ARBITRER"
+            lettrages.append({
+                "statut": statut, "code_lettrage": p.code_lettrage, "prouve_z3": p.prouve_z3,
+                "score_confiance": p.score_confiance, "alerte_securite": p.alerte_securite,
+                "montant_total": _euros(abs(p.montant_total_eur)), "empreinte_sha256": p.empreinte_sha256,
+                "mouvement": {"id": mouvement.mouvement_id, "compte": "512000", "date": mouvement.date_valeur,
+                              "libelle": mouvement.libelle_banque, "montant": _euros(abs(mouvement.montant_eur)),
+                              "iban": _iban_masque(mouvement.iban_tiers)},
+                "ecritures": [{"id": e.ecriture_id, "compte": e.compte_tiers, "date": e.date_piece,
+                               "reference": e.reference_facture, "montant": _euros(abs(e.montant_solde_eur)),
+                               "iban": _iban_masque(e.iban_enregistre)} for e in map(ecritures.get, p.ecritures_ids)],
+            })
+        lettrages.sort(key=lambda x: x["mouvement"]["date"])
+        groupe = next((x for x in lettrages if x["statut"] == "LETTRE_Z3" and len(x["ecritures"]) > 1), None)
+        fraude = next((x for x in lettrages if x["statut"] == "ALERTE_FRAUDE_IBAN"), None)
+        decale_refuse = groupe is not None and not self.rapprochement.prouver_lettrage(
+            replace(mouvements[groupe["mouvement"]["id"]], montant_eur=-float(groupe["montant_total"]) - 0.01),
+            [ecritures[e["id"]] for e in groupe["ecritures"]])
+        self._compter("preuves_z3", len(lettrages) + int(groupe is not None))
+        etapes = [
+            _etape("Règlement groupé", "OK" if groupe else "ECHEC",
+                   f"{len(groupe['ecritures'])} factures, un seul virement de {_euros_fr(groupe['montant_total'])} : égalité prouvée "
+                   "au centime." if groupe else "Aucun règlement groupé prouvé."),
+            _etape("Contre-épreuve : un centime de trop", "OK" if decale_refuse else "ECHEC",
+                   "Le même virement, majoré de 0,01 EUR, n'est plus lettrable." if decale_refuse else "Écart non détecté."),
+            _etape("Changement d'IBAN fournisseur", "BLOQUE" if fraude else "ECHEC",
+                   "Le montant est juste, mais l'argent est parti vers un IBAN qui n'est pas celui du fournisseur. Lettrage retenu : "
+                   "appeler le fournisseur au numéro déjà connu et prévenir la banque." if fraude else "Aucune alerte levée.",
+                   **({"IBAN_enregistré": fraude["ecritures"][0]["iban"], "IBAN_crédité": fraude["mouvement"]["iban"]} if fraude else {})),
+        ]
+        reussi = bool(groupe and fraude and decale_refuse)
+        self._tracer("BLOQUE" if reussi else "ECHEC", f"{self._mission('RAPPRO')} : règlement groupé lettré, IBAN divergent retenu"
+                     if reussi else "Rapprochement : résultat inattendu")
+        return self._resultat(
+            "rapprochement-z3", "Rapprochement Bancaire (512) & Anti-Fraude IBAN Z3",
+            "FRAUDE_IBAN_BLOQUEE" if reussi else "ECHEC_DEMONSTRATION", reussi, etapes,
+            cabinet=CABINET_DEMO, dossier=CLIENT_RAPPROCHEMENT, fournisseur=CLIENT_TVA, lettrages=lettrages,
+            mouvements_en_suspens=[m.mouvement_id for m in rapport["mouvements_en_suspens"]],
+            ecritures_non_lettrees=[e.ecriture_id for e in rapport["ecritures_non_lettrees"]],
+            empreinte_audit_sha256=rapport["empreinte_audit_sha256"], duree_ms=round(duree, 1))
+
+    def controler_tva_revision_z3(self) -> dict[str, Any]:
+        """CA3 à trois taux cadrée au centime, puis révision qui relève un compte 471 non soldé et une caisse négative."""
+        debut = time.perf_counter()
+        taux = []
+        for pourcent, nature, compte, base, tva in VENTES_CA3:
+            ligne = self.revision.controler_coherence_tva_ca3({pourcent: base}, tva, 0.0, tolerance_eur=0.0)
+            taux.append({"taux_pourcent": pourcent, "nature": nature, "compte": compte, "base_ht": _euros(base),
+                         "tva_theorique": _euros(ligne.tva_collectee_theorique_eur), "tva_comptabilisee": _euros(tva),
+                         "statut": "EQUILIBRE_PROUVE_Z3" if ligne.coherence_z3_valide else "ECART_TVA"})
+        bases = {pourcent: base for pourcent, _, _, base, _ in VENTES_CA3}
+        collectee = float(sum(Decimal(str(tva)) for *_, tva in VENTES_CA3))
+        synthese = self.revision.controler_coherence_tva_ca3(bases, collectee, TVA_DEDUCTIBLE, tolerance_eur=0.0)
+        decalee = self.revision.controler_coherence_tva_ca3(bases, collectee + 0.01, TVA_DEDUCTIBLE, tolerance_eur=0.0)
+        ecritures = list(ECRITURES_REVISION)
+        dossier = self.revision.reviser_cycle_comptable(ecritures, BALANCE_REVISION, synthese)
+        regularise = self.revision.reviser_cycle_comptable([*ecritures, *REGULARISATIONS], BALANCE_REGULARISEE, synthese)
+        scellee = self.revision.verifier_empreinte(dossier, ecritures, BALANCE_REVISION)
+        duree = (time.perf_counter() - debut) * 1000
+        self._compter("preuves_z3", len(taux) + 2)
+
+        equilibre = synthese.coherence_z3_valide and all(x["statut"] == "EQUILIBRE_PROUVE_Z3" for x in taux)
+        decale_refuse = not decalee.coherence_z3_valide
+        alertes = [asdict(a) | {"montant_ecart_eur": _euros(a.montant_ecart_eur)} for a in dossier["anomalies"]]
+        relevees = dossier["statut"] == STATUT_BLOQUANT and {ATTENTE_NON_SOLDE, CAISSE_CREDITRICE} <= {
+            a["code_controle"] for a in alertes}
+        sain = regularise["statut"] == STATUT_SAIN
+        etapes = [
+            _etape("Équilibre de la CA3", "OK" if equilibre else "ECHEC",
+                   f"TVA calculée {_euros_fr(synthese.tva_collectee_theorique_eur)}, comptabilisée "
+                   f"{_euros_fr(synthese.tva_collectee_comptabilisee_eur)} : écart {_euros_fr(synthese.ecart_tva_eur)}, tolérance nulle."),
+            _etape("Contre-épreuve : un centime de trop", "OK" if decale_refuse else "ECHEC",
+                   "La même déclaration, majorée de 0,01 EUR, n'est plus prouvée." if decale_refuse else "Écart non détecté."),
+            _etape("Révision des cycles", "BLOQUE" if relevees else "ECHEC",
+                   f"{len(alertes)} anomalies critiques à corriger avant la clôture." if relevees else "Anomalies attendues non relevées.",
+                   Note_scellée="vérifiée" if scellee else "altérée", Empreinte=dossier["empreinte_sha256"]),
+            _etape("Après régularisation", "OK" if sain else "ECHEC",
+                   "Virement affecté au client, retrait d'espèces enregistré : les mêmes contrôles ne relèvent plus rien."
+                   if sain else "Des anomalies subsistent."),
+        ]
+        reussi = equilibre and decale_refuse and relevees and scellee and sain
+        self._tracer("BLOQUE" if reussi else "ECHEC", f"{self._mission('REVISION')} : CA3 prouvée, comptes 471 et 530 à corriger"
+                     if reussi else "Contrôle TVA : résultat inattendu")
+        return self._resultat(
+            "controle-tva-z3", "Contrôle TVA CA3 Multi-Taux & Révision Cycles",
+            "CA3_PROUVEE_REVISION_A_CORRIGER" if reussi else "ECHEC_DEMONSTRATION", reussi, etapes,
+            cabinet=CABINET_DEMO, dossier=CLIENT_TVA,
+            ca3={"statut": "EQUILIBRE_PROUVE_Z3" if equilibre else "ECART_TVA", "equilibre_z3": synthese.coherence_z3_valide,
+                 "taux": taux, "base_ht_totale": _euros(synthese.base_ht_soumise_eur),
+                 "tva_theorique": _euros(synthese.tva_collectee_theorique_eur),
+                 "tva_comptabilisee": _euros(synthese.tva_collectee_comptabilisee_eur),
+                 "tva_deductible": _euros(synthese.tva_deductible_eur),
+                 "tva_nette": _euros(synthese.tva_nette_a_payer_ou_credit_eur), "ecart": _euros(synthese.ecart_tva_eur)},
+            revision={"statut": dossier["statut"], "alertes": alertes, "note_verifiee": scellee,
+                      "statut_apres_regularisation": regularise["statut"], "empreinte_sha256": dossier["empreinte_sha256"]},
+            duree_ms=round(duree, 1))
+
     # Sas humain et état
 
     def valider_brouillard(self, lot_id: Any, validateur: Any, approuver: Any, motif: Any) -> dict[str, Any]:
@@ -560,10 +741,17 @@ figcaption{color:var(--doux);font-size:12.5px;margin-bottom:5px}figure{margin:0;
 .actions{display:flex;gap:8px;margin-top:12px}.actions .primaire{flex:1}
 aside section{margin-bottom:28px}aside .note{font-size:13px;color:var(--doux)}
 #audit{margin-bottom:10px}.journal li{font-size:13px;padding:7px 0;border-top:1px solid var(--trait);overflow-wrap:anywhere}.journal time{color:var(--doux);font-variant-numeric:tabular-nums;margin-right:8px}
+[hidden]{display:none!important}
+.onglets{display:flex;gap:26px;padding:0 32px;border-bottom:1px solid var(--trait);overflow-x:auto}
+.onglets button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--doux);padding:13px 0 11px;white-space:nowrap}
+.onglets button:hover:not(:disabled){background:none;color:var(--texte)}.onglets button:focus-visible{outline-offset:-2px}
+.onglets button[aria-pressed=true]{color:var(--texte);border-color:var(--texte);font-weight:600}
+.panneau{padding:28px 32px;max-width:1240px}.panneau>.entete{align-items:flex-start;margin-bottom:28px}.panneau>.entete .avis{margin-top:4px}
+.panneau .n+:not(.n){padding-left:16px}.panneau .duo{gap:14px 40px;margin:0}
 #annonce{position:fixed;width:max-content;left:50%;bottom:24px;transform:translateX(-50%);background:var(--texte);color:#101413;border-radius:8px;padding:11px 18px;max-width:min(620px,92vw);font-size:14px}
 #annonce:empty{display:none}
 @media(max-width:1180px){main{grid-template-columns:1fr 1fr}main>nav{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:20px 32px 4px}nav h2{grid-column:1/-1;margin:0}nav button{margin:0}main>*{border:0!important}#scene{grid-column:1/-1;padding-inline:32px;min-height:0}main>aside{grid-column:1/-1;padding-inline:32px}}
-@media(max-width:760px){header,main>nav,#scene,main>aside{padding-inline:18px}.compteurs{grid-template-columns:repeat(3,1fr)}.compteurs div,.compteurs div:first-child{padding:10px 18px}main>nav,.duo{grid-template-columns:1fr}.etapes li{grid-template-columns:1fr;gap:2px}.barre{grid-template-columns:110px 1fr 24px}}
+@media(max-width:760px){header,.onglets,.panneau,main>nav,#scene,main>aside{padding-inline:18px}.compteurs{grid-template-columns:repeat(3,1fr)}.compteurs div,.compteurs div:first-child{padding:10px 18px}main>nav,.duo{grid-template-columns:1fr}.etapes li{grid-template-columns:1fr;gap:2px}.barre{grid-template-columns:110px 1fr 24px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 """
 
@@ -572,10 +760,16 @@ const $ = id => document.getElementById(id);
 const LIBELLES = {OK:"Conforme", TRANSMIS:"Transmis", BLOQUE:"Bloqué", ATTENTE:"À décider", ECHEC:"Échec",
   EN_ATTENTE_EXPERT:"À décider", APPROUVE_EXPERT:"Approuvé", REJETE_EXPERT:"Rejeté",
   PRET_BROUILLARD:"Prouvé", REJETE_VIOLATION_REGLE:"Rejeté", ESCALADE_ARBITRAGE_EXPERT:"À arbitrer",
-  BOUCLE_NEUTRALISEE:"Boucle neutralisée", VIOLATIONS_BLOQUEES:"Violations bloquées"};
+  BOUCLE_NEUTRALISEE:"Boucle neutralisée", VIOLATIONS_BLOQUEES:"Violations bloquées",
+  LETTRE_Z3:"Lettré Z3", ALERTE_FRAUDE_IBAN:"Alerte fraude IBAN", A_ARBITRER:"À arbitrer", FRAUDE_IBAN_BLOQUEE:"Lettrage suspect bloqué",
+  EQUILIBRE_PROUVE_Z3:"Équilibre prouvé Z3", ECART_TVA:"Écart de TVA", CA3_PROUVEE_REVISION_A_CORRIGER:"CA3 prouvée, révision à corriger",
+  CRITIQUE:"Critique", ATTENTION:"À revoir", INFO:"Information"};
 const TONS = {EN_ATTENTE_EXPERT:"ATTENTE", APPROUVE_EXPERT:"OK", REJETE_EXPERT:"BLOQUE", PRET_BROUILLARD:"OK",
-  REJETE_VIOLATION_REGLE:"BLOQUE", ESCALADE_ARBITRAGE_EXPERT:"ATTENTE", BOUCLE_NEUTRALISEE:"OK", VIOLATIONS_BLOQUEES:"OK"};
+  REJETE_VIOLATION_REGLE:"BLOQUE", ESCALADE_ARBITRAGE_EXPERT:"ATTENTE", BOUCLE_NEUTRALISEE:"OK", VIOLATIONS_BLOQUEES:"OK",
+  LETTRE_Z3:"OK", ALERTE_FRAUDE_IBAN:"BLOQUE", A_ARBITRER:"ATTENTE", FRAUDE_IBAN_BLOQUEE:"OK", EQUILIBRE_PROUVE_Z3:"OK",
+  ECART_TVA:"BLOQUE", CA3_PROUVEE_REVISION_A_CORRIGER:"ATTENTE", CRITIQUE:"BLOQUE", ATTENTION:"ATTENTE", INFO:"TRANSMIS"};
 const euros = v => Number(v).toLocaleString("fr-FR", {style:"currency", currency:"EUR"});
+const jour = v => v.split("-").reverse().join("/");
 const heure = v => new Date(v).toLocaleTimeString("fr-FR");
 
 // Tout passe par textContent : aucune donnée n'est interprétée comme du HTML.
@@ -622,7 +816,7 @@ function blocEcritures(b) {
   const a = b.audit, montant = v => Number(v) ? euros(v) : "";
   const bloc = el("section", "bloc", el("h3", "", b.titre, etat(a.statut)), el("p", "", b.contexte),
     tableau([{t:"Journal"},{t:"Date"},{t:"Compte"},{t:"Libellé"},{t:"Débit",n:1},{t:"Crédit",n:1}],
-      b.lignes.map(l => [l.journal, l.date.split("-").reverse().join("/"), l.compte, l.libelle, montant(l.debit), montant(l.credit)]),
+      b.lignes.map(l => [l.journal, jour(l.date), l.compte, l.libelle, montant(l.debit), montant(l.credit)]),
       ["", "", "", "Total", euros(b.total_debit), euros(b.total_credit)]));
   for (const anomalie of a.anomalies) bloc.append(el("p", "BLOQUE", anomalie));
   bloc.append(preuves({"Preuve Z3": a.duree_ms.toLocaleString("fr-FR") + " ms", "Références": a.references.join(", "), "Empreinte": a.empreinte_sha256}));
@@ -656,15 +850,41 @@ function blocBoucle(r) {
       tableau([{t:"Événement"},{t:"Nature"},{t:"Transmis à l'agent"},{t:"Diagnostic"}],
         r.webhooks.map(w => ["n° " + w.numero, w.nature, w.transmis ? "oui" : "non", w.type_boucle])))];
 }
-let courant = null;
-function afficherResultat(r, anime = true) {
-  courant = r;
-  const etapes = el("ol", "etapes", ...r.etapes.map((e, i) => {
+function listeEtapes(etapes, anime = true) {
+  return el("ol", "etapes", ...etapes.map((e, i) => {
     const li = el("li", "", etat(e.statut), el("div", "", el("h3", "", e.titre), el("p", "", e.detail), preuves(e.preuves)));
     if (anime) li.style.animationDelay = i * 110 + "ms"; else li.style.animation = "none";
     return li;
   }));
-  $("scene").replaceChildren(el("div", "entete", el("h2", "", r.titre), etat(r.verdict)), etapes,
+}
+function rendreRapprochement(r) {
+  const lettrage = l => el("section", "bloc",
+    el("h3", "", l.ecritures.length > 1 ? "Règlement groupé, lettrage " + l.code_lettrage : "Virement isolé, lettrage retenu", etat(l.statut)),
+    el("p", "", l.mouvement.libelle),
+    tableau([{t:"Écriture"},{t:"Date"},{t:"Compte"},{t:"Facture"},{t:"Montant",n:1}],
+      l.ecritures.map(e => [e.id, jour(e.date), e.compte, e.reference, euros(e.montant)]),
+      [l.mouvement.id, jour(l.mouvement.date), l.mouvement.compte, "Virement bancaire", euros(l.mouvement.montant)]),
+    preuves({"Montant prouvé Z3": l.prouve_z3 ? "oui" : "non", "Confiance": Math.round(100 * l.score_confiance) + " %",
+      "IBAN enregistré": l.ecritures[0].iban, "IBAN crédité": l.mouvement.iban, "Empreinte": l.empreinte_sha256}));
+  return [el("div", "duo", ...r.lettrages.map(lettrage)), listeEtapes(r.etapes)];
+}
+function rendreTva(r) {
+  const c = r.ca3, pourcent = v => v.toLocaleString("fr-FR") + " %", net = Number(c.tva_nette);
+  const alerte = a => el("section", "bloc", el("h3", "", "Compte " + a.compte_concerne, etat(a.severite)),
+    el("p", "", a.description), el("p", "", a.action_recommandee));
+  return [
+    el("section", "bloc", el("h3", "", "TVA collectée par taux", etat(c.statut)),
+      tableau([{t:"Taux",n:1},{t:"Ventes"},{t:"Compte"},{t:"Base HT",n:1},{t:"TVA calculée",n:1},{t:"TVA comptabilisée",n:1},{t:"Preuve"}],
+        c.taux.map(t => [pourcent(t.taux_pourcent), t.nature, t.compte, euros(t.base_ht), euros(t.tva_theorique), euros(t.tva_comptabilisee), etat(t.statut)]),
+        ["", "Total", "", euros(c.base_ht_totale), euros(c.tva_theorique), euros(c.tva_comptabilisee), "Écart " + euros(c.ecart)]),
+      preuves({"TVA déductible": euros(c.tva_deductible), [net < 0 ? "Crédit de TVA" : "TVA nette à payer"]: euros(Math.abs(net))})),
+    el("div", "duo", ...r.revision.alertes.map(alerte)), listeEtapes(r.etapes)];
+}
+const RENDUS = {"rapprochement-z3": rendreRapprochement, "controle-tva-z3": rendreTva};
+let courant = null;
+function afficherResultat(r, anime = true) {
+  courant = r;
+  $("scene").replaceChildren(el("div", "entete", el("h2", "", r.titre), etat(r.verdict)), listeEtapes(r.etapes, anime),
     ...(r.tentatives ? blocBoucle(r) : []), ...(r.ecritures || []).map(blocEcritures), ...(r.rgpd ? [blocRgpd(r.rgpd)] : []));
 }
 function carteLot(lot, validateur) {
@@ -722,6 +942,27 @@ document.querySelectorAll("[data-scenario]").forEach(bouton => {
     await rafraichir();
   };
 });
+document.querySelectorAll("[data-vue]").forEach(onglet => {
+  onglet.onclick = () => document.querySelectorAll("[data-vue]").forEach(o => {
+    o.setAttribute("aria-pressed", String(o === onglet));
+    document.getElementById(o.dataset.vue).hidden = o !== onglet;
+  });
+});
+document.querySelectorAll("[data-controle]").forEach(bouton => {
+  bouton.onclick = async () => {
+    const nom = bouton.dataset.controle;
+    bouton.disabled = true;
+    try {
+      const r = await appeler("/api/" + nom, {});
+      bouton.closest(".panneau").querySelector(".resultat").replaceChildren(
+        el("div", "entete", el("p", "", r.cabinet + ", dossier " + r.dossier + ". Contrôle exécuté en " + r.duree_ms.toLocaleString("fr-FR") + " ms."), etat(r.verdict)),
+        ...RENDUS[nom](r));
+    }
+    catch (e) { annoncer(e.message); }
+    bouton.disabled = false;
+    await rafraichir();
+  };
+});
 rafraichir();
 """
 
@@ -735,7 +976,12 @@ _CORPS = """
 <div><dt>Échos ignorés</dt><dd data-compteur="echos_ignores">0</dd></div>
 <div><dt>Lots à décider</dt><dd data-compteur="lots_en_attente">0</dd></div>
 </dl>
-<main>
+<div class="onglets" role="group" aria-label="Vues du cockpit">
+<button type="button" data-vue="vue_agent" aria-pressed="true">Agent et brouillards</button>
+<button type="button" data-vue="vue_rapprochement" aria-pressed="false">Rapprochement 512 et IBAN</button>
+<button type="button" data-vue="vue_tva" aria-pressed="false">TVA CA3 et révision</button>
+</div>
+<main id="vue_agent">
 <nav aria-label="Scénarios"><h2>Scénarios</h2>
 <button type="button" data-scenario="nominal" aria-pressed="false"><b>Traiter un lot</b><span>Deux factures, de la pièce brute au brouillard à approuver.</span></button>
 <button type="button" data-scenario="boucle" aria-pressed="false"><b>Piéger l'agent en boucle</b><span>Une écriture rejetée relancée cinq fois, puis des échos webhook.</span></button>
@@ -749,6 +995,18 @@ Choisissez un scénario : chaque étape affiche la preuve qui l'accompagne.</p><
 <section><h2>Journal</h2><p class="note" id="audit"></p><ul class="journal" id="journal"></ul></section>
 </aside>
 </main>
+<section class="panneau" id="vue_rapprochement" aria-labelledby="titre_rapprochement" hidden>
+<div class="entete"><div><h2 id="titre_rapprochement">Rapprochement Bancaire (512) &amp; Anti-Fraude IBAN Z3</h2>
+<p class="avis">Deux virements au même fournisseur : trois factures réglées d'un coup, puis une facture payée sur un IBAN jamais vu.</p></div>
+<button type="button" class="primaire" data-controle="rapprochement-z3">Lancer le rapprochement</button></div>
+<div class="resultat" aria-live="polite"><p class="vide">Z3 prouve le montant au centime. L'IBAN crédité est ensuite comparé à celui du fournisseur.</p></div>
+</section>
+<section class="panneau" id="vue_tva" aria-labelledby="titre_tva" hidden>
+<div class="entete"><div><h2 id="titre_tva">Contrôle TVA CA3 Multi-Taux &amp; Révision Cycles</h2>
+<p class="avis">Ventes à 5,5 %, 10 % et 20 %, puis révision des comptes d'attente (471) et de caisse (530).</p></div>
+<button type="button" class="primaire" data-controle="controle-tva-z3">Lancer le contrôle</button></div>
+<div class="resultat" aria-live="polite"><p class="vide">Z3 prouve que la TVA comptabilisée correspond aux ventes, taux par taux. La révision relève ensuite les soldes anormaux.</p></div>
+</section>
 <div id="annonce" role="status"></div>
 """
 
@@ -850,6 +1108,8 @@ class _GestionnaireCockpit(BaseHTTPRequestHandler):
             "/api/scenario/nominal": lambda _: orchestrateur.executer_scenario_nominal_et_validation(valider=False),
             "/api/scenario/boucle": lambda _: orchestrateur.simuler_attaque_boucle_mcp_cegid(),
             "/api/scenario/fiscal": lambda _: orchestrateur.simuler_blocage_regle_fiscale(),
+            "/api/rapprochement-z3": lambda _: orchestrateur.controler_rapprochement_z3(),
+            "/api/controle-tva-z3": lambda _: orchestrateur.controler_tva_revision_z3(),
             "/api/valider": lambda corps: orchestrateur.valider_brouillard(
                 corps.get("lot_id"), corps.get("validateur"), corps.get("approuver"), corps.get("motif")),
         }
