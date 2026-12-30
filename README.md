@@ -1,6 +1,8 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Version v3.8.0](https://img.shields.io/badge/version-v3.8.0-blue) ![Roadmap Ingénieur IA : 128 étapes sur 128 complétées](https://img.shields.io/badge/roadmap-128%2F128%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 9 745](https://img.shields.io/badge/tests-9%20745-brightgreen)
+![Version v4.1.0](https://img.shields.io/badge/version-v4.1.0-blue) ![Roadmap Ingénieur IA : 131 étapes sur 131 complétées](https://img.shields.io/badge/roadmap-131%2F131%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 10 061](https://img.shields.io/badge/tests-10%20061-brightgreen)
+
+**v4.1.0 : Cycle X complet (étapes 126 à 131).** Il se clôt avec un gouverneur du GPU local par échéance fiscale, une piste d'audit chaînée et signée par l'expert-comptable, et un simulateur de pannes MCP pour ERP comptable : voir [étapes 129 à 131](#étapes-129-à-131--gouverneur-gpu-local-piste-daudit-merkle-et-chaos-mcp-cegid-clôture-du-cycle-x).
 
 **v3.8.0 : 128 étapes achevées.** Trois contrôles prouvés par Z3 s'ajoutent pour le cabinet comptable : fichier des écritures comptables (FEC), factures, impôt sur les sociétés et bulletin du dirigeant : voir [étapes 126 à 128](#étapes-126-à-128--fec-dgfip-contrôle-de-factures-et-charges-du-dirigeant-prouvés-par-z3).
 
@@ -1723,6 +1725,18 @@ Limites : le cockpit est une démonstration sur des données fictives. Il n'appe
 | 128 | `src/simulateur_charge_sociale_z3.py` | Calcule l'impôt sur les sociétés (15 % jusqu'à 42 500 €, puis 25 %). Contrôle le régime social du dirigeant, les tranches A et B et l'équation du bulletin. Aucun chiffre n'est rendu sans preuve. |
 
 Limites : la preuve porte sur la forme et l'arithmétique, pas sur la sincérité des écritures, et le FEC reste à passer dans l'outil Test Compta Demat de la DGFiP. L'étape 127 ne lit ni PDF ni image, et ne vérifie pas que l'entreprise existe. L'étape 128 suppose un exercice de douze mois et ne calcule ni la contribution de 3,3 %, ni les crédits d'impôt, ni le report des déficits. Ces modules ne sont reliés ni au cockpit ni au serveur MCP.
+
+## Étapes 129 à 131 : gouverneur GPU local, piste d'audit Merkle et chaos MCP Cegid (clôture du Cycle X)
+
+**Livrées (v4.1.0) — 131 étapes achevées, Cycle X complet — 10 061 tests Python (12 ignorés) et 162 tests Rust (1 ignoré).** Trois modules Python, sans nouvelle dépendance ni appel réseau. Le code Rust n'a pas changé depuis la v2.6.0.
+
+| Étape | Module | Ce qu'il fait |
+|---|---|---|
+| 129 | `src/gouverneur_gpu_local_cabinet.py` | Ordonne les missions IA du cabinet sur un seul GPU : TVA CA3 urgente, puis clôture de bilan, puis révision courante. Préempte entre deux étapes, reprend sur un état vérifié par SHA-256, respecte un budget VRAM et refuse les destinations hors du réseau déclaré. |
+| 130 | `src/journal_audit_expert_z3.py` | Relie chaque pièce à l'analyse IA, à la preuve Z3 et à la signature Ed25519 de l'expert-comptable. Maillons chaînés et arbre de Merkle : une altération est détectée. L'export est bloqué s'il manque une signature. |
+| 131 | `src/simulateur_dialogue_cegid_mcp.py` | Joue 20 scénarios de panne contre un ERP simulé, avec et sans contrôleur. Avec lui : 20 sur 20 maîtrisés, aucune boucle infinie, aucune écriture définitive. Sans lui, 17 scénarios bouclent. Lancer : `python -m src.simulateur_dialogue_cegid_mcp`. |
+
+Limites : le besoin en VRAM est calculé d'après le profil du modèle, pas mesuré, et le contrôle réseau n'est pas un bac à sable contre un code hostile. La signature de l'étape 130 n'est pas une signature qualifiée au sens d'eIDAS ; sans ancrage ni liste de signataires conservés ailleurs, qui détient le journal peut le reconstruire en entier. L'étape 131 ne contacte aucun logiciel Cegid : ses pannes et ses codes d'erreur sont ceux du simulateur. Ces modules ne sont reliés ni au cockpit ni au serveur MCP.
 
 ## English summary
 

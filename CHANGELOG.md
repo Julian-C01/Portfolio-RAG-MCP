@@ -3,6 +3,30 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [4.1.0] — 2026-12-30 · Clôture du Cycle X, étapes 129 à 131 : gouverneur GPU local, piste d'audit Merkle, chaos MCP Cegid
+
+Clôt le Cycle X (étapes 126 à 131), dont la première salve est décrite en 3.8.0. 131 étapes achevées. Regroupe les versions 3.9.0
+(étape 129), 4.0.0 (étape 130) et 4.1.0 (étape 131).
+
+### Ajouté
+- `src/gouverneur_gpu_local_cabinet.py` (étape 129) : file des missions IA par urgence fiscale puis échéance, préemption entre deux
+  étapes, reprise sur un état vérifié par SHA-256, budget VRAM avec repli sur un profil quantifié, verrou réseau.
+- `src/journal_audit_expert_z3.py` (étape 130) : piste d'audit fiable (PAF) reliant pièce, analyse IA, preuve Z3 rejouable et signature
+  Ed25519 de l'expert-comptable. Maillons chaînés, arbre de Merkle, preuve d'inclusion, export bloqué sans toutes les signatures.
+- `src/simulateur_dialogue_cegid_mcp.py` (étape 131) : 20 scénarios de panne d'un ERP comptable simulé, et un contrôleur qui borne le
+  dialogue. Résultat : 20 sur 20 maîtrisés, contre 17 boucles infinies sans contrôleur. Bulletin scellé par SHA-256.
+- `tests/test_gouverneur_gpu_local_cabinet.py`, `tests/test_journal_audit_expert_z3.py`, `tests/test_simulateur_dialogue_cegid_mcp.py`
+  (316 tests). Totaux : 10 061 tests Python (12 ignorés) et 162 tests Rust (1 ignoré), soit 10 210 tests verts. Le code Rust
+  est inchangé depuis la v2.6.0. Aucune nouvelle dépendance.
+
+### Limites
+- Étape 129 : VRAM calculée d'après le profil, non mesurée. Le verrou réseau arrête une fuite accidentelle, pas un code hostile. La file
+  est perdue à l'arrêt du programme.
+- Étape 130 : signature locale, non qualifiée au sens d'eIDAS. L'inscription à l'Ordre est déclarée, pas vérifiée. L'ancrage et la liste
+  des signataires sont à conserver hors du journal.
+- Étape 131 : aucun logiciel Cegid n'est contacté. Pannes et codes d'erreur sont à rapprocher du connecteur réel.
+- Aucun des trois modules n'est relié au cockpit ni au serveur MCP.
+
 ## [3.8.0] — 2026-12-30 · Étapes 126 à 128 : FEC DGFiP, contrôle de factures et charges du dirigeant, prouvés par Z3
 
 128 étapes achevées. Regroupe les versions 3.6.0 (étape 126), 3.7.0 (étape 127) et 3.8.0 (étape 128).
