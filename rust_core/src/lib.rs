@@ -14,12 +14,14 @@
 //! - [`doc_hyper_parser`] (étape 132) : structure d'un texte d'OCR, titres, listes, champs et tableaux.
 //! - [`graphe_temporel_rust`] (étape 134) : graphe de faits bitemporel et mémoire hiérarchique.
 //! - [`crypto_post_quantique`] (étape 135) : scellement X-Wing et double signature Ed25519 + ML-DSA-65.
+//! - [`bus_zerocopy_rust`] (étape 138) : bus binaire en mémoire, sans copie entre abonnés.
 
 #[doc(hidden)]
 pub mod alea;
 pub mod arbre_decision_venture;
 pub mod audit_visuel_otel;
 pub mod biche_simd;
+pub mod bus_zerocopy_rust;
 pub mod claude_rust_bridge;
 pub mod colisee_economique;
 pub mod crypto_post_quantique;

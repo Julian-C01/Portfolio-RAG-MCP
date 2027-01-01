@@ -1,6 +1,8 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Version v4.5.0](https://img.shields.io/badge/version-v4.5.0-blue) ![Roadmap Ingénieur IA : 135 étapes sur 139 complétées](https://img.shields.io/badge/roadmap-135%2F139%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 10 291](https://img.shields.io/badge/tests-10%20291-brightgreen)
+![Version v5.0.0](https://img.shields.io/badge/version-v5.0.0-blue) ![Roadmap Ingénieur IA : 139 étapes sur 139 complétées](https://img.shields.io/badge/roadmap-139%2F139%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 10 434](https://img.shields.io/badge/tests-10%20434-brightgreen)
+
+**v5.0.0 : Cycle XI complet (étapes 132 à 139), 139 étapes sur 139.** Il se clôt avec un routeur qui répond sans modèle aux demandes structurées, une forge qui mesure ce que les tests laissent passer, un bus binaire sans copie et un pilote qui compare tous les moteurs : voir [étapes 136 à 139](#étapes-136-à-139--routeur-à-0-token-forge-de-mutations-bus-zéro-copie-et-pilote-de-performance-clôture-du-cycle-xi).
 
 **v4.5.0 : ouverture du Cycle XI (étapes 132 à 135).** Un parseur de documents et une mémoire temporelle en Rust, un moteur qui apprend des règles et les prouve par Z3, et un coffre à scellement hybride post-quantique : voir [étapes 132 à 135](#étapes-132-à-135--parseur-de-documents-règles-apprises-mémoire-temporelle-et-coffre-post-quantique-ouverture-du-cycle-xi).
 
@@ -1763,6 +1765,30 @@ Mesures sur le poste de développement, médianes, moteurs comparés sur la mêm
 Le rappel par descente retrouve ici les dix mêmes souvenirs que la recherche exhaustive, sur des thèmes de synthèse bien séparés : des données réelles peuvent faire moins bien. En cryptographie, Rust n'est pas plus rapide qu'OpenSSL ; les deux implémentations servent à se contrôler l'une l'autre, et les trois vecteurs officiels de X-Wing passent.
 
 Limites : l'étape 132 ne lit aucune image ; une page sans couche de texte est signalée, et doit d'abord passer par un moteur d'OCR. Elle prend une prose sur deux colonnes pour un tableau. À l'étape 133, une règle apprise d'un oracle n'est sûre que si la vraie règle tient dans le gabarit, où chaque nombre joue dans un seul sens. À l'étape 134, l'encodeur fourni compare des mots, pas leur sens : pour un rappel sémantique, lui donner un modèle d'embedding. À l'étape 135, la signature n'est pas qualifiée au sens d'eIDAS, et les crates de cryptographie n'ont pas d'agrément ANSSI. Ces modules ne sont reliés ni au cockpit ni au serveur MCP.
+
+## Étapes 136 à 139 : routeur à 0 token, forge de mutations, bus zéro-copie et pilote de performance (clôture du Cycle XI)
+
+**Livrées (v5.0.0) — 139 étapes sur 139 — 10 434 tests Python (12 ignorés) et 196 tests Rust (1 ignoré).**
+
+| Étape | Modules | Ce qu'il fait |
+|---|---|---|
+| 136 | `src/routeur_predictif_zero_token.py` | Résout en local huit demandes structurées (TVA, HT, TTC, marge, échéance, écart de dates, SIREN, IBAN), ou s'abstient en disant pourquoi. Z3 prouve qu'un mot ajouté ou retiré ne fait jamais changer d'intention. Essai : `python -m src.routeur_predictif_zero_token "tva de 1 200 € à 20 %"`. |
+| 137 | `src/forge_mutation_z3.py` | Altère une règle, un défaut à la fois, et rejoue ses tests. Pour chaque défaut non vu, Z3 donne une entrée qui le révèle, rejouée sur le vrai code, ou prouve qu'il est sans effet. Essai : `python -m src.forge_mutation_z3`. |
+| 138 | `rust_core/src/bus_zerocopy_rust.rs`, `src/essaim_zerocopy.py` | Publie des lots de colonnes que tous les abonnés lisent au même endroit de la mémoire, en lecture seule. Fait tourner un graphe d'agents en flux, et l'arrête à la première panne. Banc : `python -m src.essaim_zerocopy`. |
+| 139 | `src/pilote_performance_v5.py` | Mesure tous les moteurs sur les mêmes entrées, modélise leurs durées, choisit le plus rapide selon la taille et scelle un [rapport](rapports/RAPPORT_PERFORMANCE_V5.md). Rapport : `python -m src.pilote_performance_v5`. |
+
+Mesures sur le poste de développement, médianes :
+
+| Mesure | Résultat |
+|---|---|
+| Demande résolue par le routeur | 15 à 28 µs selon la voie, pour une cible de 50 µs |
+| Échange d'un lot de 50 000 lignes et 4 colonnes | 0,32 ms par le bus Rust, 0,41 ms par son miroir Python, 62 ms en JSON |
+| Trois suites de démonstration, trop courtes à dessein | 29, 69 et 39 % des défauts vus ; 100 % une fois ajoutés les cas proposés |
+| Tests du dépôt, avant l'étape 137 | `luhn_valide` : 79 % des défauts vus, `iban_valide` : 70 %, `_impot` : 86 % |
+
+Les cas qui manquaient à ces trois fonctions du dépôt sont désormais dans `tests/test_forge_mutation_z3.py`.
+
+Limites : l'étape 136 ne comprend pas le sens d'une demande. Sa voie prédite sert surtout aux mots connus dans un autre ordre, et elle s'abstient dès qu'un mot inconnu pèse trop. À l'étape 137, Z3 ne lit que des règles sur des entiers et des booléens ; ailleurs, la recherche se fait au hasard, sans preuve. Le bus de l'étape 138 relie les fils d'un seul processus, pas des processus distincts ; face à une file Python ordinaire, qui ne copie rien non plus, il apporte l'immuabilité et un plafond de mémoire, pas de la vitesse. À l'étape 139, le sceau SHA-256 prouve qu'un rapport n'a pas changé, pas qui l'a écrit : une signature de l'étape 135 peut y être ajoutée. Les durées valent pour une machine, et le modèle se trompe parfois du simple au double sur les copies de mémoire. Ces modules ne sont reliés ni au cockpit ni au serveur MCP.
 
 ## English summary
 

@@ -1,0 +1,375 @@
+{
+  "version": "5.0.0",
+  "date": "2027-01-01T22:55:29+00:00",
+  "machine": {
+    "python": "3.12.16",
+    "systeme": "Windows",
+    "fils": 12
+  },
+  "etapes": {
+    "declarees_par_le_readme": "139/139",
+    "controlees": [
+      132,
+      133,
+      134,
+      135,
+      136,
+      137,
+      138,
+      139
+    ],
+    "empreintes": [
+      {
+        "etape": 132,
+        "sha256": "fc5773845dc407ef94ce908a297417f4ea1bf96d61843034ed47efa3a5adeba4",
+        "fichier": "rust_core/src/doc_hyper_parser.rs"
+      },
+      {
+        "etape": 132,
+        "sha256": "6ae5c096cad01949be476a02ec2427c25f1c8cbdec7d0cd25bcc437f2944c005",
+        "fichier": "src/hyper_parseur_documents.py"
+      },
+      {
+        "etape": 133,
+        "sha256": "4de270808cf8e324388ce40e8ecede4d59022ee5f0d6eb901617206305b1123e",
+        "fichier": "src/synthese_regles_cegis_z3.py"
+      },
+      {
+        "etape": 134,
+        "sha256": "1c900825f7b0ed42fa35466308a0e7491717fe3e427786d6518168dcb69dbf5d",
+        "fichier": "rust_core/src/graphe_temporel_rust.rs"
+      },
+      {
+        "etape": 134,
+        "sha256": "9e1075ac6ecfaa0db05e3b153a1aa61bd1901698492a29adefb7a9ac1270f612",
+        "fichier": "src/memoire_temporelle_rapide.py"
+      },
+      {
+        "etape": 135,
+        "sha256": "f7814e3c22043d96819330400a6c4a641bdffde4dd93eeae22c0611965479a7d",
+        "fichier": "rust_core/src/crypto_post_quantique.rs"
+      },
+      {
+        "etape": 135,
+        "sha256": "e8d143654113718c7af0a0b34533afb168c45ef353d755ecab115246fad44ad6",
+        "fichier": "src/coffre_post_quantique.py"
+      },
+      {
+        "etape": 136,
+        "sha256": "60b4cb64d543f2d2662cd958e4ced4e7a8b0f9d6f2d6863d84fbbc5e844b54a0",
+        "fichier": "src/routeur_predictif_zero_token.py"
+      },
+      {
+        "etape": 137,
+        "sha256": "73ca19f206a81fbd1f1fcf38c2df341ec1ad40ad8a6b9b9be648a2d27d0245af",
+        "fichier": "src/forge_mutation_z3.py"
+      },
+      {
+        "etape": 138,
+        "sha256": "9b8d538b341fc1d2e81584087b0a537417fdb8bceb68e984f3605cfdc19f16ab",
+        "fichier": "rust_core/src/bus_zerocopy_rust.rs"
+      },
+      {
+        "etape": 138,
+        "sha256": "bcd11213018906f5b09f0abb764df2163eaaf7361ddd22d05220f86a68c586f5",
+        "fichier": "src/essaim_zerocopy.py"
+      },
+      {
+        "etape": 139,
+        "sha256": "3785eec4d1e42f0c82aaf0c7bc6e5b01d85590e82e8158591a0ea5345b2fb999",
+        "fichier": "src/pilote_performance_v5.py"
+      }
+    ]
+  },
+  "mesures": {
+    "analyse_document": {
+      "famille": "rust",
+      "us": {
+        "rust_natif": {
+          "5": 162.7,
+          "25": 807.25,
+          "60": 2022.7,
+          "150": 3932.6
+        },
+        "python_miroir": {
+          "5": 1219.3,
+          "25": 5921.0,
+          "60": 15230.6,
+          "150": 35265.7
+        }
+      },
+      "resultats_egaux": true,
+      "absents": []
+    },
+    "rappel_memoire": {
+      "famille": "rust",
+      "us": {
+        "rust_natif": {
+          "100": 21.8,
+          "400": 31.7,
+          "1000": 50.4,
+          "2000": 95.6
+        },
+        "python_miroir": {
+          "100": 167.8,
+          "400": 425.55,
+          "1000": 961.6,
+          "2000": 2479.55
+        }
+      },
+      "resultats_egaux": true,
+      "absents": []
+    },
+    "scellement": {
+      "famille": "post_quantique",
+      "us": {
+        "rust_natif": {
+          "1024": 988.2,
+          "131072": 2109.4,
+          "524288": 5311.2,
+          "1048576": 10007.3
+        },
+        "openssl": {
+          "1024": 1173.45,
+          "131072": 2043.2,
+          "524288": 5102.25,
+          "1048576": 9488.8
+        }
+      },
+      "resultats_egaux": true,
+      "absents": []
+    },
+    "echange_lot": {
+      "famille": "zero_copie",
+      "us": {
+        "rust_natif": {
+          "1000": 26.4,
+          "10000": 33.1,
+          "50000": 52.5,
+          "200000": 505.55
+        },
+        "python_miroir": {
+          "1000": 31.5,
+          "10000": 36.6,
+          "50000": 53.8,
+          "200000": 506.9
+        },
+        "json": {
+          "1000": 113.4,
+          "10000": 1081.0,
+          "50000": 5500.9,
+          "200000": 25164.5
+        }
+      },
+      "resultats_egaux": true,
+      "absents": []
+    },
+    "routage": {
+      "famille": "routeur",
+      "us": {
+        "zero_token": {
+          "4": 58.4,
+          "20": 290.8,
+          "100": 1448.4,
+          "200": 2898.75
+        }
+      },
+      "resultats_egaux": true,
+      "absents": []
+    },
+    "mutation_prouvee": {
+      "famille": "z3",
+      "us": {
+        "z3": {
+          "1": 68883.5,
+          "2": 136330.0,
+          "3": 203523.6,
+          "4": 268700.0
+        }
+      },
+      "resultats_egaux": true,
+      "absents": []
+    },
+    "regle_apprise": {
+      "famille": "z3",
+      "us": {
+        "z3": {
+          "1": 20561.1,
+          "2": 43612.5,
+          "3": 60697.8,
+          "4": 81026.9
+        }
+      },
+      "resultats_egaux": true,
+      "absents": []
+    },
+    "appel_mcp": {
+      "famille": "mcp",
+      "us": {
+        "rust_natif": {
+          "10": 256.7,
+          "50": 1110.2,
+          "200": 4456.65,
+          "500": 11385.7
+        }
+      },
+      "resultats_egaux": true,
+      "absents": []
+    }
+  },
+  "jumeau": {
+    "analyse_document": {
+      "droites_us": {
+        "rust_natif": [
+          26.259518,
+          27.87689
+        ],
+        "python_miroir": [
+          44.853166,
+          234.913553
+        ]
+      },
+      "bascules": {},
+      "taille_ecartee": 60,
+      "choisi": "rust_natif",
+      "plus_rapide_mesure": "rust_natif",
+      "erreur_pct": {
+        "rust_natif": 16.0,
+        "python_miroir": 7.2
+      }
+    },
+    "rappel_memoire": {
+      "droites_us": {
+        "rust_natif": [
+          17.530245,
+          0.038229
+        ],
+        "python_miroir": [
+          54.040023,
+          1.065823
+        ]
+      },
+      "bascules": {},
+      "taille_ecartee": 1000,
+      "choisi": "rust_natif",
+      "plus_rapide_mesure": "rust_natif",
+      "erreur_pct": {
+        "rust_natif": 10.6,
+        "python_miroir": 16.5
+      }
+    },
+    "scellement": {
+      "droites_us": {
+        "rust_natif": [
+          979.5748,
+          0.008612
+        ],
+        "openssl": [
+          1135.940147,
+          0.007704
+        ]
+      },
+      "bascules": {
+        "rust_natif -> openssl": 172191
+      },
+      "taille_ecartee": 524288,
+      "choisi": "openssl",
+      "plus_rapide_mesure": "openssl",
+      "erreur_pct": {
+        "rust_natif": 3.5,
+        "openssl": 1.4
+      }
+    },
+    "echange_lot": {
+      "droites_us": {
+        "rust_natif": [
+          19.935712,
+          0.002044
+        ],
+        "python_miroir": [
+          23.818771,
+          0.002071
+        ],
+        "json": [
+          0.0,
+          0.114862
+        ]
+      },
+      "bascules": {
+        "json -> rust_natif": 177,
+        "json -> python_miroir": 212
+      },
+      "taille_ecartee": 50000,
+      "choisi": "rust_natif",
+      "plus_rapide_mesure": "rust_natif",
+      "erreur_pct": {
+        "rust_natif": 132.7,
+        "python_miroir": 136.8,
+        "json": 4.4
+      }
+    },
+    "routage": {
+      "droites_us": {
+        "zero_token": [
+          0.393404,
+          14.504568
+        ]
+      },
+      "bascules": {},
+      "taille_ecartee": 100,
+      "choisi": "zero_token",
+      "plus_rapide_mesure": "zero_token",
+      "erreur_pct": {
+        "zero_token": 0.2
+      }
+    },
+    "mutation_prouvee": {
+      "droites_us": {
+        "z3": [
+          2166.58288,
+          66809.55686
+        ]
+      },
+      "bascules": {},
+      "taille_ecartee": 3,
+      "choisi": "z3",
+      "plus_rapide_mesure": "z3",
+      "erreur_pct": {
+        "z3": 0.5
+      }
+    },
+    "regle_apprise": {
+      "droites_us": {
+        "z3": [
+          42.511864,
+          20808.095151
+        ]
+      },
+      "bascules": {},
+      "taille_ecartee": 3,
+      "choisi": "z3",
+      "plus_rapide_mesure": "z3",
+      "erreur_pct": {
+        "z3": 2.9
+      }
+    },
+    "appel_mcp": {
+      "droites_us": {
+        "rust_natif": [
+          33.518242,
+          22.16354
+        ]
+      },
+      "bascules": {},
+      "taille_ecartee": 200,
+      "choisi": "rust_natif",
+      "plus_rapide_mesure": "rust_natif",
+      "erreur_pct": {
+        "rust_natif": 0.2
+      }
+    }
+  },
+  "verdict": "CAP_ATTESTE",
+  "reserves": [],
+  "sceau": "db371db9ea977c8c91071a39963fe841cd929ee73a8679d69ee6ebe9629a1fef"
+}

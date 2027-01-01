@@ -3,6 +3,36 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [5.0.0] — 2027-01-01 · Clôture du Cycle XI, étapes 136 à 139 : routeur à 0 token, forge de mutations, bus zéro-copie, pilote de performance
+
+Deuxième et dernière salve du Cycle XI. 139 étapes sur 139. Regroupe les versions 4.6.0 (étape 136), 4.7.0 (étape 137), 4.8.0
+(étape 138) et 5.0.0 (étape 139).
+
+### Ajouté
+- `src/routeur_predictif_zero_token.py` (étape 136) : tournures compilées en table, voie prédite fermée tant que Z3 n'a pas prouvé
+  ses seuils, abstention motivée sur toute valeur ambiguë (« 1.200 € »), négation ou unité inconnue.
+- `src/forge_mutation_z3.py` (étape 137) : mutations d'une règle en mémoire, exécution symbolique par chemins, contre-exemples
+  rejoués sur le vrai code, équivalences prouvées, suite complétée sans cas superflu.
+- `rust_core/src/bus_zerocopy_rust.rs` et `src/essaim_zerocopy.py` (étape 138) : tampons alignés sur 64 octets, scellés à la
+  publication, files et mémoire bornées, graphe d'agents sans cycle. Miroir Python aux mêmes règles.
+- `src/pilote_performance_v5.py` (étape 139) : huit bancs, modèle des durées contrôlé sur une taille tenue à l'écart, comparaison à un
+  rapport précédent, rapport scellé dans `rapports/`.
+- Quatre fichiers de tests (143 tests Python) et 7 tests Rust. Totaux : 10 434 tests Python (12 ignorés) et 196 tests Rust
+  (1 ignoré), soit 10 617 tests verts. Aucune dépendance nouvelle.
+
+### Vérifié
+- Étape 136 : marge prouvée confirmée par essai de toutes les combinaisons de mots d'un petit catalogue, et minimale.
+- Étape 137 : sur un domaine essayé en entier, les défauts dits sans effet sont exactement ceux qu'aucune entrée ne révèle. Les cas
+  absents des tests de `luhn_valide`, `iban_valide` et `_impot` ont été ajoutés.
+- Étape 138 : 4 800 opérations tirées au hasard, mêmes résultats, mêmes refus et mêmes compteurs sur les deux moteurs.
+
+### Limites
+- Étape 136 : la preuve porte sur les mots, pas sur le sens.
+- Étape 137 : pas de preuve hors des entiers, des booléens et des boucles à suite fixe.
+- Étape 138 : un seul processus. Le gain de vitesse est face au JSON, pas face à une file Python ordinaire.
+- Étape 139 : le total de 139 étapes est lu dans le README ; le rapport ne contrôle lui-même que les étapes 132 à 139.
+- Aucun des quatre modules n'est relié au cockpit ni au serveur MCP.
+
 ## [4.5.0] — 2027-01-01 · Ouverture du Cycle XI, étapes 132 à 135 : parseur Rust, règles CEGIS, mémoire temporelle, coffre post-quantique
 
 Première salve du Cycle XI (étapes 132 à 139, cap v5.0.0). 135 étapes sur 139. Regroupe les versions 4.2.0 (étape 132), 4.3.0

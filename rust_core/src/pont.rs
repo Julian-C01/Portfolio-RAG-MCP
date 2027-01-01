@@ -414,6 +414,8 @@ fn gnj_rust_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<IndexHybridePython>()?;
     module.add_class::<crate::rgpd_stream_rust::python::CoffrePython>()?;
     module.add_class::<crate::graphe_temporel_rust::python::GraphePython>()?;
+    module.add_class::<crate::bus_zerocopy_rust::python::LotPython>()?;
+    module.add_class::<crate::bus_zerocopy_rust::python::BusPython>()?;
     module.add_function(wrap_pyfunction!(crate::doc_hyper_parser::python::doc_analyser, module)?)?;
     module.add_function(wrap_pyfunction!(crate::doc_hyper_parser::python::doc_mots_en_texte, module)?)?;
     module.add_function(wrap_pyfunction!(crate::crypto_post_quantique::python::pq_cles_publiques, module)?)?;
