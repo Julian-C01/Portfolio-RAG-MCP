@@ -1,6 +1,8 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Version v4.1.0](https://img.shields.io/badge/version-v4.1.0-blue) ![Roadmap Ingénieur IA : 131 étapes sur 131 complétées](https://img.shields.io/badge/roadmap-131%2F131%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 10 061](https://img.shields.io/badge/tests-10%20061-brightgreen)
+![Version v4.5.0](https://img.shields.io/badge/version-v4.5.0-blue) ![Roadmap Ingénieur IA : 135 étapes sur 139 complétées](https://img.shields.io/badge/roadmap-135%2F139%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 10 291](https://img.shields.io/badge/tests-10%20291-brightgreen)
+
+**v4.5.0 : ouverture du Cycle XI (étapes 132 à 135).** Un parseur de documents et une mémoire temporelle en Rust, un moteur qui apprend des règles et les prouve par Z3, et un coffre à scellement hybride post-quantique : voir [étapes 132 à 135](#étapes-132-à-135--parseur-de-documents-règles-apprises-mémoire-temporelle-et-coffre-post-quantique-ouverture-du-cycle-xi).
 
 **v4.1.0 : Cycle X complet (étapes 126 à 131).** Il se clôt avec un gouverneur du GPU local par échéance fiscale, une piste d'audit chaînée et signée par l'expert-comptable, et un simulateur de pannes MCP pour ERP comptable : voir [étapes 129 à 131](#étapes-129-à-131--gouverneur-gpu-local-piste-daudit-merkle-et-chaos-mcp-cegid-clôture-du-cycle-x).
 
@@ -1737,6 +1739,30 @@ Limites : la preuve porte sur la forme et l'arithmétique, pas sur la sincérit�
 | 131 | `src/simulateur_dialogue_cegid_mcp.py` | Joue 20 scénarios de panne contre un ERP simulé, avec et sans contrôleur. Avec lui : 20 sur 20 maîtrisés, aucune boucle infinie, aucune écriture définitive. Sans lui, 17 scénarios bouclent. Lancer : `python -m src.simulateur_dialogue_cegid_mcp`. |
 
 Limites : le besoin en VRAM est calculé d'après le profil du modèle, pas mesuré, et le contrôle réseau n'est pas un bac à sable contre un code hostile. La signature de l'étape 130 n'est pas une signature qualifiée au sens d'eIDAS ; sans ancrage ni liste de signataires conservés ailleurs, qui détient le journal peut le reconstruire en entier. L'étape 131 ne contacte aucun logiciel Cegid : ses pannes et ses codes d'erreur sont ceux du simulateur. Ces modules ne sont reliés ni au cockpit ni au serveur MCP.
+
+## Étapes 132 à 135 : parseur de documents, règles apprises, mémoire temporelle et coffre post-quantique (ouverture du Cycle XI)
+
+**Livrées (v4.5.0) — 135 étapes sur 139 — 10 291 tests Python (12 ignorés) et 189 tests Rust (1 ignoré).** Trois noyaux Rust, chacun doublé d'un miroir Python au résultat identique, et un moteur Python sur Z3.
+
+| Étape | Modules | Ce qu'il fait |
+|---|---|---|
+| 132 | `rust_core/src/doc_hyper_parser.rs`, `src/hyper_parseur_documents.py` | Transforme un texte, un PDF ou les mots d'un OCR en titres, paragraphes, listes, champs et tableaux. Répare un montant mal lu (`1O,5O`) seulement s'il en a la forme, et journalise chaque réparation. Banc : `python -m src.hyper_parseur_documents --banc`. |
+| 133 | `src/synthese_regles_cegis_z3.py` | Apprend une règle de décision lisible par contre-exemples (CEGIS), à partir d'une spécification, d'un oracle, d'exemples et de garde-fous. Face à une spécification, l'équivalence est prouvée sur tout le domaine. Démonstration : `python -m src.synthese_regles_cegis_z3`. |
+| 134 | `rust_core/src/graphe_temporel_rust.rs`, `src/memoire_temporelle_rapide.py` | Garde quand un fait est vrai et quand on l'a su : une correction n'efface rien. Rappelle les souvenirs par thème puis par épisode. Journal chaîné en SHA-256. Banc : `python -m src.memoire_temporelle_rapide`. |
+| 135 | `rust_core/src/crypto_post_quantique.rs`, `src/coffre_post_quantique.py` | Scelle un contenu par X-Wing (ML-KEM-768 + X25519) et AES-256-GCM, et le signe deux fois (Ed25519 et ML-DSA-65). Banc : `python -m src.coffre_post_quantique`. |
+
+Mesures sur le poste de développement, médianes, moteurs comparés sur la même entrée :
+
+| Mesure | Rust | Miroir Python |
+|---|---|---|
+| Analyse de 2 000 pages (1 million de caractères) | 72 ms | 554 ms |
+| Rappel parmi 20 000 souvenirs, par descente (760 vecteurs comparés) | 0,09 ms | 6,5 ms |
+| Même rappel, exhaustif | 1,0 ms | 34 ms |
+| Sceller, puis ouvrir 1 Mio | 5,2 ms, puis 4,6 ms | 4,8 ms, puis 4,4 ms (OpenSSL) |
+
+Le rappel par descente retrouve ici les dix mêmes souvenirs que la recherche exhaustive, sur des thèmes de synthèse bien séparés : des données réelles peuvent faire moins bien. En cryptographie, Rust n'est pas plus rapide qu'OpenSSL ; les deux implémentations servent à se contrôler l'une l'autre, et les trois vecteurs officiels de X-Wing passent.
+
+Limites : l'étape 132 ne lit aucune image ; une page sans couche de texte est signalée, et doit d'abord passer par un moteur d'OCR. Elle prend une prose sur deux colonnes pour un tableau. À l'étape 133, une règle apprise d'un oracle n'est sûre que si la vraie règle tient dans le gabarit, où chaque nombre joue dans un seul sens. À l'étape 134, l'encodeur fourni compare des mots, pas leur sens : pour un rappel sémantique, lui donner un modèle d'embedding. À l'étape 135, la signature n'est pas qualifiée au sens d'eIDAS, et les crates de cryptographie n'ont pas d'agrément ANSSI. Ces modules ne sont reliés ni au cockpit ni au serveur MCP.
 
 ## English summary
 

@@ -13,6 +13,9 @@ Noyaux natifs du Cycle III (étapes 87 à 91) et du Colisée économique (étape
 | `json_strict` | 107 | JSON strict et borné, sans dépendance, pour le serveur MCP |
 | `claude_rust_bridge` | 109 | client de l'API Messages d'Anthropic, JSON et SSE, après bouclier et budget ; TLS de Windows |
 | `audit_visuel_otel` | 110 | carte d'état en PNG base64, contrôle des PNG du poste, traces OTLP/JSON |
+| `doc_hyper_parser` | 132 | structure d'un texte ou de mots d'OCR : titres, listes, champs, tableaux ; 8 fils au plus |
+| `graphe_temporel_rust` | 134 | faits bitemporels, chemins temporels et rappel hiérarchique, au bit près du miroir Python |
+| `crypto_post_quantique` | 135 | X-Wing, AES-256-GCM, Ed25519 et ML-DSA-65, par des crates en Rust pur |
 | `bin/gnj_mcp_rust` | 107 à 110 | serveur MCP natif sur stdio : Colisée, Némée, statut, bus d'événements UDP local, Claude, images et traces, sans Python |
 
 ## Commandes

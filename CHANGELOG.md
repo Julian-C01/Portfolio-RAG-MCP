@@ -3,6 +3,44 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [4.5.0] — 2027-01-01 · Ouverture du Cycle XI, étapes 132 à 135 : parseur Rust, règles CEGIS, mémoire temporelle, coffre post-quantique
+
+Première salve du Cycle XI (étapes 132 à 139, cap v5.0.0). 135 étapes sur 139. Regroupe les versions 4.2.0 (étape 132), 4.3.0
+(étape 133), 4.4.0 (étape 134) et 4.5.0 (étape 135).
+
+### Ajouté
+- `rust_core/src/doc_hyper_parser.rs` et `src/hyper_parseur_documents.py` (étape 132) : blocs typés depuis un texte, un PDF ou les mots
+  d'un OCR, tableaux à colonnes alignées compris. Montants mal lus réparés sous condition, et journalisés.
+- `src/synthese_regles_cegis_z3.py` (étape 133) : règle la plus courte conforme à une spécification, à un oracle ou à des exemples,
+  garde-fous prouvés sur tout le domaine, corrections sans perte des acquis, certificat que l'on rejoue sans le croire.
+- `rust_core/src/graphe_temporel_rust.rs` et `src/memoire_temporelle_rapide.py` (étape 134) : faits bitemporels, chemins qui respectent
+  le temps, rappel hiérarchique, oubli réel (journal compris), journal chaîné en SHA-256.
+- `rust_core/src/crypto_post_quantique.rs` et `src/coffre_post_quantique.py` (étape 135) : X-Wing, AES-256-GCM et double signature
+  Ed25519 + ML-DSA-65, identités chiffrées par phrase, coffre de pièces à index scellé.
+- Quatre fichiers de tests (230 tests Python) et 27 tests Rust. Totaux : 10 291 tests Python (12 ignorés) et 189 tests Rust
+  (1 ignoré), soit 10 467 tests verts.
+
+### Dépendances
+- `rust_core` gagne sept crates en Rust pur, pour l'étape 135 seulement : `aes-gcm`, `ed25519-dalek`, `getrandom`, `ml-dsa`, `sha3`,
+  `x-wing` et `zeroize`. Aucune primitive cryptographique n'est écrite à la main. Rien ne change côté Python.
+
+### Modifié
+- `tests/test_economiseur_tokens_avance.py` : le seuil de compression **médiane** des modules du dépôt passe de 85 à 84 %. Les quatre
+  nouveaux modules, riches en signatures typées, la font passer de 85,03 à 84,38 %. Le taux agrégé garde son seuil de 85 %.
+
+### Vérifié
+- Parité des moteurs par tirage au hasard : 127 000 documents et 1,1 million d'opérations de mémoire, sans écart.
+- Étape 133 : 400 règles cachées tirées au hasard, toutes retrouvées, aucune plus longue que l'originale.
+- Étape 135 : trois vecteurs officiels de X-Wing, et enveloppes croisées entre Rust et OpenSSL.
+
+### Limites
+- Étape 132 : aucune image n'est lue. Une prose sur deux colonnes est prise pour un tableau.
+- Étape 133 : face à un oracle, la conclusion suppose que la vraie règle tient dans le gabarit, chaque nombre y jouant dans un seul sens.
+- Étape 134 : l'encodeur fourni est lexical. Le rappel par descente est approché. Un seul processus écrit le journal à la fois.
+- Étape 135 : pas une signature qualifiée au sens d'eIDAS, pas d'agrément ANSSI, et pas plus rapide qu'OpenSSL. Un retour en arrière
+  du dossier entier ne se voit que si l'empreinte de l'index est gardée ailleurs.
+- Aucun des quatre modules n'est relié au cockpit ni au serveur MCP.
+
 ## [4.1.0] — 2026-12-30 · Clôture du Cycle X, étapes 129 à 131 : gouverneur GPU local, piste d'audit Merkle, chaos MCP Cegid
 
 Clôt le Cycle X (étapes 126 à 131), dont la première salve est décrite en 3.8.0. 131 étapes achevées. Regroupe les versions 3.9.0

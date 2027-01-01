@@ -413,6 +413,14 @@ fn gnj_rust_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<IndexBiche>()?;
     module.add_class::<IndexHybridePython>()?;
     module.add_class::<crate::rgpd_stream_rust::python::CoffrePython>()?;
+    module.add_class::<crate::graphe_temporel_rust::python::GraphePython>()?;
+    module.add_function(wrap_pyfunction!(crate::doc_hyper_parser::python::doc_analyser, module)?)?;
+    module.add_function(wrap_pyfunction!(crate::doc_hyper_parser::python::doc_mots_en_texte, module)?)?;
+    module.add_function(wrap_pyfunction!(crate::crypto_post_quantique::python::pq_cles_publiques, module)?)?;
+    module.add_function(wrap_pyfunction!(crate::crypto_post_quantique::python::pq_sceller, module)?)?;
+    module.add_function(wrap_pyfunction!(crate::crypto_post_quantique::python::pq_ouvrir, module)?)?;
+    module.add_function(wrap_pyfunction!(crate::crypto_post_quantique::python::pq_signer, module)?)?;
+    module.add_function(wrap_pyfunction!(crate::crypto_post_quantique::python::pq_verifier, module)?)?;
     module.add_function(wrap_pyfunction!(version_rust, module)?)?;
     module.add_function(wrap_pyfunction!(adresse_tampon, module)?)?;
     module.add_function(wrap_pyfunction!(rechercher_codes_i8, module)?)?;

@@ -28,6 +28,15 @@ extension-module = ["python", "pyo3/extension-module"]
 pyo3 = { version = "0.30.1", features = ["abi3-py311"], optional = true }
 rayon = "1.12"
 
+# Coffre post-quantique (étape 135) : crates en Rust pur, jamais de primitive écrite à la main.
+aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc", "zeroize"] }
+ed25519-dalek = "3.0.0"
+getrandom = "0.4.4"
+ml-dsa = { version = "0.1.3", default-features = false, features = ["alloc", "zeroize"] }
+sha3 = { version = "0.12.0", default-features = false }
+x-wing = { version = "0.1.1", features = ["hazmat", "zeroize"] }
+zeroize = "1.9.2"
+
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 missing_docs = "warn"
