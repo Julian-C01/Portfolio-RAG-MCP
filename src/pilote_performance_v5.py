@@ -221,7 +221,8 @@ def _etapes(racine: Path) -> tuple[dict[str, Any], list[str]]:
             reserves.append(f"étape {etape} : non cochée dans ROADMAP.md")
     badge = re.search(r"badge/roadmap-(\d+)%2F(\d+)", accueil)
     declare = "/".join(badge.groups()) if badge else "absent"
-    if declare != f"{ETAPES}/{ETAPES}":
+    # Le cap reste atteint quand d'autres étapes s'y ajoutent : le total déclaré peut le dépasser, pas retomber dessous.
+    if not badge or badge[1] != badge[2] or int(badge[2]) < ETAPES:
         reserves.append(f"README : badge {declare} au lieu de {ETAPES}/{ETAPES}")
     return {"declarees_par_le_readme": declare, "controlees": sorted(PREUVES), "empreintes": empreintes}, reserves
 

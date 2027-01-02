@@ -1,0 +1,344 @@
+{
+  "certificat": "zéro incohérence",
+  "version": "5.5.0",
+  "date": "2027-01-02",
+  "projets": [
+    {
+      "projet": "Portfolio-RAG-MCP",
+      "mention": "5/5 UNANIME",
+      "unanime": true,
+      "passes": [
+        {
+          "passe": "METIER",
+          "titre": "Logique métier",
+          "verdict": "ACQUITTE",
+          "examens": 192,
+          "corrections": 0,
+          "reserves": 5
+        },
+        {
+          "passe": "Z3",
+          "titre": "Preuves mathématiques Z3",
+          "verdict": "ACQUITTE",
+          "examens": 62,
+          "corrections": 0,
+          "reserves": 0
+        },
+        {
+          "passe": "ECRANS",
+          "titre": "Cohérence inter-écrans et actions",
+          "verdict": "ACQUITTE",
+          "examens": 972,
+          "corrections": 0,
+          "reserves": 26
+        },
+        {
+          "passe": "LIMITES",
+          "titre": "Cas limites et pièges de terrain",
+          "verdict": "ACQUITTE",
+          "examens": 411,
+          "corrections": 0,
+          "reserves": 1
+        },
+        {
+          "passe": "CONFORMITE",
+          "titre": "Sécurité, conformité et traçabilité",
+          "verdict": "ACQUITTE",
+          "examens": 572,
+          "corrections": 0,
+          "reserves": 7
+        }
+      ],
+      "etat": {
+        "suivi": true,
+        "tete": "664adb719947",
+        "branche": "main",
+        "modifies": 21,
+        "avance": 0,
+        "retard": 0
+      },
+      "empreinte": "92afde55465aa01572a5d41fdca2852f6b5b08ed33fbf10b4ce9f5ee182ab92d"
+    },
+    {
+      "projet": "Accounting Controller v0.12",
+      "mention": "5/5 UNANIME",
+      "unanime": true,
+      "passes": [
+        {
+          "passe": "METIER",
+          "titre": "Logique métier",
+          "verdict": "ACQUITTE",
+          "examens": 27,
+          "corrections": 0,
+          "reserves": 0
+        },
+        {
+          "passe": "Z3",
+          "titre": "Preuves mathématiques Z3",
+          "verdict": "ACQUITTE",
+          "examens": 25,
+          "corrections": 0,
+          "reserves": 0
+        },
+        {
+          "passe": "ECRANS",
+          "titre": "Cohérence inter-écrans et actions",
+          "verdict": "ACQUITTE",
+          "examens": 202,
+          "corrections": 0,
+          "reserves": 1
+        },
+        {
+          "passe": "LIMITES",
+          "titre": "Cas limites et pièges de terrain",
+          "verdict": "ACQUITTE",
+          "examens": 47,
+          "corrections": 0,
+          "reserves": 0
+        },
+        {
+          "passe": "CONFORMITE",
+          "titre": "Sécurité, conformité et traçabilité",
+          "verdict": "ACQUITTE",
+          "examens": 59,
+          "corrections": 0,
+          "reserves": 1
+        }
+      ],
+      "etat": {
+        "suivi": false
+      },
+      "empreinte": "9d491b85ca28c6a87d103c6bd0117c371efa5bcd4866e2d1c5dc46a33dffe029"
+    },
+    {
+      "projet": "QuantLab-Simulateur",
+      "mention": "4/5",
+      "unanime": false,
+      "passes": [
+        {
+          "passe": "METIER",
+          "titre": "Logique métier",
+          "verdict": "REJETE",
+          "examens": 10,
+          "corrections": 1,
+          "reserves": 0
+        },
+        {
+          "passe": "Z3",
+          "titre": "Preuves mathématiques Z3",
+          "verdict": "ACQUITTE",
+          "examens": 37,
+          "corrections": 0,
+          "reserves": 0
+        },
+        {
+          "passe": "ECRANS",
+          "titre": "Cohérence inter-écrans et actions",
+          "verdict": "ACQUITTE",
+          "examens": 722,
+          "corrections": 0,
+          "reserves": 3
+        },
+        {
+          "passe": "LIMITES",
+          "titre": "Cas limites et pièges de terrain",
+          "verdict": "ACQUITTE",
+          "examens": 223,
+          "corrections": 0,
+          "reserves": 1
+        },
+        {
+          "passe": "CONFORMITE",
+          "titre": "Sécurité, conformité et traçabilité",
+          "verdict": "ACQUITTE",
+          "examens": 360,
+          "corrections": 0,
+          "reserves": 1
+        }
+      ],
+      "etat": {
+        "suivi": true,
+        "tete": "81ebf0f916ec",
+        "branche": "main",
+        "modifies": 2,
+        "avance": 0,
+        "retard": 0
+      },
+      "empreinte": "faea46da5e1155e11be34ca95fa98efa93ad5443fdbe648460175871353a3406"
+    },
+    {
+      "projet": "Revision-Master-CCA",
+      "mention": "4/5",
+      "unanime": false,
+      "passes": [
+        {
+          "passe": "METIER",
+          "titre": "Logique métier",
+          "verdict": "SANS_OBJET",
+          "examens": 0,
+          "corrections": 0,
+          "reserves": 0
+        },
+        {
+          "passe": "Z3",
+          "titre": "Preuves mathématiques Z3",
+          "verdict": "ACQUITTE",
+          "examens": 37,
+          "corrections": 0,
+          "reserves": 0
+        },
+        {
+          "passe": "ECRANS",
+          "titre": "Cohérence inter-écrans et actions",
+          "verdict": "ACQUITTE",
+          "examens": 143,
+          "corrections": 0,
+          "reserves": 0
+        },
+        {
+          "passe": "LIMITES",
+          "titre": "Cas limites et pièges de terrain",
+          "verdict": "ACQUITTE",
+          "examens": 196,
+          "corrections": 0,
+          "reserves": 0
+        },
+        {
+          "passe": "CONFORMITE",
+          "titre": "Sécurité, conformité et traçabilité",
+          "verdict": "ACQUITTE",
+          "examens": 299,
+          "corrections": 0,
+          "reserves": 2
+        }
+      ],
+      "etat": {
+        "suivi": true,
+        "tete": "f98851c6e790",
+        "branche": "main",
+        "modifies": 0,
+        "avance": 0,
+        "retard": 0
+      },
+      "empreinte": "5268cc190dc9dcdf79da298b5dccb3831c2f2f8a95b2e47986fb23630ba8a767"
+    },
+    {
+      "projet": "Cerveau2",
+      "mention": "5/5 UNANIME",
+      "unanime": true,
+      "passes": [
+        {
+          "passe": "METIER",
+          "titre": "Logique métier",
+          "verdict": "ACQUITTE",
+          "examens": 6,
+          "corrections": 0,
+          "reserves": 0
+        },
+        {
+          "passe": "Z3",
+          "titre": "Preuves mathématiques Z3",
+          "verdict": "ACQUITTE",
+          "examens": 37,
+          "corrections": 0,
+          "reserves": 0
+        },
+        {
+          "passe": "ECRANS",
+          "titre": "Cohérence inter-écrans et actions",
+          "verdict": "ACQUITTE",
+          "examens": 35,
+          "corrections": 0,
+          "reserves": 0
+        },
+        {
+          "passe": "LIMITES",
+          "titre": "Cas limites et pièges de terrain",
+          "verdict": "ACQUITTE",
+          "examens": 507,
+          "corrections": 0,
+          "reserves": 1
+        },
+        {
+          "passe": "CONFORMITE",
+          "titre": "Sécurité, conformité et traçabilité",
+          "verdict": "ACQUITTE",
+          "examens": 594,
+          "corrections": 0,
+          "reserves": 4
+        }
+      ],
+      "etat": {
+        "suivi": true,
+        "tete": "f33554e300dc",
+        "branche": "master",
+        "modifies": 366,
+        "avance": 2,
+        "retard": 0
+      },
+      "empreinte": "af337c34a16fc86d0834d1f224f46bda3d4a119986d77d1a778aaee60104f897"
+    },
+    {
+      "projet": "Laboratoire (LAB)",
+      "mention": "4/5",
+      "unanime": false,
+      "passes": [
+        {
+          "passe": "METIER",
+          "titre": "Logique métier",
+          "verdict": "SANS_OBJET",
+          "examens": 0,
+          "corrections": 0,
+          "reserves": 0
+        },
+        {
+          "passe": "Z3",
+          "titre": "Preuves mathématiques Z3",
+          "verdict": "ACQUITTE",
+          "examens": 8,
+          "corrections": 0,
+          "reserves": 0
+        },
+        {
+          "passe": "ECRANS",
+          "titre": "Cohérence inter-écrans et actions",
+          "verdict": "ACQUITTE",
+          "examens": 23,
+          "corrections": 0,
+          "reserves": 4
+        },
+        {
+          "passe": "LIMITES",
+          "titre": "Cas limites et pièges de terrain",
+          "verdict": "ACQUITTE",
+          "examens": 3,
+          "corrections": 0,
+          "reserves": 1
+        },
+        {
+          "passe": "CONFORMITE",
+          "titre": "Sécurité, conformité et traçabilité",
+          "verdict": "ACQUITTE",
+          "examens": 16,
+          "corrections": 0,
+          "reserves": 3
+        }
+      ],
+      "etat": {
+        "suivi": true,
+        "tete": "b4967207b7f7",
+        "branche": "main",
+        "modifies": 11,
+        "avance": null,
+        "retard": null
+      },
+      "empreinte": "227796e6bab7c45569715add13672d0d6a9104cefbf3125706789eddc145ac40"
+    }
+  ],
+  "unanimes": 3,
+  "total": 6,
+  "mention": "3/6 projets à 5/5 UNANIME",
+  "zero_incoherence": false,
+  "sceau": "95db806634e2efe8043f0d08634c1b6e7bd157d2787a1fe1b70833451a7ab62b",
+  "signature": null
+}

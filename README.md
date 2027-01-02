@@ -1,6 +1,8 @@
 # RAG documentaire hybride + serveur MCP, évalué et conteneurisé
 
-![Version v5.0.0](https://img.shields.io/badge/version-v5.0.0-blue) ![Roadmap Ingénieur IA : 139 étapes sur 139 complétées](https://img.shields.io/badge/roadmap-139%2F139%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 10 434](https://img.shields.io/badge/tests-10%20434-brightgreen)
+![Version v5.5.0](https://img.shields.io/badge/version-v5.5.0-blue) ![Roadmap Ingénieur IA : 144 étapes sur 144 complétées](https://img.shields.io/badge/roadmap-144%2F144%20%C3%A9tapes%20compl%C3%A9t%C3%A9es-brightgreen) ![Tests : 10 584](https://img.shields.io/badge/tests-10%20584-brightgreen)
+
+**v5.5.0 : Cycle XII complet (étapes 140 à 144), 144 étapes sur 144.** Cinq juges indépendants relisent chaque projet de l'espace de travail, un graphe prouvé par Z3 dit quel remède répond à quelle anomalie, et un certificat scellé rend leurs verdicts sans arrondir : voir [étapes 140 à 144](#étapes-140-à-144--moteur-différentiel-graphe-de-remèdes-prouvés-auditeur-de-surfaces-tribunal-quintuple-et-certificat-cycle-xii).
 
 **v5.0.0 : Cycle XI complet (étapes 132 à 139), 139 étapes sur 139.** Il se clôt avec un routeur qui répond sans modèle aux demandes structurées, une forge qui mesure ce que les tests laissent passer, un bus binaire sans copie et un pilote qui compare tous les moteurs : voir [étapes 136 à 139](#étapes-136-à-139--routeur-à-0-token-forge-de-mutations-bus-zéro-copie-et-pilote-de-performance-clôture-du-cycle-xi).
 
@@ -1789,6 +1791,42 @@ Mesures sur le poste de développement, médianes :
 Les cas qui manquaient à ces trois fonctions du dépôt sont désormais dans `tests/test_forge_mutation_z3.py`.
 
 Limites : l'étape 136 ne comprend pas le sens d'une demande. Sa voie prédite sert surtout aux mots connus dans un autre ordre, et elle s'abstient dès qu'un mot inconnu pèse trop. À l'étape 137, Z3 ne lit que des règles sur des entiers et des booléens ; ailleurs, la recherche se fait au hasard, sans preuve. Le bus de l'étape 138 relie les fils d'un seul processus, pas des processus distincts ; face à une file Python ordinaire, qui ne copie rien non plus, il apporte l'immuabilité et un plafond de mémoire, pas de la vitesse. À l'étape 139, le sceau SHA-256 prouve qu'un rapport n'a pas changé, pas qui l'a écrit : une signature de l'étape 135 peut y être ajoutée. Les durées valent pour une machine, et le modèle se trompe parfois du simple au double sur les copies de mémoire. Ces modules ne sont reliés ni au cockpit ni au serveur MCP.
+
+## Étapes 140 à 144 : moteur différentiel, graphe de remèdes prouvés, auditeur de surfaces, tribunal quintuple et certificat (Cycle XII)
+
+**Livrées (v5.5.0) — 144 étapes sur 144 — 10 584 tests Python (12 ignorés) et 196 tests Rust (1 ignoré).**
+
+| Étape | Modules | Ce qu'il fait |
+|---|---|---|
+| 140 | `src/moteur_delta_sync_universel.py` | Compare deux états d'une source sans export complet : une balance donne les soldes, un journal les lignes de son périmètre, une base locale tout. Une correction déclarée vaut aussitôt ; chaque synchronisation la confirme, l'infirme, ou la laisse en attente d'une source qui voit plus. Banc : `python -m src.moteur_delta_sync_universel`. |
+| 141 | `src/graphe_actions_exactes_z3.py` | Dit quel remède répond à quelle anomalie, et ce qu'il doit laisser comme preuve. Un doublon en brouillard se supprime, sans écriture corrective ni pièce ; une écriture validée se contre-passe ; une pièce manquante ne se corrige par aucune écriture. Z3 prouve cinq propriétés par nature d'anomalie. Preuves : `python -m src.graphe_actions_exactes_z3`. |
+| 142 | `src/auditeur_surfaces_croisees.py` | Lit un projet sans l'exécuter et rapproche ce que le serveur sert de ce que les écrans appellent, sur huit axes : routes, méthodes, champs, énumérations, permissions, constantes, modules, liens. Audit : `python -m src.auditeur_surfaces_croisees CHEMIN`. |
+| 143 | `src/tribunal_quintuple_universel.py` | Fait relire un projet par cinq juges qui ne se consultent pas : logique métier, preuves Z3, cohérence entre écrans et actions, cas limites, sécurité et traçabilité. Chacun rend un verdict et la liste des corrections qu'il exige. Jugement : `python -m src.tribunal_quintuple_universel CHEMIN`. |
+| 144 | `src/certificat_zero_incoherence.py` | Fait juger les six projets de l'espace de travail et écrit un [certificat](rapports/certificat_zero_incoherence.json) scellé par SHA-256, qui ne porte que des comptes. Certificat : `python -m src.certificat_zero_incoherence`. |
+
+Mesures sur le poste de développement :
+
+| Mesure | Résultat |
+|---|---|
+| Instantané d'un export complet de 100 000 lignes | 969 ms |
+| Mini-export d'un journal de 24 998 lignes : instantané, comparaison, application | 240 ms, 11 ms et 62 ms |
+| Graphe d'actions | 5 natures d'anomalie, 14 remèdes, 13 contextes : cinq propriétés prouvées par Z3 et recoupées par énumération |
+| Application comptable, avant correction, devant son épreuve de terrain | 31 constats, quatre passes rejetées |
+| La même, corrigée | 64 examens de terrain, aucun constat |
+| Jugement des six projets | 5 825 examens en 36 s |
+
+Certificat du 2 janvier 2027, tel que les cinq juges l'ont rendu (3 projets sur 6 à « 5/5 UNANIME ») :
+
+| Projet | Mention | Ce qui manque à l'unanimité |
+|---|---|---|
+| Portfolio-RAG-MCP | 5/5 UNANIME | — |
+| Accounting Controller v0.12 | 5/5 UNANIME | — |
+| QuantLab-Simulateur | 4/5 | 1 correction exigée par le juge métier |
+| Revision-Master-CCA | 4/5 | juge métier sans objet : rien à examiner |
+| Cerveau2 | 5/5 UNANIME | — |
+| Laboratoire (LAB) | 4/5 | juge métier sans objet : rien à examiner |
+
+Limites : le moteur de l'étape 140 ne rejoue aucun contrôle métier, et une balance ne dit rien des lignes. Le graphe de l'étape 141 dit quels remèdes sont admis, pas si la déclaration est vraie : ce contrôle revient à la synchronisation suivante. L'auditeur de l'étape 142 ne lance ni serveur ni page : une adresse construite à l'exécution n'est pas jugée. Les juges de l'étape 143 n'exécutent un projet que par l'épreuve qu'il fournit, et un juge qui n'a rien à examiner ne vote pas. Un acquittement veut dire « rien trouvé sur ces examens », pas « aucun défaut ». Le sceau de l'étape 144 prouve que le certificat n'a pas changé, pas qui l'a écrit : la signature HMAC demande une clé, absente ce jour. Le certificat vaut pour les fichiers du moment. Les étapes 140 et 141 servent déjà une application comptable hors de ce dépôt ; aucun des cinq modules n'est relié au serveur MCP.
 
 ## English summary
 

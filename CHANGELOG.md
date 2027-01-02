@@ -3,6 +3,52 @@
 Évolutions notables du projet, de la plus récente à la plus ancienne. Les versions 1.0 à 1.31 sont détaillées dans
 le [README](README.md#historique-des-versions-changelog) ; ce fichier prend le relais à partir de la Phase 6 (v1.30).
 
+## [5.5.0] — 2027-01-02 · Cycle XII, étapes 140 à 144 : moteur différentiel, graphe de remèdes prouvés, auditeur de surfaces, tribunal quintuple, certificat
+
+Cycle XII ouvert et clos. 144 étapes sur 144. Regroupe les versions 5.1.0 (étape 140), 5.2.0 (étape 141), 5.3.0 (étape 142), 5.4.0
+(étape 143) et 5.5.0 (étape 144).
+
+### Ajouté
+- `src/moteur_delta_sync_universel.py` (étape 140) : instantanés à quatre niveaux (balance, journal, base locale, export complet),
+  comparaison bornée au périmètre lu, déclarations admises aussitôt puis confirmées, infirmées ou laissées en attente à la
+  synchronisation suivante.
+- `src/graphe_actions_exactes_z3.py` (étape 141) : par nature d'anomalie, les remèdes admis et les preuves qu'ils laissent. Un doublon
+  en brouillard se supprime sans écriture corrective ni pièce, une écriture validée se contre-passe, une pièce manquante se dépose.
+  Cinq propriétés prouvées par Z3 : couverture, interdits, preuves possibles, exclusivité, trace.
+- `src/auditeur_surfaces_croisees.py` (étape 142) : lecture statique des routes, des écrans et des modules d'un projet, huit axes,
+  écarts bloquants et réserves.
+- `src/tribunal_quintuple_universel.py` (étape 143) : cinq juges indépendants, verdicts ACQUITTE, REJETE ou SANS_OBJET, mention
+  « 5/5 UNANIME » réservée à cinq acquittements, épreuve de terrain fournie par le projet.
+- `src/certificat_zero_incoherence.py` (étape 144) : jugement des six projets de l'espace de travail, certificat public en comptes
+  seuls, sceau SHA-256, signature HMAC-SHA-256 si une clé est fournie. Premier certificat : `rapports/certificat_zero_incoherence.json`.
+- Cinq fichiers de tests (146 tests Python). Totaux : 10 584 tests Python (12 ignorés) et 196 tests Rust (1 ignoré), soit 10 767 tests verts. Aucune dépendance
+  nouvelle.
+
+### Modifié
+- `src/pilote_performance_v5.py` : le cap de 139 étapes reste attesté quand le README en annonce davantage. Le badge doit rester
+  complet (« n/n ») et ne pas retomber sous 139. Son rapport scellé est régénéré : il porte l'empreinte du pilote retouché.
+- `ROADMAP.md` : les étapes 114 à 131, livrées mais absentes de la liste, y sont inscrites ; l'en-tête est remis à jour.
+
+### Vérifié
+- Étape 141 : Z3 et l'énumération sans solveur rendent le même verdict sur 300 graphes tirés au hasard. L'ancienne règle, qui
+  exigeait une pièce pour une suppression en brouillard, est réfutée avec le contexte qui la met en défaut.
+- Étape 143 : un prouveur complaisant, qui accepte tout, est démasqué par des graphes sabotés exprès. Une épreuve qui échoue fait
+  rejeter ses passes, et un juge sans rien à examiner ne vote pas pour.
+- Étape 144 : une copie d'archive n'est jamais jugée à la place du projet ; un certificat retouché ne passe plus son sceau.
+- Application comptable hors dépôt : 31 constats avant correction, aucun après sur 64 examens de terrain ; ses 645 tests sont
+  verts.
+- Certificat du jour : 3 projets sur 6 à « 5/5 UNANIME », 5 825 examens. Restent une correction exigée (QuantLab-Simulateur) et
+  un juge métier sans objet sur 2 projets (Revision-Master-CCA et Laboratoire (LAB), sans feuille de route, ni journal des
+  versions, ni domaine déclaré).
+
+### Limites
+- Étape 140 : aucun contrôle métier n'est rejoué, et une balance ne dit rien des lignes.
+- Étape 141 : le graphe ne lit pas l'état d'une écriture dans les données, c'est le remède choisi qui le déclare.
+- Étape 142 : lecture statique. Une garde n'est reconnue que par son nom ; introuvable, elle vaut une réserve.
+- Étape 143 : le juge Z3 prouve le graphe, pas que le code l'applique. Ce lien revient à l'épreuve du projet et à ses tests.
+- Étape 144 : le sceau prouve l'intégrité, pas l'auteur. Le certificat redevient faux au premier fichier modifié.
+- Aucun des cinq modules n'est relié au serveur MCP.
+
 ## [5.0.0] — 2027-01-01 · Clôture du Cycle XI, étapes 136 à 139 : routeur à 0 token, forge de mutations, bus zéro-copie, pilote de performance
 
 Deuxième et dernière salve du Cycle XI. 139 étapes sur 139. Regroupe les versions 4.6.0 (étape 136), 4.7.0 (étape 137), 4.8.0

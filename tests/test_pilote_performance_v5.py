@@ -105,6 +105,12 @@ def test_reserves_des_etapes(depot):
     assert "README : badge absent au lieu de 139/139" in reserves
 
 
+@pytest.mark.parametrize("badge, reserve", [("139%2F139", False), ("144%2F144", False), ("143%2F144", True), ("138%2F138", True)])
+def test_le_cap_reste_atteint_quand_la_feuille_de_route_avance(depot, badge, reserve):
+    (depot / "README.md").write_text(f"https://img.shields.io/badge/roadmap-{badge}%20-vert", encoding="utf-8")
+    assert any(r.startswith("README : badge") for r in pp._etapes(depot)[1]) is reserve
+
+
 def test_rapport_altere(rapport):
     for chemin in (("verdict",), ("mesures", "op", "us", "a", "10"), ("etapes", "declarees_par_le_readme")):
         faux = copy.deepcopy(rapport)
